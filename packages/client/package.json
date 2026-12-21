@@ -1,0 +1,26 @@
+{
+  "name": "@purse/client",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Purse client facade + generated Soroban bindings for the testnet contract",
+  "exports": {
+    ".": "./src/index.ts",
+    "./encoding": "./src/encoding.ts",
+    "./generated": "./src/generated/index.ts"
+  },
+  "types": "./src/index.ts",
+  "scripts": {
+    "test": "tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "17.5.0",
+    "buffer": "^6.0.3"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3"
+  }
+}

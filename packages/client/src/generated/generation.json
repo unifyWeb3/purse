@@ -1,0 +1,10 @@
+{
+  "generator": "stellar contract bindings typescript",
+  "cliVersion": "30.0.1",
+  "generatedAt": "2026-12-21T09:10:48.404Z",
+  "network": "testnet",
+  "contractId": "CB7VDSWBDESKGWPKEA4ETC5RUTID7342JVXJZG5TZXWI4VCOZE7MUDIM",
+  "wasm": null,
+  "bytes": 15149,
+  "sha256": "dcd94c8da609a0501af235b2b93a521e89ce6bd483f5156fca65e5f9d94cb6db"
+}

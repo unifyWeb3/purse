@@ -1,0 +1,28 @@
+{
+  "name": "purse",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Purse — parametric USD prize payouts in XLM on Stellar testnet with dual-oracle receipts",
+  "workspaces": [
+    "apps/web",
+    "packages/client"
+  ],
+  "scripts": {
+    "build": "npm run typecheck --workspace @purse/client && npm run build --workspace apps/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "demo": "node scripts/demo.mjs",
+    "demo:seed": "node scripts/demo.mjs --seed",
+    "smoke": "node scripts/smoke.mjs",
+    "deploy": "node scripts/deploy.mjs",
+    "bindings": "node scripts/generate-bindings.mjs",
+    "seed-refusal": "node scripts/seed-refusal.mjs"
+  },
+  "devDependencies": {
+    "@stellar/stellar-sdk": "17.5.0",
+    "@types/node": "24.10.1",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3"
+  }
+}

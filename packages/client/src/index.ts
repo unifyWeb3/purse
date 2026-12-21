@@ -1,0 +1,610 @@
+import { Buffer } from "buffer";
+import deploymentJson from "../../../deployments/testnet.json";
+import { Client as GeneratedClient } from "./generated/index";
+import {
+  buildClaimMessage,
+  bytesToHex,
+  encodeMuxedAddress,
+  hexToBytes,
+  parseMuxedAddress,
+  stroopsForUsdCents,
+} from "./encoding";
+
+export { buildClaimMessage, encodeMuxedAddress, parseMuxedAddress, stroopsForUsdCents, bytesToHex, hexToBytes };
+export * as generated from "./generated/index";
+export { default as deployment } from "../../../deployments/testnet.json";
+
+// ---------------------------------------------------------------------------
+// Normalized facade types (contract-api §3)
+// ---------------------------------------------------------------------------
+
+export type SignTransaction = (
+  xdr: string,
+  opts: { address: string; networkPassphrase: string },
+) => Promise<{ signedTxXdr: string }> | { signedTxXdr: string };
+
+export type Destination =
+  | { kind: "wallet"; address: string }
+  | { kind: "muxed"; address: string; id: bigint }
+  | { kind: "claim"; pubkeyHex: string };
+
+export type EntryStatus = "pending" | "paid" | "held" | "claimed" | "reclaimed";
+
+export type RefusalReason =
+  | "reflector_unavailable"
+  | "redstone_unavailable"
+  | "reflector_future"
+  | "redstone_future"
+  | "reflector_stale"
+  | "redstone_stale"
+  | "divergent";
+
+export interface Config {
+  admin: string;
+  reflector: string;
+  redstone: string;
+  xlmSac: string;
+  reflectorMaxAge: number;
+  redstoneMaxAge: number;
+  maxDivergenceBps: number;
+  nextRunId: bigint;
+}
+
+export interface Entry {
+  index: number;
+  label: string;
+  usdCents: bigint;
+  destination: Destination;
+  deadline: number;
+  status: EntryStatus;
+  stroops: bigint;
+  claimedAt: number;
+  claimTo: string | null;
+}
+
+export interface RateProof {
+  reflector: string;
+  redstone: string;
+  reflectorPrice: bigint;
+  redstonePrice: bigint;
+  reflectorTs: number;
+  redstoneTs: number;
+  medianPrice: bigint;
+  divergenceBps: number;
+  reflectorMaxAge: number;
+  redstoneMaxAge: number;
+  maxDivergenceBps: number;
+  observedAt: number;
+}
+
+export interface Refusal {
+  reason: RefusalReason;
+  reflectorPrice: bigint;
+  redstonePrice: bigint;
+  reflectorTs: number;
+  redstoneTs: number;
+  reflectorMaxAge: number;
+  redstoneMaxAge: number;
+  maxDivergenceBps: number;
+  divergenceBps: number;
+  observedAt: number;
+}
+
+export interface PayoutProof {
+  entryIndex: number;
+  usdCents: bigint;
+  stroops: bigint;
+  status: "paid" | "held";
+}
+
+export interface Receipt {
+  rate: RateProof;
+  payouts: PayoutProof[];
+  paidUsdCents: bigint;
+  paidStroops: bigint;
+}
+
+export interface Run {
+  id: bigint;
+  organizer: string;
+  name: string;
+  createdAt: number;
+  totalUsdCents: bigint;
+  status: "created" | "paid";
+  entries: Entry[];
+  receipt: Receipt | null;
+  refusals: Refusal[];
+}
+
+export type RateQuote = { status: "fresh"; proof: RateProof } | { status: "refused"; refusal: Refusal };
+
+export type PayOutcome = { status: "paid"; receipt: Receipt } | { status: "refused"; refusal: Refusal };
+
+export interface NewEntry {
+  label: string;
+  usdCents: bigint;
+  destination: Destination;
+  deadline?: number;
+}
+
+export interface PurseClientOptions {
+  contractId?: string;
+  rpcUrl?: string;
+  networkPassphrase?: string;
+  horizonUrl?: string;
+  publicKey?: string;
+  signTransaction?: SignTransaction;
+}
+
+// ---------------------------------------------------------------------------
+// Generated-shape normalization (bigint for i128/u64, number for u32/timestamps,
+// enum-likes normalized to the string-literal unions above)
+// ---------------------------------------------------------------------------
+
+const ENTRY_STATUSES: readonly EntryStatus[] = ["pending", "paid", "held", "claimed", "reclaimed"];
+const RUN_STATUSES = ["created", "paid"] as const;
+const REFUSAL_REASONS: readonly RefusalReason[] = [
+  "reflector_unavailable",
+  "redstone_unavailable",
+  "reflector_future",
+  "redstone_future",
+  "reflector_stale",
+  "redstone_stale",
+  "divergent",
+];
+
+function toBigInt(v: unknown, what = "value"): bigint {
+  if (typeof v === "bigint") return v;
+  if (typeof v === "number") {
+    if (!Number.isInteger(v)) throw new TypeError(`${what}: expected integer, got ${v}`);
+    return BigInt(v);
+  }
+  if (typeof v === "string" && /^-?\d+$/.test(v)) return BigInt(v);
+  throw new TypeError(`${what}: cannot convert ${typeof v} to bigint`);
+}
+
+function toNumber(v: unknown, what = "value"): number {
+  if (typeof v === "number") {
+    if (!Number.isFinite(v)) throw new TypeError(`${what}: non-finite number`);
+    return v;
+  }
+  if (typeof v === "bigint") {
+    if (v > BigInt(Number.MAX_SAFE_INTEGER) || v < BigInt(Number.MIN_SAFE_INTEGER)) {
+      throw new RangeError(`${what}: ${v} exceeds Number.MAX_SAFE_INTEGER`);
+    }
+    return Number(v);
+  }
+  if (typeof v === "string" && /^-?\d+$/.test(v)) return toNumber(BigInt(v), what);
+  if (v === undefined || v === null) return 0;
+  throw new TypeError(`${what}: cannot convert ${typeof v} to number`);
+}
+
+function pick(obj: Record<string, unknown>, ...names: string[]): unknown {
+  for (const n of names) {
+    if (obj[n] !== undefined) return obj[n];
+  }
+  return undefined;
+}
+
+function enumToken(v: unknown, what: string): string {
+  if (typeof v === "number") {
+    if (Number.isInteger(v) && v >= 0 && v < 1024) return `__index:${v}`;
+    throw new Error(`${what}: invalid numeric enum value ${v}`);
+  }
+  if (typeof v === "string") return v.replace(/[_\-\s]/g, "").toLowerCase();
+  if (v && typeof v === "object") {
+    const o = v as Record<string, unknown>;
+    if (typeof o.tag === "string") return o.tag.replace(/[_\-\s]/g, "").toLowerCase();
+    if (typeof o.name === "string") return o.name.replace(/[_\-\s]/g, "").toLowerCase();
+  }
+  throw new Error(`${what}: unsupported enum encoding ${JSON.stringify(v)}`);
+}
+
+function normEnum<T extends string>(v: unknown, values: readonly T[], what: string): T {
+  const token = enumToken(v, what);
+  if (token.startsWith("__index:")) {
+    const idx = Number(token.slice("__index:".length));
+    if (idx < values.length) return values[idx];
+    throw new Error(`${what}: enum index ${idx} out of range`);
+  }
+  for (const value of values) {
+    if (value.replace(/_/g, "") === token) return value;
+  }
+  throw new Error(`${what}: unknown enum variant ${JSON.stringify(v)} (expected one of ${values.join(", ")})`);
+}
+
+function anyToBytes(v: unknown): Uint8Array {
+  if (v instanceof Uint8Array) return new Uint8Array(v);
+  if (Array.isArray(v)) return Uint8Array.from(v as number[]);
+  if (typeof v === "string") {
+    if (/^(0x)?[0-9a-fA-F]{64}$/.test(v)) return hexToBytes(v);
+    return new Uint8Array(Buffer.from(v, "base64"));
+  }
+  if (v && ArrayBuffer.isView(v as ArrayBufferView)) {
+    const view = v as ArrayBufferView;
+    return new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
+  }
+  throw new TypeError("cannot convert value to bytes");
+}
+
+export function normalizeDestination(v: unknown): Destination {
+  const o = v as Record<string, unknown> | null;
+  if (!o || typeof o !== "object" || typeof o.tag !== "string") {
+    throw new Error(`Unexpected EntryDestination encoding: ${JSON.stringify(v)}`);
+  }
+  const values = Array.isArray(o.values) ? (o.values as unknown[]) : [];
+  const tag = o.tag.replace(/[_\-\s]/g, "").toLowerCase();
+  if (tag === "wallet") {
+    return { kind: "wallet", address: String(values[0]) };
+  }
+  if (tag === "muxed") {
+    return { kind: "muxed", address: String(values[0]), id: toBigInt(values[1], "muxed id") };
+  }
+  if (tag === "claim") {
+    return { kind: "claim", pubkeyHex: bytesToHex(anyToBytes(values[0])) };
+  }
+  throw new Error(`Unknown EntryDestination variant: ${o.tag}`);
+}
+
+function normalizeRateProof(v: unknown): RateProof {
+  const o = v as Record<string, unknown>;
+  return {
+    reflector: String(o.reflector),
+    redstone: String(o.redstone),
+    reflectorPrice: toBigInt(o.reflector_price, "reflector_price"),
+    redstonePrice: toBigInt(o.redstone_price, "redstone_price"),
+    reflectorTs: toNumber(o.reflector_ts, "reflector_ts"),
+    redstoneTs: toNumber(o.redstone_ts, "redstone_ts"),
+    medianPrice: toBigInt(o.median_price, "median_price"),
+    divergenceBps: toNumber(o.divergence_bps, "divergence_bps"),
+    reflectorMaxAge: toNumber(o.reflector_max_age, "reflector_max_age"),
+    redstoneMaxAge: toNumber(o.redstone_max_age, "redstone_max_age"),
+    maxDivergenceBps: toNumber(o.max_divergence_bps, "max_divergence_bps"),
+    observedAt: toNumber(o.observed_at, "observed_at"),
+  };
+}
+
+function normalizeRefusal(v: unknown): Refusal {
+  const o = v as Record<string, unknown>;
+  return {
+    reason: normEnum(o.reason, REFUSAL_REASONS, "RefusalReason"),
+    reflectorPrice: toBigInt(o.reflector_price, "reflector_price"),
+    redstonePrice: toBigInt(o.redstone_price, "redstone_price"),
+    reflectorTs: toNumber(o.reflector_ts, "reflector_ts"),
+    redstoneTs: toNumber(o.redstone_ts, "redstone_ts"),
+    reflectorMaxAge: toNumber(o.reflector_max_age, "reflector_max_age"),
+    redstoneMaxAge: toNumber(o.redstone_max_age, "redstone_max_age"),
+    maxDivergenceBps: toNumber(o.max_divergence_bps, "max_divergence_bps"),
+    divergenceBps: toNumber(o.divergence_bps, "divergence_bps"),
+    observedAt: toNumber(o.observed_at, "observed_at"),
+  };
+}
+
+function normalizePayoutProof(v: unknown): PayoutProof {
+  const o = v as Record<string, unknown>;
+  const status = normEnum(o.status, ENTRY_STATUSES, "PayoutProof.status");
+  if (status !== "paid" && status !== "held") {
+    throw new Error(`Unexpected PayoutProof status: ${status}`);
+  }
+  return {
+    entryIndex: toNumber(o.entry_index, "payout.entry_index"),
+    usdCents: toBigInt(o.usd_cents, "payout.usd_cents"),
+    stroops: toBigInt(o.stroops, "payout.stroops"),
+    status,
+  };
+}
+
+function normalizeReceipt(v: unknown): Receipt {
+  const o = v as Record<string, unknown>;
+  return {
+    rate: normalizeRateProof(o.rate),
+    payouts: ((o.payouts as unknown[]) ?? []).map(normalizePayoutProof),
+    paidUsdCents: toBigInt(o.paid_usd_cents, "paid_usd_cents"),
+    paidStroops: toBigInt(o.paid_stroops, "paid_stroops"),
+  };
+}
+
+function normalizeEntry(v: unknown, index: number): Entry {
+  const o = v as Record<string, unknown>;
+  return {
+    index: o.index !== undefined ? toNumber(o.index, "entry.index") : index,
+    label: String(o.label),
+    usdCents: toBigInt(o.usd_cents, "entry.usd_cents"),
+    destination: normalizeDestination(o.destination),
+    deadline: toNumber(o.deadline, "entry.deadline"),
+    status: normEnum(o.status, ENTRY_STATUSES, "EntryStatus"),
+    stroops: toBigInt(o.stroops, "entry.stroops"),
+    claimedAt: toNumber(pick(o, "claimed_at", "claimedAt") ?? 0, "entry.claimed_at"),
+    claimTo:
+      pick(o, "claim_to", "claimTo") === undefined || pick(o, "claim_to", "claimTo") === null
+        ? null
+        : String(pick(o, "claim_to", "claimTo")),
+  };
+}
+
+/** On-chain `Run.receipt` is `Vec<Receipt>` (empty before pay, one element after); legacy Option shapes also accepted. */
+function normalizeReceiptField(v: unknown): Receipt | null {
+  if (v === undefined || v === null) return null;
+  if (Array.isArray(v)) return v.length === 0 ? null : normalizeReceipt(v[0]);
+  return normalizeReceipt(v);
+}
+
+export function normalizeRun(v: unknown): Run {
+  const o = v as Record<string, unknown>;
+  if (!o || typeof o !== "object") throw new Error("Unexpected Run value");
+  const entriesRaw = (o.entries as unknown[]) ?? [];
+  return {
+    id: toBigInt(o.id, "run.id"),
+    organizer: String(o.organizer),
+    name: String(o.name),
+    createdAt: toNumber(pick(o, "created_at", "createdAt"), "run.created_at"),
+    totalUsdCents: toBigInt(pick(o, "total_usd_cents", "totalUsdCents"), "run.total_usd_cents"),
+    status: normEnum(o.status, RUN_STATUSES, "RunStatus"),
+    entries: entriesRaw.map((entry, i) => normalizeEntry(entry, i)),
+    receipt: normalizeReceiptField(o.receipt),
+    refusals: ((o.refusals as unknown[]) ?? []).map(normalizeRefusal),
+  };
+}
+
+export function normalizeConfig(v: unknown): Config {
+  const o = v as Record<string, unknown>;
+  return {
+    admin: String(o.admin),
+    reflector: String(o.reflector),
+    redstone: String(o.redstone),
+    xlmSac: String(pick(o, "xlm_sac", "xlmSac")),
+    reflectorMaxAge: toNumber(pick(o, "reflector_max_age", "reflectorMaxAge"), "config.reflector_max_age"),
+    redstoneMaxAge: toNumber(pick(o, "redstone_max_age", "redstoneMaxAge"), "config.redstone_max_age"),
+    maxDivergenceBps: toNumber(pick(o, "max_divergence_bps", "maxDivergenceBps"), "config.max_divergence_bps"),
+    nextRunId: toBigInt(pick(o, "next_run_id", "nextRunId"), "config.next_run_id"),
+  };
+}
+
+function normalizeRateQuote(v: unknown): RateQuote {
+  const o = v as Record<string, unknown> | null;
+  if (!o || typeof o !== "object" || typeof o.tag !== "string") {
+    throw new Error(`Unexpected RateQuote encoding: ${JSON.stringify(v)}`);
+  }
+  const values = Array.isArray(o.values) ? (o.values as unknown[]) : [];
+  const tag = o.tag.replace(/[_\-\s]/g, "").toLowerCase();
+  if (tag === "fresh") return { status: "fresh", proof: normalizeRateProof(values[0]) };
+  if (tag === "refused") return { status: "refused", refusal: normalizeRefusal(values[0]) };
+  throw new Error(`Unknown RateQuote variant: ${o.tag}`);
+}
+
+function normalizePayOutcome(v: unknown): PayOutcome {
+  const o = v as Record<string, unknown> | null;
+  if (!o || typeof o !== "object" || typeof o.tag !== "string") {
+    throw new Error(`Unexpected PayOutcome encoding: ${JSON.stringify(v)}`);
+  }
+  const values = Array.isArray(o.values) ? (o.values as unknown[]) : [];
+  const tag = o.tag.replace(/[_\-\s]/g, "").toLowerCase();
+  if (tag === "paid") return { status: "paid", receipt: normalizeReceipt(values[0]) };
+  if (tag === "refused") return { status: "refused", refusal: normalizeRefusal(values[0]) };
+  throw new Error(`Unknown PayOutcome variant: ${o.tag}`);
+}
+
+function encodeDestination(destination: Destination): Record<string, unknown> {
+  switch (destination.kind) {
+    case "wallet":
+      return { tag: "Wallet", values: [destination.address] };
+    case "muxed":
+      return { tag: "Muxed", values: [destination.address, BigInt(destination.id)] };
+    case "claim": {
+      const bytes = hexToBytes(destination.pubkeyHex, 32);
+      return { tag: "Claim", values: [Buffer.from(bytes)] };
+    }
+    default:
+      throw new Error(`Unknown destination kind: ${(destination as { kind?: string }).kind}`);
+  }
+}
+
+function encodeNewEntry(entry: NewEntry): Record<string, unknown> {
+  const deadline = entry.deadline ?? 0;
+  if (!Number.isInteger(deadline) || deadline < 0) {
+    throw new Error(`entry deadline must be a non-negative integer number of seconds (got ${entry.deadline})`);
+  }
+  if (entry.deadline !== undefined && deadline === 0 && entry.destination.kind === "claim") {
+    throw new Error("claim entries need a positive deadline");
+  }
+  return {
+    label: entry.label,
+    usd_cents: BigInt(entry.usdCents),
+    destination: encodeDestination(entry.destination),
+    deadline: BigInt(deadline),
+  };
+}
+
+function txHashOf(sent: any): string | null {
+  const candidates = [
+    sent?.sendTransactionResponse?.hash,
+    sent?.getTransactionResponse?.txHash,
+    typeof sent?.assembled?.signed?.hash === "function" ? sent.assembled.signed.hash().toString("hex") : undefined,
+    typeof sent?.assembled?.built?.hash === "function" ? sent.assembled.built.hash().toString("hex") : undefined,
+  ];
+  for (const c of candidates) {
+    if (typeof c === "string" && c.length > 0) return c;
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Client facade (contract-api §3)
+// ---------------------------------------------------------------------------
+
+export class PurseClient {
+  readonly contractId: string;
+  readonly config: { rpcUrl: string; networkPassphrase: string; horizonUrl: string; reflector: string; redstone: string; xlmSac: string };
+
+  private readonly options: PurseClientOptions;
+  private readonly gen: any;
+
+  constructor(opts: PurseClientOptions = {}) {
+    this.options = opts;
+    const contractId = opts.contractId ?? deploymentJson.contractId;
+    if (!contractId) {
+      throw new Error(
+        "PurseClient: no contractId configured (deployments/testnet.json has contractId: null; run scripts/deploy.mjs or pass opts.contractId)",
+      );
+    }
+    this.contractId = contractId;
+    const rpcUrl = opts.rpcUrl ?? deploymentJson.rpcUrl;
+    const networkPassphrase = opts.networkPassphrase ?? deploymentJson.networkPassphrase;
+    const horizonUrl = opts.horizonUrl ?? deploymentJson.horizonUrl;
+    this.config = {
+      rpcUrl,
+      networkPassphrase,
+      horizonUrl,
+      reflector: deploymentJson.reflector,
+      redstone: deploymentJson.redstone,
+      xlmSac: deploymentJson.xlmSac,
+    };
+    this.gen = new GeneratedClient({ contractId, rpcUrl, networkPassphrase } as any);
+  }
+
+  private genForSigner(publicKey: string): any {
+    if (!this.options.signTransaction) {
+      throw new Error("PurseClient: signTransaction option is required for signing methods");
+    }
+    const signer = async (
+      xdr: string,
+      signOpts?: { address?: string; networkPassphrase?: string },
+    ): Promise<{ signedTxXdr: string }> => {
+      const res = await this.options.signTransaction!(xdr, {
+        address: signOpts?.address ?? publicKey,
+        networkPassphrase: signOpts?.networkPassphrase ?? this.config.networkPassphrase,
+      });
+      if (!res || typeof res.signedTxXdr !== "string") {
+        throw new Error("PurseClient: signTransaction callback returned no signedTxXdr");
+      }
+      return { signedTxXdr: res.signedTxXdr };
+    };
+    return new GeneratedClient({
+      contractId: this.contractId,
+      rpcUrl: this.config.rpcUrl,
+      networkPassphrase: this.config.networkPassphrase,
+      publicKey,
+      signTransaction: signer,
+    } as any);
+  }
+
+  private async read<T>(call: () => Promise<any>): Promise<T> {
+    const tx = await call();
+    if (tx && tx.result !== undefined) return tx.result as T;
+    if (tx && typeof tx.simulate === "function") {
+      const res = await tx.simulate();
+      return res.result as T;
+    }
+    throw new Error("PurseClient: contract read produced no result");
+  }
+
+  private async submit<T>(
+    publicKey: string,
+    call: (gen: any) => Promise<any>,
+  ): Promise<{ result: T; txHash: string }> {
+    const gen = this.genForSigner(publicKey);
+    const tx = await call(gen);
+    const sent = await tx.signAndSend();
+    const txHash = txHashOf(sent);
+    if (!txHash) throw new Error("PurseClient: transaction sent but no tx hash was returned");
+    return { result: sent.result as T, txHash };
+  }
+
+  async getConfig(): Promise<Config> {
+    const raw = await this.read<any>(() => this.gen.get_config());
+    return normalizeConfig(raw);
+  }
+
+  async getRun(runId: bigint): Promise<Run | null> {
+    const raw = await this.read<any>(() => this.gen.get_run({ run_id: BigInt(runId) }));
+    if (raw === undefined || raw === null) return null;
+    return normalizeRun(raw);
+  }
+
+  async getRate(): Promise<RateQuote> {
+    const raw = await this.read<any>(() => this.gen.get_rate());
+    return normalizeRateQuote(raw);
+  }
+
+  async createRun(params: {
+    organizer: string;
+    name: string;
+    entries: NewEntry[];
+  }): Promise<{ runId: bigint; txHash: string }> {
+    const entries = params.entries.map(encodeNewEntry);
+    const { result, txHash } = await this.submit<any>(params.organizer, (gen) =>
+      gen.create_run({ organizer: params.organizer, name: params.name, entries }),
+    );
+    return { runId: toBigInt(result, "created run id"), txHash };
+  }
+
+  async payRun(params: {
+    organizer: string;
+    runId: bigint;
+    entryIndices: number[];
+  }): Promise<{ outcome: PayOutcome; txHash: string }> {
+    const { result, txHash } = await this.submit<any>(params.organizer, (gen) =>
+      gen.pay_run({
+        run_id: BigInt(params.runId),
+        entry_indices: params.entryIndices.map((i) => Number(i)),
+      }),
+    );
+    return { outcome: normalizePayOutcome(result), txHash };
+  }
+
+  async reclaim(params: {
+    organizer: string;
+    runId: bigint;
+    entryIndex: number;
+  }): Promise<{ stroops: bigint; txHash: string }> {
+    const { result, txHash } = await this.submit<any>(params.organizer, (gen) =>
+      gen.reclaim({ run_id: BigInt(params.runId), entry_index: Number(params.entryIndex) }),
+    );
+    return { stroops: toBigInt(result, "reclaimed stroops"), txHash };
+  }
+
+  /**
+   * Extra facade helper (not required by §3): submit a claim. The transaction
+   * source/signer is `source` (or the client's `publicKey`), while the claim
+   * destination's own authorization must still be satisfied (e.g. by the
+   * smart-account kit in the browser). Useful for tests where destination is
+   * the signing G-account.
+   */
+  async claim(params: {
+    runId: bigint;
+    entryIndex: number;
+    destination: string;
+    signature: Uint8Array | string;
+    source?: string;
+  }): Promise<{ stroops: bigint; txHash: string }> {
+    const source = params.source ?? this.options.publicKey;
+    if (!source) throw new Error("PurseClient.claim: source (or publicKey option) is required");
+    const signature = typeof params.signature === "string" ? hexToBytes(params.signature, 64) : params.signature;
+    const { result, txHash } = await this.submit<any>(source, (gen) =>
+      gen.claim({
+        run_id: BigInt(params.runId),
+        entry_index: Number(params.entryIndex),
+        destination: params.destination,
+        signature: Buffer.from(signature),
+      }),
+    );
+    return { stroops: toBigInt(result, "claimed stroops"), txHash };
+  }
+
+  /** Extra facade helper (not required by §3): admin-only limit update. */
+  async setLimits(params: {
+    admin: string;
+    reflectorMaxAge: number;
+    redstoneMaxAge: number;
+    maxDivergenceBps: number;
+  }): Promise<{ txHash: string }> {
+    const { txHash } = await this.submit<null>(params.admin, (gen) =>
+      gen.set_limits({
+        reflector_max_age: BigInt(params.reflectorMaxAge),
+        redstone_max_age: BigInt(params.redstoneMaxAge),
+        max_divergence_bps: params.maxDivergenceBps,
+      }),
+    );
+    return { txHash };
+  }
+}
