@@ -1,0 +1,115 @@
+import { deployment } from "../deployment";
+import { getLocalRunTxs, type RunTxRecord } from "./txstore";
+import { isTxHash } from "./explorer";
+
+export interface RunTxs {
+  create?: string;
+  /** Deployment/secondary pay transaction; for a refused run this is the refusal tx. */
+  pay?: string;
+  refusalTxs: string[];
+  claims: Record<string, string>;
+  reclaims: Record<string, string>;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+function hashMapFrom(value: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!value || typeof value !== "object") return out;
+  if (Array.isArray(value)) {
+    value.forEach((hash, i) => {
+      if (isTxHash(hash)) out[String(i)] = hash;
+    });
+    return out;
+  }
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (isTxHash(v)) {
+      const match = /(\d+)\s*$/.exec(k);
+      out[match ? match[1] : k] = v;
+    }
+  }
+  return out;
+}
+
+function readDeploymentEntry(runId: string): Record<string, unknown> | null {
+  const txs = deployment.txs;
+  if (!txs) return null;
+  if (Array.isArray(txs)) {
+    const hit = txs.find((item) => isRecord(item) && String(item.runId ?? item.run_id ?? item.run) === runId);
+    return isRecord(hit) ? hit : null;
+  }
+  if (isRecord(txs)) {
+    const direct = txs[runId] ?? txs[`run:${runId}`] ?? txs[`run-${runId}`];
+    if (isRecord(direct)) return direct;
+    if (typeof direct === "string" && isTxHash(direct)) return { pay: direct };
+    return null;
+  }
+  return null;
+}
+
+/**
+ * Merge transaction hashes known from the deployment file (seeded runs) with
+ * hashes this browser submitted (localStorage). Local hashes win when both
+ * exist. Nothing here can ever contain a claim secret.
+ */
+export function getRunTxs(runId: bigint | number | string): RunTxs {
+  const key = String(runId);
+  const local: RunTxRecord = getLocalRunTxs(key);
+  const dep = readDeploymentEntry(key);
+
+  const depCreate = dep && isTxHash(dep.create) ? dep.create : dep && isTxHash(dep.createTx) ? dep.createTx : undefined;
+  const depPay =
+    dep && isTxHash(dep.pay) ? dep.pay : dep && isTxHash(dep.payTx) ? dep.payTx : dep && isTxHash(dep.txHash) ? dep.txHash : undefined;
+
+  const refusalSet: string[] = [];
+  const addRefusal = (hash: unknown) => {
+    if (isTxHash(hash) && !refusalSet.includes(hash)) refusalSet.push(hash);
+  };
+  if (dep) {
+    addRefusal(dep.refusal);
+    addRefusal(dep.refusalTx);
+    if (Array.isArray(dep.refusals)) dep.refusals.forEach(addRefusal);
+  }
+  for (const hash of local.refusalTxs ?? []) addRefusal(hash);
+
+  const depClaims = {
+    ...(dep ? hashMapFrom(dep.claims) : {}),
+    ...(dep ? hashMapFrom(dep.claim) : {}),
+    ...(dep && isRecord(dep) ? collectIndexed(dep, /^claim[:_-]?(\d+)$/i) : {}),
+  };
+  const depReclaims = {
+    ...(dep ? hashMapFrom(dep.reclaims) : {}),
+    ...(dep ? hashMapFrom(dep.reclaim) : {}),
+    ...(dep && isRecord(dep) ? collectIndexed(dep, /^reclaim[:_-]?(\d+)$/i) : {}),
+  };
+
+  return {
+    create: local.create ?? depCreate,
+    pay: local.pay ?? depPay,
+    refusalTxs: refusalSet,
+    claims: { ...depClaims, ...(local.claims ?? {}) },
+    reclaims: { ...depReclaims, ...(local.reclaims ?? {}) },
+  };
+}
+
+function collectIndexed(obj: Record<string, unknown>, pattern: RegExp): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    const m = pattern.exec(k);
+    if (m && isTxHash(v)) out[m[1]] = v;
+  }
+  return out;
+}
+
+/** Refusal tx hashes oldest-to-newest best effort: on-chain history then local. */
+export function refusalTxHashes(runId: bigint | number | string, txs: RunTxs, hasReceipt: boolean): string[] {
+  const out: string[] = [];
+  for (const hash of txs.refusalTxs) {
+    if (isTxHash(hash) && !out.includes(hash)) out.push(hash);
+  }
+  // A deployment `pay` hash for a run with refusals and no receipt is the refusal tx.
+  if (!hasReceipt && txs.pay && isTxHash(txs.pay) && !out.includes(txs.pay)) out.push(txs.pay);
+  return out;
+}

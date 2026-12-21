@@ -1,0 +1,34 @@
+{
+  "name": "@purse/web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Purse — pay dollar-priced prizes in XLM with a public rate receipt (Stellar testnet).",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "start": "node --import tsx server.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@creit.tech/stellar-wallets-kit": "2.8.0",
+    "@stellar/stellar-sdk": "17.5.0",
+    "buffer": "6.0.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router-dom": "7.18.8",
+    "smart-account-kit": "0.11.1"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3",
+    "vite": "8.4.4",
+    "vitest": "5.1.2"
+  }
+}

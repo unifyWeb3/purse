@@ -1,0 +1,163 @@
+export const DEMO_ERROR_FALLBACK = "The demo request didn't go through. Try again.";
+
+export class DemoApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly retryAfterSec?: number;
+
+  constructor(message: string, opts: { status: number; code: string; retryAfterSec?: number }) {
+    super(message);
+    this.name = "DemoApiError";
+    this.status = opts.status;
+    this.code = opts.code;
+    this.retryAfterSec = opts.retryAfterSec;
+  }
+}
+
+function friendlyDemoError(code: string, status: number, retryAfterSec?: number): string {
+  switch (code) {
+    case "rate_limited": {
+      const sec = typeof retryAfterSec === "number" && retryAfterSec > 0 ? retryAfterSec : 60;
+      return `Too many demo requests — try again in ${sec} second${sec === 1 ? "" : "s"}.`;
+    }
+    case "not_deployed":
+      return "Purse isn't live on testnet yet.";
+    case "demo_unavailable":
+      return "Fresh demo runs aren't available right now.";
+    case "run_not_found":
+      return "That demo run doesn't exist on testnet.";
+    case "not_demo_run":
+      return "That run isn't a demo run, so the demo key can't act on it.";
+    case "run_already_paid":
+      return "That demo run has already been paid. Open its receipt.";
+    case "entry_not_pending":
+      return "One of those winners isn't waiting to be paid anymore. Reload the run.";
+    case "claim_not_expired":
+      return "That claim hasn't reached its deadline yet.";
+    case "entry_expired":
+      return "That claim link has expired. Use a fresh claim link or a personal wallet.";
+    case "invalid_json":
+    case "bad_request":
+      return DEMO_ERROR_FALLBACK;
+    default:
+      if (status === 429) return "Too many demo requests — try again in a minute.";
+      if (status === 404) return "That demo run doesn't exist on testnet.";
+      return DEMO_ERROR_FALLBACK;
+  }
+}
+
+async function postDemo(body: Record<string, unknown>): Promise<Record<string, unknown>> {
+  let res: Response;
+  try {
+    res = await fetch("/api/demo", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(body),
+      cache: "no-store",
+    });
+  } catch {
+    throw new DemoApiError("Could not reach the demo server — check your connection and try again.", {
+      status: 0,
+      code: "network",
+    });
+  }
+
+  let data: Record<string, unknown> = {};
+  const text = await res.text();
+  if (text) {
+    try {
+      const parsed = JSON.parse(text) as unknown;
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) data = parsed as Record<string, unknown>;
+    } catch {
+      // handled below as a malformed response
+    }
+  }
+
+  if (!res.ok) {
+    const rawRetry = data.retryAfterSec;
+    const retryAfterSec =
+      typeof rawRetry === "number"
+        ? rawRetry
+        : typeof rawRetry === "string" && /^\d+$/.test(rawRetry)
+          ? Number(rawRetry)
+          : undefined;
+    const code = typeof data.error === "string" ? data.error : `http_${res.status}`;
+    throw new DemoApiError(friendlyDemoError(code, res.status, retryAfterSec), {
+      status: res.status,
+      code,
+      retryAfterSec,
+    });
+  }
+
+  return data;
+}
+
+export interface DemoCreateResult {
+  runId: bigint;
+  claimIndex: number;
+  /** Relative claim path including the one-time secret fragment (memory only). */
+  claimLink: string;
+  createTxHash?: string;
+}
+
+export async function createDemoRun(): Promise<DemoCreateResult> {
+  const data = await postDemo({ action: "create" });
+  const rawRunId = data.runId;
+  const runIdText = typeof rawRunId === "bigint" ? rawRunId.toString() : typeof rawRunId === "number" ? String(rawRunId) : rawRunId;
+  if (typeof runIdText !== "string" || !/^\d+$/.test(runIdText)) {
+    throw new DemoApiError("The demo server returned an unexpected response. Try again.", {
+      status: 502,
+      code: "malformed",
+    });
+  }
+  const claimIndex = typeof data.claimIndex === "number" ? data.claimIndex : Number(data.claimIndex);
+  if (!Number.isInteger(claimIndex) || claimIndex < 0 || typeof data.claimLink !== "string" || !data.claimLink.includes("#")) {
+    throw new DemoApiError("The demo server returned an unexpected response. Try again.", {
+      status: 502,
+      code: "malformed",
+    });
+  }
+  return {
+    runId: BigInt(runIdText),
+    claimIndex,
+    claimLink: data.claimLink,
+    createTxHash: typeof data.createTxHash === "string" ? data.createTxHash : undefined,
+  };
+}
+
+export interface DemoPayResult {
+  txHash: string;
+  outcome: "paid" | "refused";
+}
+
+export async function payDemoRun(runId: bigint, entryIndices: number[]): Promise<DemoPayResult> {
+  const data = await postDemo({ action: "pay", runId: runId.toString(), entryIndices });
+  if (typeof data.txHash !== "string" || !/^[0-9a-fA-F]{64}$/.test(data.txHash)) {
+    throw new DemoApiError("The payment transaction was submitted, but its hash wasn't returned. Reload the receipt to check the result.", {
+      status: 502,
+      code: "malformed",
+    });
+  }
+  const outcome = data.outcome === "paid" || data.outcome === "refused" ? data.outcome : null;
+  if (!outcome) {
+    throw new DemoApiError("The payment result was unclear. Reload the receipt to check what happened on-chain.", {
+      status: 502,
+      code: "malformed",
+    });
+  }
+  return { txHash: data.txHash, outcome };
+}
+
+export async function reclaimDemoRun(runId: bigint, entryIndex: number): Promise<{ txHash: string; stroops: bigint }> {
+  const data = await postDemo({ action: "reclaim", runId: runId.toString(), entryIndex });
+  const hash = typeof data.txHash === "string" ? data.txHash : "";
+  if (!/^[0-9a-fA-F]{64}$/.test(hash)) {
+    throw new DemoApiError("The reclaim was submitted, but no transaction hash came back. Reload the receipt to check.", {
+      status: 502,
+      code: "malformed",
+    });
+  }
+  const raw = data.stroops;
+  const stroops = typeof raw === "string" && /^\d+$/.test(raw) ? BigInt(raw) : typeof raw === "number" && Number.isInteger(raw) ? BigInt(raw) : 0n;
+  return { txHash: hash, stroops };
+}

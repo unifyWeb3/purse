@@ -1,0 +1,125 @@
+import { TX_STORE_KEY } from "../constants";
+import { isTxHash } from "./explorer";
+
+/**
+ * Browser-local transaction hashes. The contract stores receipts in state but
+ * transaction hashes are not part of the stored receipt, so the browser that
+ * submitted a transaction remembers its hash to show explorer links later.
+ * Never stores secrets, claim links, signatures or wallet keys.
+ */
+export interface RunTxRecord {
+  create?: string;
+  pay?: string;
+  /** Refusal transactions (one per refused pay attempt), oldest to newest known. */
+  refusalTxs?: string[];
+  /** Claim transaction hashes keyed by entry index. */
+  claims?: Record<string, string>;
+  /** Reclaim transaction hashes keyed by entry index. */
+  reclaims?: Record<string, string>;
+}
+
+type TxStore = Record<string, RunTxRecord>;
+
+function storageAvailable(): boolean {
+  try {
+    return typeof window !== "undefined" && !!window.localStorage;
+  } catch {
+    return false;
+  }
+}
+
+function readAll(): TxStore {
+  if (!storageAvailable()) return {};
+  try {
+    const raw = window.localStorage.getItem(TX_STORE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    return parsed as TxStore;
+  } catch {
+    return {};
+  }
+}
+
+function writeAll(store: TxStore): void {
+  if (!storageAvailable()) return;
+  try {
+    window.localStorage.setItem(TX_STORE_KEY, JSON.stringify(store));
+  } catch {
+    // Local storage can be full or disabled; explorer links are best-effort.
+  }
+}
+
+export function getLocalRunTxs(runId: bigint | string | number): RunTxRecord {
+  const record = readAll()[String(runId)];
+  if (!record || typeof record !== "object") return {};
+  return {
+    create: isTxHash(record.create) ? record.create : undefined,
+    pay: isTxHash(record.pay) ? record.pay : undefined,
+    refusalTxs: Array.isArray(record.refusalTxs) ? record.refusalTxs.filter(isTxHash) : [],
+    claims: filterHashMap(record.claims),
+    reclaims: filterHashMap(record.reclaims),
+  };
+}
+
+function filterHashMap(value: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!value || typeof value !== "object" || Array.isArray(value)) return out;
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (isTxHash(v)) out[k] = v;
+  }
+  return out;
+}
+
+function mutate(runId: bigint | string | number, fn: (record: RunTxRecord) => void): void {
+  const all = readAll();
+  const key = String(runId);
+  const existing = all[key] && typeof all[key] === "object" ? all[key] : {};
+  const record: RunTxRecord = {
+    create: existing.create,
+    pay: existing.pay,
+    refusalTxs: Array.isArray(existing.refusalTxs) ? existing.refusalTxs.slice() : [],
+    claims: { ...(existing.claims ?? {}) },
+    reclaims: { ...(existing.reclaims ?? {}) },
+  };
+  fn(record);
+  all[key] = record;
+  writeAll(all);
+}
+
+export function recordRunTx(runId: bigint | string | number, hash: string): void {
+  if (!isTxHash(hash)) return;
+  mutate(runId, (record) => {
+    record.create = hash;
+  });
+}
+
+export function recordPayTx(runId: bigint | string | number, hash: string): void {
+  if (!isTxHash(hash)) return;
+  mutate(runId, (record) => {
+    record.pay = hash;
+  });
+}
+
+export function recordRefusalTx(runId: bigint | string | number, hash: string): void {
+  if (!isTxHash(hash)) return;
+  mutate(runId, (record) => {
+    const list = record.refusalTxs ?? [];
+    if (!list.includes(hash)) list.push(hash);
+    record.refusalTxs = list;
+  });
+}
+
+export function recordClaimTx(runId: bigint | string | number, entryIndex: number, hash: string): void {
+  if (!isTxHash(hash)) return;
+  mutate(runId, (record) => {
+    record.claims = { ...(record.claims ?? {}), [String(entryIndex)]: hash };
+  });
+}
+
+export function recordReclaimTx(runId: bigint | string | number, entryIndex: number, hash: string): void {
+  if (!isTxHash(hash)) return;
+  mutate(runId, (record) => {
+    record.reclaims = { ...(record.reclaims ?? {}), [String(entryIndex)]: hash };
+  });
+}

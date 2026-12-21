@@ -1,0 +1,227 @@
+import { useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import type { Run } from "@purse/client";
+import { RunGate } from "../components/RunGate";
+import { RateProofTable, RefusalPanel } from "../components/Oracle";
+import { NotLive } from "../components/Layout";
+import { BackLink, Chip, CopyButton, Notice, Skeleton, TxLink } from "../components/ui";
+import { demoOrganizer } from "../deployment";
+import { useRate } from "../hooks/data";
+import { useChecks } from "../hooks/useChecks";
+import { useWallet } from "../hooks/useWallet";
+import { createSignedPurseClient, isDeploymentUnavailable } from "../lib/client";
+import { DemoApiError, payDemoRun } from "../lib/demoApi";
+import { getClaimLink } from "../lib/claimLinks";
+import { createWalletSigner, describeWalletError } from "../lib/wallet";
+import { recordPayTx, recordRefusalTx } from "../lib/txstore";
+import { getRunTxs } from "../lib/runTxs";
+import { formatCentsPlain, formatRate, formatUsdCents, formatXlm, pluralize, quoteStroops } from "../lib/format";
+import { destinationText, entryStatus, isRunPaid } from "../lib/entryView";
+import { runOrigin } from "../lib/client";
+import { isReady } from "../lib/readiness";
+import { readySummary } from "./Check";
+
+function PayView({ run, reload }: { run: Run; reload: () => void }) {
+  const paid = isRunPaid(run);
+  const id = run.id.toString();
+  const origin = runOrigin(run);
+  const isDemoOrganizer = demoOrganizer() !== null && run.organizer === demoOrganizer();
+  const wallet = useWallet();
+  const rate = useRate();
+  const { results, running } = useChecks(paid ? null : run);
+  const sum = readySummary(run, results);
+
+  const [paying, setPaying] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [lastRefusalTx, setLastRefusalTx] = useState<string | null>(null);
+
+  const quote = rate.load.state === "ready" ? rate.load.data : null;
+  const fresh = quote?.status === "fresh" ? quote.proof : null;
+  const walletOk = isDemoOrganizer || (wallet.address !== null && wallet.address === run.organizer);
+  const canPay = !paid && !paying && fresh !== null && sum.ready.length > 0 && !running && sum.checking.length === 0 && walletOk;
+
+  async function pay() {
+    setPaying(true);
+    setError(null);
+    const indices = sum.ready.map((e) => e.index);
+    try {
+      let txHash: string;
+      let refused: boolean;
+      if (isDemoOrganizer) {
+        const res = await payDemoRun(run.id, indices);
+        txHash = res.txHash;
+        refused = res.outcome === "refused";
+      } else {
+        const address = wallet.address;
+        if (!address) throw new Error("no wallet");
+        const client = createSignedPurseClient(await createWalletSigner(address));
+        const res = await client.payRun({ organizer: address, runId: run.id, entryIndices: indices });
+        txHash = res.txHash;
+        refused = res.outcome.status === "refused";
+      }
+      if (refused) {
+        recordRefusalTx(run.id, txHash);
+        setLastRefusalTx(txHash);
+      } else {
+        recordPayTx(run.id, txHash);
+      }
+      reload();
+      rate.refresh();
+    } catch (e) {
+      if (e instanceof DemoApiError) setError(e.message);
+      else if (isDeploymentUnavailable(e)) setError("Purse isn't live on testnet yet.");
+      else setError(describeWalletError(e, "sign"));
+    } finally {
+      setPaying(false);
+    }
+  }
+
+  const txs = getRunTxs(run.id);
+  const lastRefusal = run.refusals.length > 0 ? run.refusals[run.refusals.length - 1] : null;
+
+  if (paid && run.receipt) {
+    const receipt = run.receipt;
+    return (
+      <div className="stack-lg">
+        <div className="row between"><BackLink to={`/run/${id}/check`}>Address check</BackLink><span className="tag">{origin.label}</span></div>
+        <h1 className="big">Pay run</h1>
+        <Notice tone="ok" title={`Run paid — ${formatUsdCents(receipt.paidUsdCents)} converted · ${formatXlm(receipt.paidStroops)} XLM`}>
+          Converted at the median of two price sources. The proof below is recorded on-chain.
+          {txs.pay ? <> Payment transaction: <TxLink hash={txs.pay} />.</> : null}
+        </Notice>
+        <RateProofTable proof={receipt.rate} />
+        <PayoutRows run={run} />
+        <div className="row">
+          <Link to={`/r/${id}`} className="btn primary">Open receipt</Link>
+          <CopyButton text={() => `${window.location.origin}/r/${id}`} label="Copy receipt link" />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="stack-lg">
+      <div className="row between"><BackLink to={`/run/${id}/check`}>Address check</BackLink><span className="tag">{origin.label}</span></div>
+      <div className="stack">
+        <h1 className="big">Pay run</h1>
+        <p className="muted">{run.name}</p>
+      </div>
+
+      <section className="panel" aria-labelledby="s1">
+        <div className="panel-head row between">
+          <h2 id="s1">Step 1 · Read the rate from two sources</h2>
+          <button type="button" className="btn small" onClick={rate.refresh} disabled={rate.reading || paying}>{rate.reading ? "Reading…" : "Check prices again"}</button>
+        </div>
+        <div className="panel-body">
+          {rate.load.state === "loading" ? (
+            <div className="stack" role="status"><Skeleton height={20} /><Skeleton height={20} /></div>
+          ) : rate.load.state === "undeployed" ? (
+            <NotLive />
+          ) : rate.load.state === "error" || !quote ? (
+            <Notice tone="bad" title="Could not read the prices — nothing was paid.">Prices are unavailable right now. Check again in a moment.</Notice>
+          ) : quote.status === "fresh" ? (
+            <RateProofTable proof={quote.proof} caption="Live rate proof" />
+          ) : (
+            <RefusalPanel refusal={quote.refusal} onRetry={rate.refresh} retrying={rate.reading} />
+          )}
+        </div>
+      </section>
+
+      {lastRefusal && !paid ? (
+        <section className="stack">
+          <h2 className="eyebrow">Last attempt on-chain</h2>
+          <RefusalPanel refusal={lastRefusal} />
+          {lastRefusalTx ? <p className="small">Refusal transaction: <TxLink hash={lastRefusalTx} /></p> : null}
+        </section>
+      ) : null}
+
+      <section className="panel" aria-labelledby="s2">
+        <div className="panel-head"><h2 id="s2">Step 2 · Convert and pay</h2></div>
+        <div className="table-wrap">
+          <table aria-label="Payment preview">
+            <thead>
+              <tr><th>Winner</th><th className="num">USD</th><th className="num">XLM</th><th>Status</th></tr>
+            </thead>
+            <tbody>
+              {run.entries.map((e) => {
+                const r = results[e.index];
+                const ready = isReady(r);
+                const st = entryStatus(e, false);
+                return (
+                  <tr key={e.index}>
+                    <td>{e.label}<div className="mono muted small">{destinationText(e)}</div></td>
+                    <td className="num">{formatCentsPlain(e.usdCents)}</td>
+                    <td className="num">{ready && fresh ? formatXlm(quoteStroops(e.usdCents, fresh.medianPrice)) : <span className="muted">{ready ? "unavailable" : "—"}</span>}</td>
+                    <td>
+                      {e.status !== "pending" ? <Chip tone={st.tone}>{st.label}</Chip> : !r || r.status === "checking" ? <Chip tone="muted" busy>Checking…</Chip> : ready ? <Chip tone="ok">Ready</Chip> : r.status === "blocked" ? <Chip tone="bad">Not paid (blocked)</Chip> : <Chip tone="warn">Could not check — not paid</Chip>}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <div className="panel-body stack" style={{ borderTop: "1px solid var(--border)" }}>
+          {fresh ? <p className="muted small">Preview at median {formatRate(fresh.medianPrice)} XLM/USD. The exact amounts are fixed by the rate read when the payment is confirmed.</p> : null}
+          {!isDemoOrganizer ? (
+            wallet.address === null ? (
+              <Notice tone="accent" title="Connect the organizer wallet to pay" action={<button type="button" className="btn" onClick={() => void wallet.connect()} disabled={wallet.busy}>{wallet.busy ? "Connecting…" : "Connect wallet"}</button>}>
+                This run belongs to a wallet account. Payments are signed in your wallet.
+                {wallet.error ? <span className="err" style={{ display: "block" }}>{wallet.error}</span> : null}
+              </Notice>
+            ) : wallet.address !== run.organizer ? (
+              <Notice tone="warn" title="This wallet didn't create the run">Connect the wallet that created this run to pay it.</Notice>
+            ) : null
+          ) : null}
+          {error ? <Notice tone="bad" title="Payment didn't go through">{error}</Notice> : null}
+          <div className="row between" aria-live="polite">
+            <p>
+              {sum.checking.length > 0 ? "Checking addresses…" : `${pluralize(sum.ready.length, "winner")} ready · ${sum.blocked.length} blocked${sum.errored.length ? ` · ${sum.errored.length} not checked` : ""}`}
+            </p>
+            <button type="button" className="btn primary" disabled={!canPay} onClick={pay}>
+              {paying ? "Waiting for confirmation…" : `Pay ${sum.ready.length} ${sum.ready.length === 1 ? "winner" : "winners"} — ${formatUsdCents(sum.readyCents)}`}
+            </button>
+          </div>
+          {!canPay && !paying && fresh === null && rate.load.state !== "loading" ? <p className="muted small">Paying is disabled until both prices are inside the limits.</p> : null}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function PayoutRows({ run }: { run: Run }) {
+  const txs = getRunTxs(run.id);
+  return (
+    <div className="panel table-wrap">
+      <table aria-label="Payouts">
+        <thead>
+          <tr><th>Winner</th><th className="num">USD</th><th className="num">XLM</th><th>Status</th><th>Tx / link</th></tr>
+        </thead>
+        <tbody>
+          {run.entries.map((e) => {
+            const st = entryStatus(e, true);
+            const claimLink = e.status === "held" ? getClaimLink(run.id, e.index) : null;
+            return (
+              <tr key={e.index}>
+                <td>{e.label}</td>
+                <td className="num">{formatCentsPlain(e.usdCents)}</td>
+                <td className="num">{e.stroops > 0n ? formatXlm(e.stroops) : <span className="muted">not paid</span>}</td>
+                <td><Chip tone={st.tone}>{st.label}</Chip></td>
+                <td>
+                  {e.status === "paid" ? <TxLink hash={txs.pay} /> : null}
+                  {claimLink ? <CopyButton text={claimLink} label="Copy claim link" /> : e.status === "held" ? <span className="muted small">claim link was shown when the run was created</span> : null}
+                  {e.status === "pending" ? <span className="muted">—</span> : null}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export default function PayPage() {
+  const { runId } = useParams();
+  return <RunGate param={runId}>{(run, reload) => <PayView run={run} reload={reload} />}</RunGate>;
+}

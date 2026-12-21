@@ -1,0 +1,77 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { RateQuote, Run } from "@purse/client";
+import { getPurseClient, isDeploymentUnavailable } from "../lib/client";
+
+export type Load<T> =
+  | { state: "loading" }
+  | { state: "undeployed" }
+  | { state: "error" }
+  | { state: "ready"; data: T };
+
+/** Load one run from the contract. `null` data means no run with that ID. */
+export function useRun(runId: bigint | null): { load: Load<Run | null>; reload: () => void } {
+  const [load, setLoad] = useState<Load<Run | null>>({ state: "loading" });
+  const [tick, setTick] = useState(0);
+  const reload = useCallback(() => setTick((t) => t + 1), []);
+  const key = runId === null ? "" : runId.toString();
+  const lastKey = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (runId === null) {
+      setLoad({ state: "ready", data: null });
+      return;
+    }
+    let live = true;
+    // A reload of the same run refreshes quietly so child state (pay progress) survives.
+    if (lastKey.current !== key) setLoad({ state: "loading" });
+    lastKey.current = key;
+    (async () => {
+      try {
+        const run = await getPurseClient().getRun(runId);
+        if (live) setLoad({ state: "ready", data: run });
+      } catch (error) {
+        if (live) setLoad({ state: isDeploymentUnavailable(error) ? "undeployed" : "error" });
+      }
+    })();
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, tick]);
+
+  return { load, reload };
+}
+
+/** Live oracle read (contract `get_rate`), optionally re-read on an interval. */
+export function useRate(refreshMs?: number): { load: Load<RateQuote>; reading: boolean; refresh: () => void } {
+  const [load, setLoad] = useState<Load<RateQuote>>({ state: "loading" });
+  const [reading, setReading] = useState(true);
+  const seq = useRef(0);
+
+  const refresh = useCallback(() => {
+    const mine = ++seq.current;
+    setReading(true);
+    (async () => {
+      try {
+        const quote = await getPurseClient().getRate();
+        if (mine === seq.current) setLoad({ state: "ready", data: quote });
+      } catch (error) {
+        if (mine === seq.current) setLoad({ state: isDeploymentUnavailable(error) ? "undeployed" : "error" });
+      } finally {
+        if (mine === seq.current) setReading(false);
+      }
+    })();
+  }, []);
+
+  useEffect(() => {
+    refresh();
+    if (!refreshMs) return;
+    const id = window.setInterval(refresh, refreshMs);
+    return () => {
+      window.clearInterval(id);
+      seq.current++;
+    };
+  }, [refresh, refreshMs]);
+
+  return { load, reading, refresh };
+}
