@@ -87,10 +87,24 @@ export function getRunTxs(runId: bigint | number | string): RunTxs {
     ...(dep && isRecord(dep) ? collectIndexed(dep, /^reclaim[:_-]?(\d+)$/i) : {}),
   };
 
+  // Seeded runs record one hash per payment round as pay, pay2, pay3, ...
+  const depPays: string[] = [];
+  if (dep) {
+    const rounds = Object.keys(dep)
+      .map((k) => /^pay(\d*)$/.exec(k))
+      .filter((m): m is RegExpExecArray => m !== null)
+      .map((m) => ({ n: m[1] === "" ? 1 : Number(m[1]), key: m[0] }))
+      .sort((a, b) => a.n - b.n);
+    for (const { key } of rounds) {
+      const hash = dep[key];
+      if (isTxHash(hash)) depPays.push(hash);
+    }
+  }
+
   return {
     create: local.create ?? depCreate,
     pay: local.pay ?? depPay,
-    pays: local.pays ?? [],
+    pays: local.pays && local.pays.length > 0 ? local.pays : depPays,
     refusalTxs: refusalSet,
     claims: { ...depClaims, ...(local.claims ?? {}) },
     reclaims: { ...depReclaims, ...(local.reclaims ?? {}) },
