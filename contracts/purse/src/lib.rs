@@ -89,7 +89,7 @@ pub struct Run {
     pub total_usd_cents: i128,
     pub status: RunStatus,
     pub entries: Vec<Entry>,
-    pub receipt: Vec<Receipt>, // empty until paid, then exactly one (Option<Receipt> is not XDR-convertible in sdk 30.1 testutils)
+    pub receipt: Vec<Receipt>, // empty until the first payment, then one Receipt per successful pay_run round (Option<Receipt> is not XDR-convertible in sdk 30.1 testutils)
     pub refusals: Vec<Refusal>,
 }
 
@@ -229,6 +229,17 @@ pub struct ReceiptEvent {
     pub receipt: Receipt,
 }
 
+#[contractevent(topics = ["destset"], data_format = "vec")]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DestSetEvent {
+    #[topic]
+    pub run_id: u64,
+    #[topic]
+    pub entry_index: u32,
+    pub destination: EntryDestination,
+    pub deadline: u64,
+}
+
 #[contractevent(topics = ["claimed"], data_format = "vec")]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ClaimedEvent {
@@ -360,7 +371,7 @@ impl Purse {
         let config = load_config(&env);
         let mut run = load_run(&env, run_id).expect("run not found");
         run.organizer.require_auth();
-        assert!(run.status == RunStatus::Created, "run already paid");
+        // A run may be paid in several rounds: every selected entry must be Pending.
         assert!(!entry_indices.is_empty(), "indices required");
 
         for i in 0..entry_indices.len() {
@@ -441,7 +452,7 @@ impl Purse {
             paid_stroops: total_stroops,
         };
         run.status = RunStatus::Paid;
-        run.receipt = Vec::from_array(&env, [receipt.clone()]);
+        run.receipt.push_back(receipt.clone());
         save_run(&env, &run);
         ReceiptEvent {
             run_id,
@@ -449,6 +460,41 @@ impl Purse {
         }
         .publish(&env);
         PayOutcome::Paid(receipt)
+    }
+
+    /// Organizer fixes the destination of a still-Pending entry (e.g. a memo-blocked
+    /// winner whose address was corrected). Same deadline rules as `create_run`.
+    pub fn set_destination(
+        env: Env,
+        run_id: u64,
+        entry_index: u32,
+        destination: EntryDestination,
+        deadline: u64,
+    ) {
+        let mut run = load_run(&env, run_id).expect("run not found");
+        run.organizer.require_auth();
+        let mut entry = run.entries.get(entry_index).expect("entry not found");
+        assert!(entry.status == EntryStatus::Pending, "entry not pending");
+        let now = env.ledger().timestamp();
+        match &destination {
+            EntryDestination::Claim(_) => {
+                assert!(deadline > now, "claim deadline must be future");
+            }
+            EntryDestination::Wallet(_) | EntryDestination::Muxed(_, _) => {
+                assert!(deadline == 0, "wallet deadline must be zero");
+            }
+        }
+        entry.destination = destination.clone();
+        entry.deadline = deadline;
+        run.entries.set(entry_index, entry);
+        save_run(&env, &run);
+        DestSetEvent {
+            run_id,
+            entry_index,
+            destination,
+            deadline,
+        }
+        .publish(&env);
     }
 
     pub fn claim(

@@ -966,19 +966,26 @@ fn test_happy_path_wallet_muxed_claim_and_unselected() {
     ];
     assert_purse_events(&ctx, &ev, &expected);
 
-    // A paid run cannot be paid again, including for the unselected entry.
-    assert!(ctx
-        .purse()
-        .try_pay_run(&run_id, &vec![&ctx.env, 1u32])
-        .is_err());
+    // Already-paid or held ENTRIES cannot be paid again; the failed attempts
+    // (even mixed with the still-Pending entry 1) change nothing.
     assert!(ctx
         .purse()
         .try_pay_run(&run_id, &vec![&ctx.env, 0u32])
+        .is_err());
+    assert!(ctx
+        .purse()
+        .try_pay_run(&run_id, &vec![&ctx.env, 2u32])
+        .is_err());
+    assert!(ctx
+        .purse()
+        .try_pay_run(&run_id, &vec![&ctx.env, 1u32, 0u32])
         .is_err());
     assert_eq!(
         ctx.purse().get_entry(&run_id, &1).expect("e1").status,
         EntryStatus::Pending
     );
+    assert_eq!(ctx.balance(&ctx.organizer), FUNDING - 1_000_000_000);
+    assert_eq!(ctx.purse().get_run(&run_id).expect("run").receipt.len(), 1);
 }
 
 #[test]
@@ -1621,4 +1628,438 @@ fn test_entry_and_run_are_reachable() {
         0,
         &Address::from_str(&ctx.env, FIXED_DESTINATION),
     );
+}
+
+// ---------------------------------------------------------------------------
+// Multi-round payment and set_destination.
+// ---------------------------------------------------------------------------
+
+fn paid(outcome: PayOutcome) -> Receipt {
+    match outcome {
+        PayOutcome::Paid(receipt) => receipt,
+        PayOutcome::Refused(_) => panic!("expected paid"),
+    }
+}
+
+/// Run with three wallet entries (50, 20, 30 USD); entry 2 starts at an unusable address.
+fn create_three_wallet_run(ctx: &Ctx, bad: &Address) -> u64 {
+    let entries = vec![
+        &ctx.env,
+        wallet_entry(&ctx.env, "Ada", 5000, &ctx.wallet_a),
+        wallet_entry(&ctx.env, "Chidi", 2000, &ctx.wallet_b),
+        wallet_entry(&ctx.env, "Blocked", 3000, bad),
+    ];
+    ctx.purse().create_run(
+        &ctx.organizer,
+        &String::from_str(&ctx.env, "Three"),
+        &entries,
+    )
+}
+
+#[test]
+fn test_fix_destination_then_pay_second_round_at_new_price() {
+    let ctx = setup();
+    let bad = Address::generate(&ctx.env);
+    let good = Address::generate(&ctx.env);
+    let run_id = create_three_wallet_run(&ctx, &bad);
+
+    // Round 1 at 1.00 USD/XLM: entries 0 and 1 only.
+    let receipt1 = paid(ctx.purse().pay_run(&run_id, &vec![&ctx.env, 0u32, 1u32]));
+    assert_eq!(receipt1.paid_stroops, 700_000_000);
+    assert_eq!(ctx.balance(&ctx.organizer), FUNDING - 700_000_000);
+    assert_eq!(ctx.balance(&ctx.wallet_a), 500_000_000);
+    assert_eq!(ctx.balance(&ctx.wallet_b), 200_000_000);
+    assert_eq!(ctx.balance(&bad), 0);
+    assert_eq!(ctx.balance(&ctx.purse), 0);
+    let run = ctx.purse().get_run(&run_id).expect("run");
+    assert_eq!(run.status, RunStatus::Paid);
+    assert_eq!(run.receipt.len(), 1);
+    let e0_before = run.entries.get(0).expect("e0");
+    let e1_before = run.entries.get(1).expect("e1");
+    assert_eq!(run.entries.get(2).expect("e2").status, EntryStatus::Pending);
+
+    // Organizer fixes entry 2.
+    ctx.purse().set_destination(
+        &run_id,
+        &2u32,
+        &EntryDestination::Wallet(good.clone()),
+        &0u64,
+    );
+    let ev = capture_events(&ctx);
+    let expected = vec![
+        &ctx.env,
+        (
+            ctx.purse.clone(),
+            vec![
+                &ctx.env,
+                symbol_short!("destset").into_val(&ctx.env),
+                run_id.into_val(&ctx.env),
+                2u32.into_val(&ctx.env),
+            ],
+            (EntryDestination::Wallet(good.clone()), 0u64).into_val(&ctx.env),
+        ),
+    ];
+    assert_purse_events(&ctx, &ev, &expected);
+    let e2 = ctx.purse().get_entry(&run_id, &2).expect("e2");
+    assert_eq!(e2.destination, EntryDestination::Wallet(good.clone()));
+    assert_eq!(e2.deadline, 0);
+    assert_eq!(e2.status, EntryStatus::Pending);
+    assert_eq!(e2.stroops, 0);
+
+    // Round 2 at 2.00 USD/XLM.
+    ctx.set_rate(2 * REFLECTOR_PRICE, NOW, 2 * REDSTONE_PRICE_8DP, NOW);
+    let receipt2 = paid(ctx.purse().pay_run(&run_id, &vec![&ctx.env, 2u32]));
+    assert_eq!(receipt2.rate.median_price, 200_000_000_000_000);
+    assert_eq!(receipt2.paid_stroops, 150_000_000);
+    assert_eq!(receipt2.paid_usd_cents, 3000);
+    assert_eq!(receipt2.payouts.len(), 1);
+    assert_eq!(receipt2.payouts.get(0).expect("p").entry_index, 2);
+    assert_ne!(receipt1.rate, receipt2.rate);
+    assert_ne!(
+        receipt1.rate.median_price,
+        receipt2.rate.median_price
+    );
+
+    // Balances and conservation.
+    let debit = FUNDING - ctx.balance(&ctx.organizer);
+    assert_eq!(
+        debit,
+        receipt1.paid_stroops + receipt2.paid_stroops
+    );
+    assert_eq!(debit, 850_000_000);
+    assert_eq!(ctx.balance(&ctx.wallet_a), 500_000_000);
+    assert_eq!(ctx.balance(&ctx.wallet_b), 200_000_000);
+    assert_eq!(ctx.balance(&good), 150_000_000);
+    assert_eq!(ctx.balance(&bad), 0);
+    assert_eq!(ctx.balance(&ctx.purse), 0);
+    let total = ctx.balance(&ctx.organizer)
+        + ctx.balance(&ctx.wallet_a)
+        + ctx.balance(&ctx.wallet_b)
+        + ctx.balance(&good)
+        + ctx.balance(&bad)
+        + ctx.balance(&ctx.purse);
+    assert_eq!(total, FUNDING);
+
+    // Receipts: one per round, each with its own proof, in order.
+    let run = ctx.purse().get_run(&run_id).expect("run");
+    assert_eq!(run.status, RunStatus::Paid);
+    assert_eq!(run.receipt.len(), 2);
+    assert_eq!(run.receipt.get(0).expect("r0"), receipt1);
+    assert_eq!(run.receipt.get(1).expect("r1"), receipt2);
+    let sum_entry_stroops: i128 = (0..3u32)
+        .map(|i| run.entries.get(i).expect("entry").stroops)
+        .sum();
+    assert_eq!(sum_entry_stroops, debit);
+
+    // Earlier entries untouched by the second round.
+    assert_eq!(run.entries.get(0).expect("e0"), e0_before);
+    assert_eq!(run.entries.get(1).expect("e1"), e1_before);
+    let e2 = run.entries.get(2).expect("e2");
+    assert_eq!(e2.status, EntryStatus::Paid);
+    assert_eq!(e2.stroops, 150_000_000);
+}
+
+#[test]
+fn test_second_round_emits_receipt_event() {
+    let ctx = setup();
+    let bad = Address::generate(&ctx.env);
+    let run_id = create_three_wallet_run(&ctx, &bad);
+    paid(ctx.purse().pay_run(&run_id, &vec![&ctx.env, 0u32]));
+    let receipt2 = paid(ctx.purse().pay_run(&run_id, &vec![&ctx.env, 1u32]));
+    let ev = capture_events(&ctx);
+    let expected = vec![
+        &ctx.env,
+        (
+            ctx.purse.clone(),
+            vec![
+                &ctx.env,
+                symbol_short!("receipt").into_val(&ctx.env),
+                run_id.into_val(&ctx.env),
+            ],
+            receipt2.into_val(&ctx.env),
+        ),
+    ];
+    assert_purse_events(&ctx, &ev, &expected);
+}
+
+#[test]
+fn test_paying_already_paid_entry_fails() {
+    let ctx = setup();
+    let bad = Address::generate(&ctx.env);
+    let run_id = create_three_wallet_run(&ctx, &bad);
+    paid(ctx.purse().pay_run(&run_id, &vec![&ctx.env, 0u32, 1u32]));
+    let organizer_after_first = ctx.balance(&ctx.organizer);
+
+    assert!(ctx
+        .purse()
+        .try_pay_run(&run_id, &vec![&ctx.env, 0u32])
+        .is_err());
+    assert!(ctx
+        .purse()
+        .try_pay_run(&run_id, &vec![&ctx.env, 2u32, 1u32])
+        .is_err());
+    // Duplicate and out-of-range indices still fail on a part-paid run.
+    assert!(ctx
+        .purse()
+        .try_pay_run(&run_id, &vec![&ctx.env, 2u32, 2u32])
+        .is_err());
+    assert!(ctx
+        .purse()
+        .try_pay_run(&run_id, &vec![&ctx.env, 3u32])
+        .is_err());
+    assert!(ctx
+        .purse()
+        .try_pay_run(&run_id, &Vec::new(&ctx.env))
+        .is_err());
+
+    assert_eq!(ctx.balance(&ctx.organizer), organizer_after_first);
+    assert_eq!(ctx.balance(&ctx.wallet_a), 500_000_000);
+    let run = ctx.purse().get_run(&run_id).expect("run");
+    assert_eq!(run.receipt.len(), 1);
+    assert_eq!(run.entries.get(2).expect("e2").status, EntryStatus::Pending);
+
+    // Once everything is paid, nothing can be paid again.
+    paid(ctx.purse().pay_run(&run_id, &vec![&ctx.env, 2u32]));
+    assert!(ctx
+        .purse()
+        .try_pay_run(&run_id, &vec![&ctx.env, 2u32])
+        .is_err());
+    assert_eq!(ctx.purse().get_run(&run_id).expect("run").receipt.len(), 2);
+}
+
+#[test]
+fn test_set_destination_rejected_on_non_pending_entries() {
+    let ctx = setup();
+    let deadline = NOW + 100;
+    let entries = vec![
+        &ctx.env,
+        wallet_entry(&ctx.env, "Paid", 100, &ctx.wallet_a),
+        claim_entry(&ctx.env, "Held", 100, &ctx.claim_pub, deadline),
+        claim_entry(&ctx.env, "Reclaimed", 100, &ctx.claim_pub, deadline),
+        claim_entry(&ctx.env, "Claimed", 100, &ctx.claim_pub, deadline),
+    ];
+    let run_id = ctx
+        .purse()
+        .create_run(&ctx.organizer, &String::from_str(&ctx.env, "States"), &entries);
+    paid(ctx.purse().pay_run(&run_id, &vec![&ctx.env, 0u32, 1u32, 2u32, 3u32]));
+
+    // Entry 3 claimed, entry 2 reclaimed after the deadline passes for... claim first.
+    let destination = Address::from_str(&ctx.env, FIXED_DESTINATION);
+    let signature = sign_claim(&ctx.env, run_id, 3, &destination);
+    ctx.purse().claim(&run_id, &3u32, &destination, &signature);
+    ctx.advance_to(deadline + 1);
+    ctx.purse().reclaim(&run_id, &2u32);
+
+    let target = EntryDestination::Wallet(ctx.wallet_b.clone());
+    for index in 0..4u32 {
+        let before = ctx.purse().get_entry(&run_id, &index).expect("entry");
+        assert!(ctx
+            .purse()
+            .try_set_destination(&run_id, &index, &target, &0u64)
+            .is_err());
+        assert_eq!(ctx.purse().get_entry(&run_id, &index).expect("entry"), before);
+    }
+    assert_eq!(
+        ctx.purse().get_entry(&run_id, &0).expect("e0").status,
+        EntryStatus::Paid
+    );
+    assert_eq!(
+        ctx.purse().get_entry(&run_id, &1).expect("e1").status,
+        EntryStatus::Held
+    );
+    assert_eq!(
+        ctx.purse().get_entry(&run_id, &2).expect("e2").status,
+        EntryStatus::Reclaimed
+    );
+    assert_eq!(
+        ctx.purse().get_entry(&run_id, &3).expect("e3").status,
+        EntryStatus::Claimed
+    );
+}
+
+#[test]
+fn test_set_destination_requires_organizer_and_valid_target() {
+    let ctx = setup();
+    let bad = Address::generate(&ctx.env);
+    let run_id = create_three_wallet_run(&ctx, &bad);
+    let target = EntryDestination::Wallet(ctx.wallet_b.clone());
+
+    // A different signer is not the organizer.
+    let non_organizer = Address::generate(&ctx.env);
+    let invoke = MockAuthInvoke {
+        contract: &ctx.purse,
+        fn_name: "set_destination",
+        args: (run_id, 2u32, target.clone(), 0u64).into_val(&ctx.env),
+        sub_invokes: &[],
+    };
+    ctx.env.mock_auths(&[MockAuth {
+        address: &non_organizer,
+        invoke: &invoke,
+    }]);
+    assert!(ctx
+        .purse()
+        .try_set_destination(&run_id, &2u32, &target, &0u64)
+        .is_err());
+    // No auth at all.
+    ctx.env.set_auths(&[]);
+    assert!(ctx
+        .purse()
+        .try_set_destination(&run_id, &2u32, &target, &0u64)
+        .is_err());
+    assert_eq!(
+        ctx.purse().get_entry(&run_id, &2).expect("e2").destination,
+        EntryDestination::Wallet(bad.clone())
+    );
+    ctx.env.mock_all_auths();
+
+    // Missing run / entry.
+    assert!(ctx
+        .purse()
+        .try_set_destination(&99u64, &0u32, &target, &0u64)
+        .is_err());
+    assert!(ctx
+        .purse()
+        .try_set_destination(&run_id, &3u32, &target, &0u64)
+        .is_err());
+
+    // Wallet / Muxed must keep deadline 0.
+    assert!(ctx
+        .purse()
+        .try_set_destination(&run_id, &2u32, &target, &(NOW + 10))
+        .is_err());
+    let muxed = EntryDestination::Muxed(ctx.muxed_base.clone(), 7);
+    assert!(ctx
+        .purse()
+        .try_set_destination(&run_id, &2u32, &muxed, &1u64)
+        .is_err());
+
+    // Claim needs a future deadline.
+    let claim = EntryDestination::Claim(ctx.claim_pub.clone());
+    assert!(ctx
+        .purse()
+        .try_set_destination(&run_id, &2u32, &claim, &0u64)
+        .is_err());
+    assert!(ctx
+        .purse()
+        .try_set_destination(&run_id, &2u32, &claim, &NOW)
+        .is_err());
+    assert!(ctx
+        .purse()
+        .try_set_destination(&run_id, &2u32, &claim, &(NOW - 1))
+        .is_err());
+    let e2 = ctx.purse().get_entry(&run_id, &2).expect("e2");
+    assert_eq!(e2.destination, EntryDestination::Wallet(bad.clone()));
+    assert_eq!(e2.deadline, 0);
+
+    // Valid switches: Muxed, then Claim with a future deadline, then back to Wallet.
+    ctx.purse().set_destination(&run_id, &2u32, &muxed, &0u64);
+    let e2 = ctx.purse().get_entry(&run_id, &2).expect("e2");
+    assert_eq!(e2.destination, muxed);
+    assert_eq!(e2.deadline, 0);
+    ctx.purse()
+        .set_destination(&run_id, &2u32, &claim, &(NOW + 1));
+    let e2 = ctx.purse().get_entry(&run_id, &2).expect("e2");
+    assert_eq!(e2.destination, claim);
+    assert_eq!(e2.deadline, NOW + 1);
+    ctx.purse().set_destination(&run_id, &2u32, &target, &0u64);
+    let e2 = ctx.purse().get_entry(&run_id, &2).expect("e2");
+    assert_eq!(e2.destination, target);
+    assert_eq!(e2.deadline, 0);
+    // Other fields untouched.
+    assert_eq!(e2.usd_cents, 3000);
+    assert_eq!(e2.status, EntryStatus::Pending);
+}
+
+#[test]
+fn test_fixed_destination_to_claim_is_held_and_claimable_in_second_round() {
+    let ctx = setup();
+    let bad = Address::generate(&ctx.env);
+    let run_id = create_three_wallet_run(&ctx, &bad);
+    paid(ctx.purse().pay_run(&run_id, &vec![&ctx.env, 0u32, 1u32]));
+
+    let deadline = NOW + 100;
+    ctx.purse().set_destination(
+        &run_id,
+        &2u32,
+        &EntryDestination::Claim(ctx.claim_pub.clone()),
+        &deadline,
+    );
+    let receipt2 = paid(ctx.purse().pay_run(&run_id, &vec![&ctx.env, 2u32]));
+    assert_eq!(receipt2.payouts.get(0).expect("p").status, EntryStatus::Held);
+    assert_eq!(ctx.balance(&ctx.purse), 300_000_000);
+    assert_eq!(ctx.balance(&ctx.organizer), FUNDING - 1_000_000_000);
+
+    let destination = Address::from_str(&ctx.env, FIXED_DESTINATION);
+    let signature = sign_claim(&ctx.env, run_id, 2, &destination);
+    assert_eq!(
+        ctx.purse().claim(&run_id, &2u32, &destination, &signature),
+        300_000_000
+    );
+    assert_eq!(ctx.balance(&destination), 300_000_000);
+    assert_eq!(ctx.balance(&ctx.purse), 0);
+}
+
+#[test]
+fn test_refusal_on_second_round_keeps_earlier_payments() {
+    let ctx = setup();
+    let bad = Address::generate(&ctx.env);
+    let good = Address::generate(&ctx.env);
+    let run_id = create_three_wallet_run(&ctx, &bad);
+    let receipt1 = paid(ctx.purse().pay_run(&run_id, &vec![&ctx.env, 0u32, 1u32]));
+    ctx.purse().set_destination(
+        &run_id,
+        &2u32,
+        &EntryDestination::Wallet(good.clone()),
+        &0u64,
+    );
+    let organizer_before = ctx.balance(&ctx.organizer);
+
+    ctx.set_rate(REFLECTOR_PRICE, NOW - 901, REDSTONE_PRICE_8DP, NOW);
+    let outcome = ctx.purse().pay_run(&run_id, &vec![&ctx.env, 2u32]);
+    let ev = capture_events(&ctx);
+    let refusal = match outcome {
+        PayOutcome::Refused(refusal) => refusal,
+        PayOutcome::Paid(_) => panic!("expected refusal"),
+    };
+    assert_eq!(refusal.reason, RefusalReason::ReflectorStale);
+    let expected = vec![
+        &ctx.env,
+        (
+            ctx.purse.clone(),
+            vec![
+                &ctx.env,
+                symbol_short!("refused").into_val(&ctx.env),
+                run_id.into_val(&ctx.env),
+            ],
+            refusal.clone().into_val(&ctx.env),
+        ),
+    ];
+    assert_purse_events(&ctx, &ev, &expected);
+
+    let run = ctx.purse().get_run(&run_id).expect("run");
+    assert_eq!(run.status, RunStatus::Paid);
+    assert_eq!(run.receipt.len(), 1);
+    assert_eq!(run.receipt.get(0).expect("r0"), receipt1);
+    assert_eq!(run.refusals.len(), 1);
+    assert_eq!(run.refusals.get(0).expect("refusal"), refusal);
+    assert_eq!(run.entries.get(0).expect("e0").status, EntryStatus::Paid);
+    assert_eq!(run.entries.get(0).expect("e0").stroops, 500_000_000);
+    assert_eq!(run.entries.get(1).expect("e1").status, EntryStatus::Paid);
+    assert_eq!(run.entries.get(1).expect("e1").stroops, 200_000_000);
+    let e2 = run.entries.get(2).expect("e2");
+    assert_eq!(e2.status, EntryStatus::Pending);
+    assert_eq!(e2.stroops, 0);
+    assert_eq!(e2.destination, EntryDestination::Wallet(good.clone()));
+    assert_eq!(ctx.balance(&ctx.organizer), organizer_before);
+    assert_eq!(ctx.balance(&ctx.wallet_a), 500_000_000);
+    assert_eq!(ctx.balance(&ctx.wallet_b), 200_000_000);
+    assert_eq!(ctx.balance(&good), 0);
+    assert_eq!(ctx.balance(&ctx.purse), 0);
+
+    // Fresh feed: the retry then pays the remaining entry.
+    ctx.set_rate(REFLECTOR_PRICE, NOW, REDSTONE_PRICE_8DP, NOW);
+    let receipt2 = paid(ctx.purse().pay_run(&run_id, &vec![&ctx.env, 2u32]));
+    assert_eq!(receipt2.paid_stroops, 300_000_000);
+    assert_eq!(ctx.purse().get_run(&run_id).expect("run").receipt.len(), 2);
+    assert_eq!(ctx.balance(&good), 300_000_000);
 }
