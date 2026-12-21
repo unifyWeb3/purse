@@ -1,8 +1,10 @@
+import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import type { Entry, Run } from "@purse/client";
 import { RunGate } from "../components/RunGate";
 import { MemoAttribution } from "../components/Memo";
-import { Chip, CopyButton, Notice } from "../components/ui";
+import { FixAddress } from "../components/FixAddress";
+import { Chip, CopyButton, Notice, TxLink } from "../components/ui";
 import { BackLink } from "../components/ui";
 import { useChecks } from "../hooks/useChecks";
 import { getClaimLink } from "../lib/claimLinks";
@@ -10,7 +12,8 @@ import { isReady, type CheckResult } from "../lib/readiness";
 import { formatCentsPlain, formatUsdCents, pluralize } from "../lib/format";
 import { destinationSummary } from "../lib/address";
 import { runOrigin } from "../lib/client";
-import { isRunPaid } from "../lib/entryView";
+import { entryStatus } from "../lib/entryView";
+import { paymentState, pendingEntries } from "../lib/rounds";
 
 function resultChip(r: CheckResult | undefined) {
   if (!r || r.status === "checking") return <Chip tone="muted" busy>Checking…</Chip>;
@@ -20,7 +23,7 @@ function resultChip(r: CheckResult | undefined) {
 }
 
 export function readySummary(run: Run, results: Record<number, CheckResult>) {
-  const pending = run.entries.filter((e) => e.status === "pending");
+  const pending = pendingEntries(run);
   const ready = pending.filter((e) => isReady(results[e.index]));
   const blocked = pending.filter((e) => results[e.index]?.status === "blocked");
   const errored = pending.filter((e) => results[e.index]?.status === "error");
@@ -29,12 +32,13 @@ export function readySummary(run: Run, results: Record<number, CheckResult>) {
   return { pending, ready, blocked, errored, checking, readyCents };
 }
 
-function CheckView({ run }: { run: Run }) {
+function CheckView({ run, reload }: { run: Run; reload: () => void }) {
   const { results, recheck, running } = useChecks(run);
-  const paid = isRunPaid(run);
+  const state = paymentState(run);
   const origin = runOrigin(run);
   const sum = readySummary(run, results);
   const id = run.id.toString();
+  const [fixed, setFixed] = useState<{ label: string; txHash: string } | null>(null);
 
   const claimEntries = run.entries.filter((e) => e.destination.kind === "claim" && getClaimLink(run.id, e.index));
 
@@ -49,16 +53,26 @@ function CheckView({ run }: { run: Run }) {
         <p className="muted">{run.name} · {pluralize(run.entries.length, "winner")} · {formatUsdCents(run.totalUsdCents)}</p>
       </div>
 
-      {paid ? (
-        <Notice tone="accent" title="This run is already paid" action={<Link to={`/r/${id}`} className="btn">Open receipt</Link>}>
-          Address checks only apply before payment.
+      {state === "full" ? (
+        <Notice tone="accent" title="Every winner on this run has been processed" action={<Link to={`/r/${id}`} className="btn">Open receipt</Link>}>
+          There is nothing left to check or pay.
+        </Notice>
+      ) : null}
+      {state === "part" ? (
+        <Notice tone="accent" title={`Part paid — ${pluralize(run.receipts.length, "round")} done, ${sum.pending.length} still waiting`} action={<Link to={`/r/${id}`} className="btn">Open receipt</Link>}>
+          Winners that were already paid are not touched. Fix a blocked address below, then pay the ones still waiting in a new round.
+        </Notice>
+      ) : null}
+      {fixed ? (
+        <Notice tone="ok" title={`${fixed.label}'s address was updated on-chain`}>
+          Transaction: <TxLink hash={fixed.txHash} />. The address is being checked again; once it shows Ready it is included in the next payment. Nothing has been paid yet.
         </Notice>
       ) : null}
 
       <section className="panel" aria-labelledby="chk-h">
         <div className="panel-head row between">
           <h2 id="chk-h">Who can be paid</h2>
-          <button type="button" className="btn small" onClick={() => recheck()} disabled={running || paid}>{running ? "Checking…" : "Re-run check"}</button>
+          <button type="button" className="btn small" onClick={() => recheck()} disabled={running || sum.pending.length === 0}>{running ? "Checking…" : "Re-run check"}</button>
         </div>
         <div className="table-wrap">
           <table aria-label="Address check results">
@@ -66,12 +80,19 @@ function CheckView({ run }: { run: Run }) {
               <tr><th>Winner</th><th className="num">USD</th><th>What will receive</th><th>Result</th></tr>
             </thead>
             <tbody>
-              {run.entries.map((e: Entry) => {
-                const r = paid || e.status !== "pending" ? undefined : results[e.index];
-                return (
-                  <FragmentRows key={e.index} entry={e} result={r} done={e.status !== "pending"} onRetry={() => recheck(e.index)} />
-                );
-              })}
+              {run.entries.map((e: Entry) => (
+                <FragmentRows
+                  key={e.index}
+                  run={run}
+                  entry={e}
+                  result={e.status === "pending" ? results[e.index] : undefined}
+                  onRetry={() => recheck(e.index)}
+                  onFixed={(txHash) => {
+                    setFixed({ label: e.label, txHash });
+                    reload();
+                  }}
+                />
+              ))}
             </tbody>
           </table>
         </div>
@@ -95,7 +116,7 @@ function CheckView({ run }: { run: Run }) {
         </section>
       ) : null}
 
-      {!paid ? (
+      {sum.pending.length > 0 ? (
         <section className="row between" aria-live="polite">
           <p>
             {sum.checking.length > 0 ? "Checking…" : `${sum.ready.length} ready · ${sum.blocked.length} blocked`}
@@ -116,29 +137,32 @@ function CheckView({ run }: { run: Run }) {
   );
 }
 
-function FragmentRows({ entry, result, done, onRetry }: { entry: Entry; result: CheckResult | undefined; done: boolean; onRetry: () => void }) {
+function FragmentRows({ run, entry, result, onRetry, onFixed }: { run: Run; entry: Entry; result: CheckResult | undefined; onRetry: () => void; onFixed: (txHash: string) => void }) {
+  const done = entry.status !== "pending";
+  const fixable = !done && (result?.status === "blocked" || result?.status === "error");
   return (
     <>
       <tr className="has-sub">
         <td>{entry.label}</td>
         <td className="num">{formatCentsPlain(entry.usdCents)}</td>
         <td className="mono">{destinationSummary(entry.destination)}</td>
-        <td>{done ? <Chip tone="muted">Already processed</Chip> : resultChip(result)}</td>
+        <td>{done ? <Chip tone="muted">{`Already ${entryStatus(entry, true).label.toLowerCase()}`}</Chip> : resultChip(result)}</td>
       </tr>
       <tr className="sub">
         <td colSpan={4}>
           {done ? (
-            "This winner is no longer waiting to be paid."
+            "This winner is no longer waiting to be paid, so it is not part of the next payment."
           ) : !result || result.status === "checking" ? (
             "Looking this address up on testnet…"
           ) : (
             <>
-              {result.status === "ready" && result.headline !== "Ready" ? <>{result.headline}. </> : null}
+              {result.status === "ready" && result.headline !== "Ready" ? <>{result.headline.replace(/\.$/, "")}. </> : null}
               {result.detail}
               {result.status === "blocked" && result.meta ? <> <span className="muted">({result.meta})</span></> : null}
               {result.status === "error" ? <> <button type="button" className="btn link" onClick={onRetry}>Retry</button></> : null}
             </>
           )}
+          {fixable ? <FixAddress run={run} entry={entry} onFixed={onFixed} /> : null}
         </td>
       </tr>
     </>
@@ -147,5 +171,5 @@ function FragmentRows({ entry, result, done, onRetry }: { entry: Entry; result: 
 
 export default function CheckPage() {
   const { runId } = useParams();
-  return <RunGate param={runId}>{(run) => <CheckView run={run} />}</RunGate>;
+  return <RunGate param={runId}>{(run, reload) => <CheckView run={run} reload={reload} />}</RunGate>;
 }

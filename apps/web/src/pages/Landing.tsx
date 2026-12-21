@@ -8,7 +8,7 @@ import { RunTable } from "../components/RunTable";
 import { Notice, SkeletonRows } from "../components/ui";
 import { formatBps, formatRate, formatUsdCents, formatXlm, quoteStroops } from "../lib/format";
 import { runOrigin } from "../lib/client";
-import { isRunPaid } from "../lib/entryView";
+import { paymentState, pendingEntries } from "../lib/rounds";
 import { limitPercent } from "../lib/limits";
 
 export default function Landing() {
@@ -61,7 +61,8 @@ export default function Landing() {
           (() => {
             const run = load.data;
             const origin = runOrigin(run);
-            const paid = isRunPaid(run);
+            const state = paymentState(run);
+            const waiting = pendingEntries(run).length;
             const sel = selected !== null ? run.entries[selected] : undefined;
             return (
               <>
@@ -73,15 +74,21 @@ export default function Landing() {
                       {run.refusals.length > 0 ? ` · ${run.refusals.length} refused ${run.refusals.length === 1 ? "attempt" : "attempts"}` : ""}
                     </p>
                   </div>
-                  <span className="muted small">{paid ? "Paid" : "Not paid yet"}</span>
+                  <span className="muted small">{state === "full" ? "Paid" : state === "part" ? "Part paid" : "Not paid yet"}</span>
                 </div>
                 <RunTable run={run} selected={selected} onSelect={setSelected} />
                 <div className="panel-body row" style={{ borderTop: "1px solid var(--border)" }}>
-                  {paid ? (
+                  {state === "full" ? (
                     <>
                       <Link to={`/r/${run.id.toString()}`} className="btn">Open receipt</Link>
                       <TryDemoButton />
                       <span className="muted small">This run is already paid. A fresh demo run lets you do the address check and payment yourself.</span>
+                    </>
+                  ) : state === "part" ? (
+                    <>
+                      <Link to={`/run/${run.id.toString()}/check`} className="btn primary">Check the {waiting} unpaid {waiting === 1 ? "winner" : "winners"}</Link>
+                      <Link to={`/r/${run.id.toString()}`} className="btn">Open receipt</Link>
+                      <span className="muted small">Part paid: {run.receipts.length === 1 ? "one round" : `${run.receipts.length} rounds`} done. A blocked address can be fixed, then paid in a new round.</span>
                     </>
                   ) : (
                     <Link to={`/run/${run.id.toString()}/check`} className="btn primary">Run address check</Link>

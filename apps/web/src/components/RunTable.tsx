@@ -1,5 +1,5 @@
 import type { Run } from "@purse/client";
-import { destinationKindShort, destinationText, entryStatus, isRunPaid } from "../lib/entryView";
+import { destinationKindShort, destinationText, entryStatus } from "../lib/entryView";
 import { formatCentsPlain } from "../lib/format";
 import { Chip } from "./ui";
 import type { CheckResult } from "../lib/readiness";
@@ -31,7 +31,7 @@ export function RunTable({
   onSelect?: (index: number) => void;
   checks?: Record<number, CheckResult>;
 }) {
-  const paid = isRunPaid(run);
+  const paid = run.receipts.length > 0;
   return (
     <div className="table-wrap">
       <table aria-label={`Winners in ${run.name}`}>
@@ -67,7 +67,7 @@ export function RunTable({
                 <td>
                   <span className="mono">{destinationText(e)}</span> <span className="muted small">{destinationKindShort(e)}</span>
                 </td>
-                <td>{checkChip(checks?.[e.index], paid)}</td>
+                <td>{checkChip(checks?.[e.index], e.status !== "pending")}</td>
                 <td><Chip tone={st.tone}>{st.label}</Chip></td>
               </tr>
             );

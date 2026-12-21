@@ -1,6 +1,6 @@
 import type { Destination, Entry } from "@purse/client";
 import { formatUtcDeadline, shortAddress } from "./format";
-import { isMemoRequiredAddress, memoEntryFor } from "./blocklist";
+import { isMemoRequiredAddress, memoEntryFor } from "./memoList";
 import { underlyingAccount } from "./address";
 
 export const BLOCKED_EXCHANGE_DETAIL =

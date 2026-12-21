@@ -31,6 +31,8 @@ export interface PurseDeployment {
   sampleWinners?: {
     walletA: string;
     walletB: string;
+    /** A funded wallet used to demonstrate fixing a blocked winner's address. */
+    walletC?: string;
     muxed: string;
     exchangeBlocked: string;
   };

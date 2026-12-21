@@ -2,12 +2,14 @@ import { Link, useParams } from "react-router-dom";
 import type { Entry, Run } from "@purse/client";
 import { RunGate } from "../components/RunGate";
 import { RateProofTable } from "../components/Oracle";
+import { ConservationLine } from "../components/Conservation";
 import { ReclaimButton } from "../components/Reclaim";
 import { Chip, ContractLink, CopyButton, TxLink } from "../components/ui";
 import { absoluteAppUrl } from "../lib/claimLinks";
 import { accountExplorerUrl, contractExplorerUrl, receiptPath } from "../lib/explorer";
-import { formatCentsPlain, formatRate, formatUsdCents, formatUtcDate, formatUtcDeadline, formatUtcDateTime, formatXlm, shortAddress } from "../lib/format";
-import { destinationText, entryStatus, isRunPaid, runPaidWinners } from "../lib/entryView";
+import { formatCentsPlain, formatRate, formatUsdCents, formatUtcDate, formatUtcDeadline, formatUtcDateTime, formatXlm, pluralize, shortAddress } from "../lib/format";
+import { destinationText, entryStatus } from "../lib/entryView";
+import { entriesByRound, paymentState, pendingEntries, roundLabel, roundTx, totalsAcrossRounds } from "../lib/rounds";
 import { isMemoRequiredAddress } from "../lib/blocklist";
 import { muxedString } from "../lib/address";
 import { runOrigin } from "../lib/client";
@@ -37,25 +39,37 @@ function sumUsd(payouts: Array<{ usdCents: bigint; status: string }>, status: "p
   return payouts.filter((p) => p.status === status).reduce((a, p) => a + p.usdCents, 0n);
 }
 
-function entryTx(entry: Entry, txs: RunTxs): string | undefined {
+function entryTx(entry: Entry, txs: RunTxs, round: number | null, totalRounds: number): string | undefined {
   if (entry.status === "claimed") return txs.claims[String(entry.index)];
   if (entry.status === "reclaimed") return txs.reclaims[String(entry.index)];
-  if (entry.status === "paid" || entry.status === "held") return txs.pay;
+  if ((entry.status === "paid" || entry.status === "held") && round !== null) return roundTx(txs, round, totalRounds);
   return undefined;
 }
 
 function Receipt({ run, reload }: { run: Run; reload: () => void }) {
-  const paid = isRunPaid(run);
+  const state = paymentState(run);
   const origin = runOrigin(run);
   const txs = getRunTxs(run.id);
-  const receipt = run.receipt;
+  const receipts = run.receipts;
+  const rounds = receipts.length;
   const link = absoluteAppUrl(receiptPath(run.id));
-  const refusalTxs = refusalTxHashes(run.id, txs, receipt !== null);
+  const refusalTxs = refusalTxHashes(run.id, txs, rounds > 0);
   const now = Math.floor(Date.now() / 1000);
-  const winnersPaid = runPaidWinners(run);
+  const waiting = pendingEntries(run);
+  const winnersPaid = run.entries.length - waiting.length;
   const contractUrl = contractExplorerUrl(deployedContractId());
+  const totals = totalsAcrossRounds(receipts);
+  const heldUsd = receipts.reduce((a, r) => a + sumUsd(r.payouts, "held"), 0n);
+  const paidOutUsd = receipts.reduce((a, r) => a + sumUsd(r.payouts, "paid"), 0n);
 
-  const status = paid ? { tone: "ok" as const, text: "Paid" } : run.refusals.length > 0 ? { tone: "bad" as const, text: "Refused — nothing paid" } : { tone: "muted" as const, text: "Not paid yet" };
+  const status =
+    state === "full"
+      ? { tone: "ok" as const, text: "Paid" }
+      : state === "part"
+        ? { tone: "warn" as const, text: "Part paid" }
+        : run.refusals.length > 0
+          ? { tone: "bad" as const, text: "Refused — nothing paid" }
+          : { tone: "muted" as const, text: "Not paid yet" };
 
   return (
     <div className="stack-lg">
@@ -72,34 +86,47 @@ function Receipt({ run, reload }: { run: Run; reload: () => void }) {
       <section className="stack">
         <h1 className="big">{run.name}</h1>
         <p className="muted">
-          {receipt ? `Paid ${formatUtcDate(receipt.rate.observedAt)} · ` : ""}{origin.label} · <Chip tone={status.tone}>{status.text}</Chip>
-          {paid ? ` · ${winnersPaid} of ${run.entries.length} winners` : ""}
+          {rounds > 0 ? `${rounds === 1 ? "Paid" : `Paid in ${rounds} rounds, last on`} ${formatUtcDate(receipts[rounds - 1].rate.observedAt)} · ` : ""}{origin.label} · <Chip tone={status.tone}>{status.text}</Chip>
+          {rounds > 0 ? ` · ${winnersPaid} of ${run.entries.length} winners` : ""}
         </p>
-        {receipt ? (
+        {rounds > 0 ? (
           <p>
-            <strong className="num">{formatUsdCents(receipt.paidUsdCents)}</strong> converted · <strong className="num">{formatXlm(receipt.paidStroops)} XLM</strong> · median <span className="num">{formatRate(receipt.rate.medianPrice)}</span> XLM/USD
-            <span className="muted"> · {formatUsdCents(sumUsd(receipt.payouts, "paid"))} paid out{sumUsd(receipt.payouts, "held") > 0n ? `, ${formatUsdCents(sumUsd(receipt.payouts, "held"))} held for claim links` : ""}</span>
+            <strong className="num">{formatUsdCents(totals.usdCents)}</strong> converted · <strong className="num">{formatXlm(totals.stroops)} XLM</strong>
+            {rounds === 1 ? <> · median <span className="num">{formatRate(receipts[0].rate.medianPrice)}</span> XLM/USD</> : <> · {rounds} rounds, each at its own median</>}
+            <span className="muted"> · {formatUsdCents(paidOutUsd)} paid out{heldUsd > 0n ? `, ${formatUsdCents(heldUsd)} held for claim links` : ""}</span>
           </p>
         ) : (
-          <p className="muted">
-            Run total {formatUsdCents(run.totalUsdCents)}.{" "}
-            {!paid ? <Link to={`/run/${run.id.toString()}/check`}>Check addresses and pay</Link> : null}
-          </p>
+          <p className="muted">Run total {formatUsdCents(run.totalUsdCents)}.</p>
         )}
+        <ConservationLine run={run} />
+        {state !== "full" ? (
+          <p className="muted">
+            {state === "part" ? `${waiting.length} ${waiting.length === 1 ? "winner is" : "winners are"} still waiting. ` : ""}
+            <Link to={`/run/${run.id.toString()}/check`}>{state === "part" ? "Fix addresses and pay the rest" : "Check addresses and pay"}</Link>
+          </p>
+        ) : null}
       </section>
 
-      <section className="panel" aria-labelledby="proof-h">
-        <div className="panel-head row between">
-          <h2 id="proof-h">Rate proof <span className="muted small">(recorded on-chain with the payment)</span></h2>
-          <span className="small">{txs.pay && paid ? <>payment transaction <TxLink hash={txs.pay} /></> : paid ? <span className="muted">payment transaction link unavailable in this browser</span> : null}</span>
-        </div>
-        <div className="panel-body">
-          {receipt ? (
-            <RateProofTable proof={receipt.rate} />
-          ) : (
-            <p className="muted">No rate proof yet: nothing has been paid on this run.</p>
-          )}
-        </div>
+      <section className="stack" aria-labelledby="proof-h">
+        <h2 id="proof-h" className="eyebrow">Rate proof <span className="small">(recorded on-chain with each payment round)</span></h2>
+        {rounds === 0 ? (
+          <div className="panel"><div className="panel-body"><p className="muted">No rate proof yet: nothing has been paid on this run.</p></div></div>
+        ) : (
+          receipts.map((receipt, i) => {
+            const tx = roundTx(txs, i + 1, rounds);
+            return (
+              <div key={i} className="panel" data-round={i + 1}>
+                <div className="panel-head row between">
+                  <h3>{roundLabel(i + 1)} <span className="muted small">· {pluralize(receipt.payouts.length, "winner")} · {formatUsdCents(receipt.paidUsdCents)} → {formatXlm(receipt.paidStroops)} XLM · {formatUtcDateTime(receipt.rate.observedAt)}</span></h3>
+                  <span className="small">{tx ? <>payment transaction <TxLink hash={tx} /></> : <span className="muted">payment transaction link unavailable in this browser</span>}</span>
+                </div>
+                <div className="panel-body">
+                  <RateProofTable proof={receipt.rate} caption={`${roundLabel(i + 1)} rate proof`} />
+                </div>
+              </div>
+            );
+          })
+        )}
       </section>
 
       <section className="panel" aria-labelledby="pay-h">
@@ -108,6 +135,7 @@ function Receipt({ run, reload }: { run: Run; reload: () => void }) {
           <table aria-label="Payouts">
             <thead>
               <tr>
+                <th>Round</th>
                 <th>Winner</th>
                 <th className="num">USD</th>
                 <th className="num">XLM at median</th>
@@ -117,14 +145,15 @@ function Receipt({ run, reload }: { run: Run; reload: () => void }) {
               </tr>
             </thead>
             <tbody>
-              {run.entries.map((e) => {
-                const st = entryStatus(e, paid);
+              {entriesByRound(run).map(({ entry: e, round }) => {
+                const st = entryStatus(e, rounds > 0);
                 const hasXlm = e.stroops > 0n;
                 const memoBlocked = e.status === "pending" && e.destination.kind !== "claim" && isMemoRequiredAddress(e.destination.address);
-                const tx = entryTx(e, txs);
+                const tx = entryTx(e, txs, round, rounds);
                 const expired = e.status === "held" && e.destination.kind === "claim" && now > e.deadline;
                 return (
                   <tr key={e.index}>
+                    <td>{round !== null ? roundLabel(round) : <span className="muted">—</span>}</td>
                     <td>{e.label}</td>
                     <td className="num">{formatCentsPlain(e.usdCents)}</td>
                     <td className="num">{hasXlm ? formatXlm(e.stroops) : <span className="muted">not paid</span>}</td>

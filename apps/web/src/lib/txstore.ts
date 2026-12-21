@@ -9,7 +9,10 @@ import { isTxHash } from "./explorer";
  */
 export interface RunTxRecord {
   create?: string;
+  /** Latest payment transaction. */
   pay?: string;
+  /** Payment transactions of every round this browser submitted, oldest to newest. */
+  pays?: string[];
   /** Refusal transactions (one per refused pay attempt), oldest to newest known. */
   refusalTxs?: string[];
   /** Claim transaction hashes keyed by entry index. */
@@ -56,6 +59,7 @@ export function getLocalRunTxs(runId: bigint | string | number): RunTxRecord {
   return {
     create: isTxHash(record.create) ? record.create : undefined,
     pay: isTxHash(record.pay) ? record.pay : undefined,
+    pays: Array.isArray(record.pays) ? record.pays.filter(isTxHash) : [],
     refusalTxs: Array.isArray(record.refusalTxs) ? record.refusalTxs.filter(isTxHash) : [],
     claims: filterHashMap(record.claims),
     reclaims: filterHashMap(record.reclaims),
@@ -78,6 +82,7 @@ function mutate(runId: bigint | string | number, fn: (record: RunTxRecord) => vo
   const record: RunTxRecord = {
     create: existing.create,
     pay: existing.pay,
+    pays: Array.isArray(existing.pays) ? existing.pays.slice() : [],
     refusalTxs: Array.isArray(existing.refusalTxs) ? existing.refusalTxs.slice() : [],
     claims: { ...(existing.claims ?? {}) },
     reclaims: { ...(existing.reclaims ?? {}) },
@@ -98,6 +103,9 @@ export function recordPayTx(runId: bigint | string | number, hash: string): void
   if (!isTxHash(hash)) return;
   mutate(runId, (record) => {
     record.pay = hash;
+    const list = record.pays ?? [];
+    if (!list.includes(hash)) list.push(hash);
+    record.pays = list;
   });
 }
 

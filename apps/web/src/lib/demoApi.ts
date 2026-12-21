@@ -1,3 +1,4 @@
+export const DEMO_BUSY_MESSAGE = "The demo is busy — try again in a few minutes, or read the existing receipts";
 export const DEMO_ERROR_FALLBACK = "The demo request didn't go through. Try again.";
 
 export class DemoApiError extends Error {
@@ -28,10 +29,20 @@ function friendlyDemoError(code: string, status: number, retryAfterSec?: number)
       return "That demo run doesn't exist on testnet.";
     case "not_demo_run":
       return "That run isn't a demo run, so the demo key can't act on it.";
+    case "demo_busy":
+      return DEMO_BUSY_MESSAGE;
+    case "run_over_cap":
+      return "The demo only handles runs of $200.00 or less, so it won't act on this one.";
     case "run_already_paid":
       return "That demo run has already been paid. Open its receipt.";
     case "entry_not_pending":
       return "One of those winners isn't waiting to be paid anymore. Reload the run.";
+    case "entry_not_blocked":
+      return "That winner's address isn't blocked, so the demo won't change it.";
+    case "bad_address":
+      return "Enter a Stellar address that starts with G or M.";
+    case "address_not_ready":
+      return "That address didn't pass the check, so nothing was changed.";
     case "claim_not_expired":
       return "That claim hasn't reached its deadline yet.";
     case "entry_expired":
@@ -160,4 +171,17 @@ export async function reclaimDemoRun(runId: bigint, entryIndex: number): Promise
   const raw = data.stroops;
   const stroops = typeof raw === "string" && /^\d+$/.test(raw) ? BigInt(raw) : typeof raw === "number" && Number.isInteger(raw) ? BigInt(raw) : 0n;
   return { txHash: hash, stroops };
+}
+
+/** Replace the address of a blocked winner on a demo run (demo organizer signs on the server). */
+export async function fixDemoAddress(runId: bigint, entryIndex: number, address: string): Promise<{ txHash: string }> {
+  const data = await postDemo({ action: "fix", runId: runId.toString(), entryIndex, address });
+  const hash = typeof data.txHash === "string" ? data.txHash : "";
+  if (!/^[0-9a-fA-F]{64}$/.test(hash)) {
+    throw new DemoApiError("The address change was submitted, but no transaction hash came back. Reload the run to check.", {
+      status: 502,
+      code: "malformed",
+    });
+  }
+  return { txHash: hash };
 }

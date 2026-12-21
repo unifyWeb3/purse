@@ -3,6 +3,17 @@ import type { Run } from "@purse/client";
 import { deployment } from "../deployment";
 import { checkDestination, type CheckResult } from "../lib/readiness";
 
+function destinationKey(d: Run["entries"][number]["destination"]): string {
+  switch (d.kind) {
+    case "wallet":
+      return `w:${d.address}`;
+    case "muxed":
+      return `m:${d.address}:${d.id.toString()}`;
+    case "claim":
+      return `c:${d.pubkeyHex}`;
+  }
+}
+
 /**
  * Per-entry address check for a run. Only entries still waiting to be paid are
  * checked. Rows start "checking" and are never "ready" until a check says so;
@@ -16,7 +27,11 @@ export function useChecks(run: Run | null): {
   const [results, setResults] = useState<Record<number, CheckResult>>({});
   const [running, setRunning] = useState(false);
   const seq = useRef(0);
-  const runKey = run ? `${run.id.toString()}:${run.entries.length}:${run.status}` : "";
+  // The key covers every entry's status and destination, so fixing an address
+  // (or finishing a payment round) re-runs the checks for what is still pending.
+  const runKey = run
+    ? `${run.id.toString()}:${run.entries.map((e) => `${e.status}/${destinationKey(e.destination)}/${e.deadline}`).join("|")}`
+    : "";
 
   const execute = useCallback(
     async (only?: number) => {

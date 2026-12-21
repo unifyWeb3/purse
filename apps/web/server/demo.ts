@@ -1,15 +1,17 @@
 /**
- * /api/demo — privileged demo-organizer actions (create / pay / reclaim).
+ * /api/demo — privileged demo-organizer actions (create / pay / fix / reclaim).
  * The demo organizer secret exists only in the server environment. Every POST
  * is rate limited per client IP before anything else happens. The only secret
  * ever returned is the one-time claim key inside the new run's claim link.
  */
 import { Keypair, TransactionBuilder } from "@stellar/stellar-sdk";
-import { PurseClient, type Run, type PayOutcome } from "@purse/client";
+import { PurseClient, type Destination, type Run, type PayOutcome } from "@purse/client";
 import { deployment, deployedContractId } from "../src/deployment";
 import { claimPubkeyHexForSecret } from "../src/lib/claim";
 import { parseMuxedAddress } from "@purse/client/encoding";
-import { clientIp, type RateLimiter } from "./rateLimit";
+import { parseAddressInput } from "../src/lib/address";
+import { checkDestination, type CheckResult } from "../src/lib/readiness";
+import { clientIp, createRateLimiter, type RateLimiter } from "./rateLimit";
 
 export interface DemoEnv {
   DEMO_ORGANIZER_SECRET?: string;
@@ -25,6 +27,9 @@ export interface DemoOps {
   }): Promise<{ runId: bigint; txHash: string }>;
   payRun(runId: bigint, entryIndices: number[]): Promise<{ outcome: PayOutcome; txHash: string }>;
   reclaim(runId: bigint, entryIndex: number): Promise<{ stroops: bigint; txHash: string }>;
+  setDestination(runId: bigint, entryIndex: number, destination: Destination): Promise<{ txHash: string }>;
+  /** Same readiness check the address-check page uses (memo directory + account exists). */
+  check(destination: Destination, entry: { label: string; deadline: number }): Promise<CheckResult>;
   now(): number;
 }
 
@@ -32,6 +37,18 @@ export const DEMO_RUN_NAME = "Stellar Hacks: Full Orbit — demo payout";
 export const CLAIM_ENTRY_INDEX = 2;
 export const CLAIM_DEADLINE_SEC = 7 * 24 * 3600;
 export const DEMO_RATE_LIMIT = { limit: 10, windowMs: 10 * 60 * 1000 };
+/** Hard per-run cap: pay / fix / reclaim refuse any run worth more than this ($200.00). */
+export const DEMO_RUN_CAP_USD_CENTS = 20_000n;
+/** The one run `create` ever builds is worth exactly this ($120.00). */
+export const DEMO_RUN_TOTAL_USD_CENTS = 12_000n;
+/** Per-instance global cap on fresh demo runs: 30 per hour, across all callers. */
+export const DEMO_CREATE_CAP = { limit: 30, windowMs: 60 * 60 * 1000 };
+
+let defaultCreateLimiter: RateLimiter | null = null;
+function sharedCreateLimiter(): RateLimiter {
+  defaultCreateLimiter ??= createRateLimiter(DEMO_CREATE_CAP);
+  return defaultCreateLimiter;
+}
 
 function json(status: number, body: Record<string, unknown>, extra: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
@@ -68,6 +85,10 @@ export function createDemoOps(secret: string): DemoOps | null {
     createRun: (p) => client.createRun({ organizer, name: p.name, entries: p.entries }),
     payRun: (runId, entryIndices) => client.payRun({ organizer, runId, entryIndices }),
     reclaim: (runId, entryIndex) => client.reclaim({ organizer, runId, entryIndex }),
+    setDestination: (runId, entryIndex, destination) =>
+      client.setDestination({ organizer, runId, entryIndex, destination }),
+    check: (destination, entry) =>
+      checkDestination({ destination, label: entry.label, deadline: entry.deadline }, { horizonUrl: deployment.horizonUrl }),
     now: () => Math.floor(Date.now() / 1000),
   };
 }
@@ -102,20 +123,22 @@ async function createAction(ops: DemoOps): Promise<Response> {
   const claimKey = Keypair.random();
   const secret = claimKey.secret();
   const deadline = ops.now() + CLAIM_DEADLINE_SEC;
-  const { runId, txHash } = await ops.createRun({
-    name: DEMO_RUN_NAME,
-    entries: [
-      { label: "Ada O.", usdCents: 5000n, destination: { kind: "wallet", address: w.walletA } },
-      { label: "Chidi E.", usdCents: 2000n, destination: { kind: "wallet", address: w.exchangeBlocked } },
+  const entries = [
+      { label: "Ada O.", usdCents: 5000n, destination: { kind: "wallet" as const, address: w.walletA } },
+      { label: "Chidi E.", usdCents: 2000n, destination: { kind: "wallet" as const, address: w.exchangeBlocked } },
       {
         label: "Lagos student",
         usdCents: 3000n,
-        destination: { kind: "claim", pubkeyHex: claimPubkeyHexForSecret(secret) },
+        destination: { kind: "claim" as const, pubkeyHex: claimPubkeyHexForSecret(secret) },
         deadline,
       },
-      { label: "Tomi A.", usdCents: 2000n, destination: { kind: "muxed", address: muxed.base, id: muxed.id } },
-    ],
-  });
+      { label: "Tomi A.", usdCents: 2000n, destination: { kind: "muxed" as const, address: muxed.base, id: muxed.id } },
+  ];
+  // Nothing from the request body reaches here: the run is always this fixed $120.00 run.
+  if (entries.reduce((sum, e) => sum + e.usdCents, 0n) !== DEMO_RUN_TOTAL_USD_CENTS) {
+    return json(500, { error: "demo_unavailable" });
+  }
+  const { runId, txHash } = await ops.createRun({ name: DEMO_RUN_NAME, entries });
   return json(200, {
     runId: runId.toString(),
     claimIndex: CLAIM_ENTRY_INDEX,
@@ -128,6 +151,7 @@ async function loadDemoRun(ops: DemoOps, runId: bigint): Promise<{ run: Run } | 
   const run = await ops.getRun(runId);
   if (!run) return { response: json(404, { error: "run_not_found" }) };
   if (run.organizer !== ops.organizer) return { response: json(403, { error: "not_demo_run" }) };
+  if (run.totalUsdCents > DEMO_RUN_CAP_USD_CENTS) return { response: json(403, { error: "run_over_cap" }) };
   return { run };
 }
 
@@ -138,7 +162,7 @@ async function payAction(ops: DemoOps, body: Record<string, unknown>): Promise<R
   const loaded = await loadDemoRun(ops, runId);
   if ("response" in loaded) return loaded.response;
   const { run } = loaded;
-  if (run.status !== "created") return json(409, { error: "run_already_paid" });
+  // A run can be paid in several rounds: what matters is each selected entry still being pending.
   for (const i of indices) {
     const entry = run.entries[i];
     if (!entry || entry.status !== "pending") return json(409, { error: "entry_not_pending" });
@@ -148,6 +172,47 @@ async function payAction(ops: DemoOps, body: Record<string, unknown>): Promise<R
   }
   const { outcome, txHash } = await ops.payRun(runId, indices);
   return json(200, { txHash, outcome: outcome.status });
+}
+
+const MAX_ADDRESS_LENGTH = 128;
+
+async function fixAction(ops: DemoOps, body: Record<string, unknown>): Promise<Response> {
+  const runId = parseRunId(body.runId);
+  const idx = body.entryIndex;
+  const address = typeof body.address === "string" ? body.address.trim() : "";
+  if (
+    runId === null ||
+    typeof idx !== "number" ||
+    !Number.isInteger(idx) ||
+    idx < 0 ||
+    idx > 0xffff_ffff ||
+    address === "" ||
+    address.length > MAX_ADDRESS_LENGTH
+  ) {
+    return json(400, { error: "bad_request" });
+  }
+  // Only a wallet (G…) or muxed (M…) address: a fix never swaps in a claim link.
+  const parsed = parseAddressInput(address);
+  if (!parsed.ok) return json(400, { error: "bad_address" });
+
+  const loaded = await loadDemoRun(ops, runId);
+  if ("response" in loaded) return loaded.response;
+  const entry = loaded.run.entries[idx];
+  if (!entry || entry.status !== "pending") return json(409, { error: "entry_not_pending" });
+
+  // Anyone can call this endpoint, so it may only repair an entry that is actually
+  // blocked today; a winner whose address already works cannot be redirected.
+  const current = await ops.check(entry.destination, { label: entry.label, deadline: entry.deadline });
+  if (current.status === "error") return json(502, { error: "upstream_error" });
+  if (current.status !== "blocked") return json(409, { error: "entry_not_blocked" });
+
+  // The replacement must pass the same readiness check the organizer sees.
+  const next = await ops.check(parsed.destination, { label: entry.label, deadline: 0 });
+  if (next.status === "error") return json(502, { error: "upstream_error" });
+  if (next.status !== "ready") return json(422, { error: "address_not_ready" });
+
+  const { txHash } = await ops.setDestination(runId, idx, parsed.destination);
+  return json(200, { txHash });
 }
 
 async function reclaimAction(ops: DemoOps, body: Record<string, unknown>): Promise<Response> {
@@ -170,6 +235,8 @@ async function reclaimAction(ops: DemoOps, body: Record<string, unknown>): Promi
 export interface DemoDeps {
   env: DemoEnv;
   limiter: RateLimiter;
+  /** Global (all callers) limiter for fresh demo runs; defaults to 30 per hour per instance. */
+  createLimiter?: RateLimiter;
   socketAddress?: string | null;
   /** Test seam: replaces the real contract-backed operations. */
   ops?: DemoOps | null;
@@ -201,7 +268,7 @@ export async function handleDemo(request: Request, deps: DemoDeps): Promise<Resp
     }
   }
   const action = body.action === undefined ? "create" : body.action;
-  if (action !== "create" && action !== "pay" && action !== "reclaim") return json(400, { error: "bad_request" });
+  if (action !== "create" && action !== "pay" && action !== "fix" && action !== "reclaim") return json(400, { error: "bad_request" });
 
   if (!deps.ops && !deployedContractId()) return json(503, { error: "not_deployed" });
   const ops = deps.ops ?? createDemoOps(secret);
@@ -211,8 +278,13 @@ export async function handleDemo(request: Request, deps: DemoDeps): Promise<Resp
   }
 
   try {
-    if (action === "create") return await createAction(ops);
+    if (action === "create") {
+      const slot = (deps.createLimiter ?? sharedCreateLimiter()).check("global-create");
+      if (!slot.ok) return json(429, { error: "demo_busy" }, { "retry-after": String(slot.retryAfterSec) });
+      return await createAction(ops);
+    }
     if (action === "pay") return await payAction(ops, body);
+    if (action === "fix") return await fixAction(ops, body);
     return await reclaimAction(ops, body);
   } catch {
     // Deliberately generic: never echo SDK errors (they can contain request internals).

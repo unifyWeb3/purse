@@ -1,4 +1,4 @@
-import type { Entry, Run } from "@purse/client";
+import type { Entry } from "@purse/client";
 import { isMemoRequiredAddress } from "./blocklist";
 import { muxedString } from "./address";
 import { shortAddress } from "./format";
@@ -47,12 +47,4 @@ export function entryStatus(entry: Pick<Entry, "status">, runPaid: boolean): { l
     case "pending":
       return runPaid ? { label: "Not paid", tone: "warn" } : { label: "Waiting", tone: "muted" };
   }
-}
-
-export function isRunPaid(run: Pick<Run, "status">): boolean {
-  return run.status === "paid";
-}
-
-export function runPaidWinners(run: Run): number {
-  return run.entries.filter((e) => e.status !== "pending").length;
 }

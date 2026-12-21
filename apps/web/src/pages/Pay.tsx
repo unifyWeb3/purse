@@ -16,29 +16,33 @@ import { createWalletSigner, describeWalletError } from "../lib/wallet";
 import { recordPayTx, recordRefusalTx } from "../lib/txstore";
 import { getRunTxs } from "../lib/runTxs";
 import { formatCentsPlain, formatRate, formatUsdCents, formatXlm, pluralize, quoteStroops } from "../lib/format";
-import { destinationText, entryStatus, isRunPaid } from "../lib/entryView";
+import { destinationText, entryStatus } from "../lib/entryView";
+import { entriesByRound, paymentState, pendingEntries, roundLabel, roundTx, totalsAcrossRounds } from "../lib/rounds";
 import { runOrigin } from "../lib/client";
 import { isReady } from "../lib/readiness";
 import { readySummary } from "./Check";
 
 function PayView({ run, reload }: { run: Run; reload: () => void }) {
-  const paid = isRunPaid(run);
+  const state = paymentState(run);
+  const done = state === "full";
   const id = run.id.toString();
   const origin = runOrigin(run);
+  const waiting = pendingEntries(run);
   const isDemoOrganizer = demoOrganizer() !== null && run.organizer === demoOrganizer();
   const wallet = useWallet();
   const rate = useRate();
-  const { results, running } = useChecks(paid ? null : run);
+  const { results, running } = useChecks(done ? null : run);
   const sum = readySummary(run, results);
 
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastRefusalTx, setLastRefusalTx] = useState<string | null>(null);
+  const [lastPaidTx, setLastPaidTx] = useState<string | null>(null);
 
   const quote = rate.load.state === "ready" ? rate.load.data : null;
   const fresh = quote?.status === "fresh" ? quote.proof : null;
   const walletOk = isDemoOrganizer || (wallet.address !== null && wallet.address === run.organizer);
-  const canPay = !paid && !paying && fresh !== null && sum.ready.length > 0 && !running && sum.checking.length === 0 && walletOk;
+  const canPay = !done && !paying && fresh !== null && sum.ready.length > 0 && !running && sum.checking.length === 0 && walletOk;
 
   async function pay() {
     setPaying(true);
@@ -64,6 +68,7 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
         setLastRefusalTx(txHash);
       } else {
         recordPayTx(run.id, txHash);
+        setLastPaidTx(txHash);
       }
       reload();
       rate.refresh();
@@ -79,17 +84,21 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
   const txs = getRunTxs(run.id);
   const lastRefusal = run.refusals.length > 0 ? run.refusals[run.refusals.length - 1] : null;
 
-  if (paid && run.receipt) {
-    const receipt = run.receipt;
+  if (done) {
+    const totals = totalsAcrossRounds(run.receipts);
     return (
       <div className="stack-lg">
         <div className="row between"><BackLink to={`/run/${id}/check`}>Address check</BackLink><span className="tag">{origin.label}</span></div>
         <h1 className="big">Pay run</h1>
-        <Notice tone="ok" title={`Run paid — ${formatUsdCents(receipt.paidUsdCents)} converted · ${formatXlm(receipt.paidStroops)} XLM`}>
-          Converted at the median of two price sources. The proof below is recorded on-chain.
-          {txs.pay ? <> Payment transaction: <TxLink hash={txs.pay} />.</> : null}
+        <Notice tone="ok" title={`Run paid — ${formatUsdCents(totals.usdCents)} converted · ${formatXlm(totals.stroops)} XLM${run.receipts.length > 1 ? ` in ${run.receipts.length} rounds` : ""}`}>
+          Converted at the median of two price sources. {run.receipts.length > 1 ? "Each round's proof is below and recorded on-chain." : "The proof below is recorded on-chain."}
         </Notice>
-        <RateProofTable proof={receipt.rate} />
+        {run.receipts.map((receipt, i) => (
+          <section key={i} className="stack">
+            <h2 className="eyebrow">{roundLabel(i + 1)} · payment transaction {roundTx(txs, i + 1, run.receipts.length) ? <TxLink hash={roundTx(txs, i + 1, run.receipts.length)} /> : <span className="muted">unavailable in this browser</span>}</h2>
+            <RateProofTable proof={receipt.rate} caption={`${roundLabel(i + 1)} rate proof`} />
+          </section>
+        ))}
         <PayoutRows run={run} />
         <div className="row">
           <Link to={`/r/${id}`} className="btn primary">Open receipt</Link>
@@ -106,6 +115,13 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
         <h1 className="big">Pay run</h1>
         <p className="muted">{run.name}</p>
       </div>
+
+      {state === "part" ? (
+        <Notice tone="accent" title={`Part paid — ${pluralize(run.receipts.length, "round")} done, ${pluralize(waiting.length, "winner")} still waiting`} action={<Link to={`/r/${id}`} className="btn">Open receipt</Link>}>
+          {lastPaidTx ? <>The round you just paid: <TxLink hash={lastPaidTx} />. </> : null}
+          Winners already paid are not shown here and are not paid twice. Only winners still waiting can be paid now.
+        </Notice>
+      ) : null}
 
       <section className="panel" aria-labelledby="s1">
         <div className="panel-head row between">
@@ -127,7 +143,7 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
         </div>
       </section>
 
-      {lastRefusal && !paid ? (
+      {lastRefusal && (state === "none" || lastRefusalTx) ? (
         <section className="stack">
           <h2 className="eyebrow">Last attempt on-chain</h2>
           <RefusalPanel refusal={lastRefusal} />
@@ -143,17 +159,16 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
               <tr><th>Winner</th><th className="num">USD</th><th className="num">XLM</th><th>Status</th></tr>
             </thead>
             <tbody>
-              {run.entries.map((e) => {
+              {waiting.map((e) => {
                 const r = results[e.index];
                 const ready = isReady(r);
-                const st = entryStatus(e, false);
                 return (
                   <tr key={e.index}>
                     <td>{e.label}<div className="mono muted small">{destinationText(e)}</div></td>
                     <td className="num">{formatCentsPlain(e.usdCents)}</td>
                     <td className="num">{ready && fresh ? formatXlm(quoteStroops(e.usdCents, fresh.medianPrice)) : <span className="muted">{ready ? "unavailable" : "—"}</span>}</td>
                     <td>
-                      {e.status !== "pending" ? <Chip tone={st.tone}>{st.label}</Chip> : !r || r.status === "checking" ? <Chip tone="muted" busy>Checking…</Chip> : ready ? <Chip tone="ok">Ready</Chip> : r.status === "blocked" ? <Chip tone="bad">Not paid (blocked)</Chip> : <Chip tone="warn">Could not check — not paid</Chip>}
+                      {!r || r.status === "checking" ? <Chip tone="muted" busy>Checking…</Chip> : ready ? <Chip tone="ok">Ready</Chip> : r.status === "blocked" ? <Chip tone="bad">Not paid (blocked)</Chip> : <Chip tone="warn">Could not check — not paid</Chip>}
                     </td>
                   </tr>
                 );
@@ -162,6 +177,9 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
           </table>
         </div>
         <div className="panel-body stack" style={{ borderTop: "1px solid var(--border)" }}>
+          {waiting.some((e) => results[e.index]?.status === "blocked") ? (
+            <p className="muted small">A blocked winner is left out of this round and stays unpaid. <Link to={`/run/${id}/check`}>Fix the address</Link> and pay them in a later round.</p>
+          ) : null}
           {fresh ? <p className="muted small">Preview at median {formatRate(fresh.medianPrice)} XLM/USD. The exact amounts are fixed by the rate read when the payment is confirmed.</p> : null}
           {!isDemoOrganizer ? (
             wallet.address === null ? (
@@ -191,24 +209,27 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
 
 function PayoutRows({ run }: { run: Run }) {
   const txs = getRunTxs(run.id);
+  const total = run.receipts.length;
   return (
     <div className="panel table-wrap">
       <table aria-label="Payouts">
         <thead>
-          <tr><th>Winner</th><th className="num">USD</th><th className="num">XLM</th><th>Status</th><th>Tx / link</th></tr>
+          <tr><th>Round</th><th>Winner</th><th className="num">USD</th><th className="num">XLM</th><th>Status</th><th>Tx / link</th></tr>
         </thead>
         <tbody>
-          {run.entries.map((e) => {
+          {entriesByRound(run).map(({ entry: e, round }) => {
             const st = entryStatus(e, true);
             const claimLink = e.status === "held" ? getClaimLink(run.id, e.index) : null;
+            const tx = round !== null ? roundTx(txs, round, total) : undefined;
             return (
               <tr key={e.index}>
+                <td>{round !== null ? roundLabel(round) : <span className="muted">—</span>}</td>
                 <td>{e.label}</td>
                 <td className="num">{formatCentsPlain(e.usdCents)}</td>
                 <td className="num">{e.stroops > 0n ? formatXlm(e.stroops) : <span className="muted">not paid</span>}</td>
                 <td><Chip tone={st.tone}>{st.label}</Chip></td>
                 <td>
-                  {e.status === "paid" ? <TxLink hash={txs.pay} /> : null}
+                  {e.status === "paid" ? <TxLink hash={tx} /> : null}
                   {claimLink ? <CopyButton text={claimLink} label="Copy claim link" /> : e.status === "held" ? <span className="muted small">claim link was shown when the run was created</span> : null}
                   {e.status === "pending" ? <span className="muted">—</span> : null}
                 </td>

@@ -3,7 +3,15 @@ import { Keypair } from "@stellar/stellar-sdk";
 import type { PayOutcome, Run } from "@purse/client";
 import { deployment } from "../src/deployment";
 import { claimPubkeyHexForSecret } from "../src/lib/claim";
-import { CLAIM_ENTRY_INDEX, handleDemo, type DemoOps } from "./demo";
+import type { CheckResult } from "../src/lib/readiness";
+import {
+  CLAIM_ENTRY_INDEX,
+  DEMO_CREATE_CAP,
+  DEMO_RUN_CAP_USD_CENTS,
+  DEMO_RUN_TOTAL_USD_CENTS,
+  handleDemo,
+  type DemoOps,
+} from "./demo";
 import { createRateLimiter } from "./rateLimit";
 
 const ORGANIZER = deployment.demoOrganizer!;
@@ -23,7 +31,7 @@ function makeRun(over: Partial<Run> = {}): Run {
   });
   return {
     id: 5n, organizer: ORGANIZER, name: "demo", createdAt: 1, totalUsdCents: 3000n, status: "created",
-    entries: [entry(0, "pending"), entry(1, "pending"), entry(2, "held", "claim", 1)], receipt: null, refusals: [], ...over,
+    entries: [entry(0, "pending"), entry(1, "pending"), entry(2, "held", "claim", 1)], receipts: [], receipt: null, refusals: [], ...over,
   };
 }
 
@@ -34,19 +42,27 @@ function fakeOps(over: Partial<DemoOps> = {}): DemoOps {
     createRun: vi.fn(async () => ({ runId: 9n, txHash: "a".repeat(64) })),
     payRun: vi.fn(async (): Promise<{ outcome: PayOutcome; txHash: string }> => ({ outcome: { status: "refused", refusal: {} as never }, txHash: "b".repeat(64) })),
     reclaim: vi.fn(async () => ({ stroops: 123n, txHash: "c".repeat(64) })),
+    setDestination: vi.fn(async () => ({ txHash: "d".repeat(64) })),
+    // Blocked: the exchange address / unknown account. Ready: anything else.
+    check: vi.fn(async (destination): Promise<CheckResult> =>
+      destination.kind === "wallet" && destination.address === deployment.sampleWinners!.walletA
+        ? { status: "blocked", code: "exchange_memo", headline: "Blocked", detail: "blocked" }
+        : { status: "ready", code: "wallet_exists", headline: "Ready", detail: "ok" },
+    ),
     now: () => 1_000,
     ...over,
   };
 }
 
 const freshLimiter = () => createRateLimiter({ limit: 100, windowMs: 60_000 });
+const freshCreateLimiter = () => createRateLimiter(DEMO_CREATE_CAP);
 
 describe("/api/demo rate limit", () => {
   it("returns 429 JSON {error:'rate_limited', retryAfterSec} after the per-IP limit", async () => {
     let t = 0;
     const limiter = createRateLimiter({ limit: 2, windowMs: 600_000, now: () => t });
     const ops = fakeOps();
-    const call = (ip: string) => handleDemo(post({ action: "create" }, { "x-forwarded-for": ip }), { env: {}, limiter, ops });
+    const call = (ip: string) => handleDemo(post({ action: "create" }, { "x-forwarded-for": ip }), { env: {}, limiter, ops, createLimiter: freshCreateLimiter() });
     expect((await call("1.1.1.1")).status).toBe(200);
     expect((await call("1.1.1.1")).status).toBe(200);
     t += 30_000;
@@ -59,7 +75,7 @@ describe("/api/demo rate limit", () => {
 
   it("counts rejected requests too (no free probing of the key)", async () => {
     const limiter = createRateLimiter({ limit: 2, windowMs: 60_000 });
-    const deps = { env: {}, limiter, ops: fakeOps() };
+    const deps = { env: {}, limiter, ops: fakeOps(), createLimiter: freshCreateLimiter() };
     await handleDemo(post("not json"), deps);
     await handleDemo(post({ action: "nope" }), deps);
     expect((await handleDemo(post({ action: "create" }), deps)).status).toBe(429);
@@ -79,7 +95,7 @@ describe("/api/demo guards", () => {
   });
 
   it("rejects bad JSON and unknown actions", async () => {
-    const deps = { env: {}, limiter: freshLimiter(), ops: fakeOps() };
+    const deps = { env: {}, limiter: freshLimiter(), ops: fakeOps(), createLimiter: freshCreateLimiter() };
     expect((await handleDemo(post("{"), deps)).status).toBe(400);
     expect((await handleDemo(post({ action: "drain" }), deps)).status).toBe(400);
   });
@@ -88,7 +104,7 @@ describe("/api/demo guards", () => {
 describe("/api/demo create", () => {
   it("creates the 4-entry run and returns a claim link whose key matches the on-chain pubkey", async () => {
     const ops = fakeOps();
-    const res = await handleDemo(post({ action: "create" }), { env: {}, limiter: freshLimiter(), ops });
+    const res = await handleDemo(post({ action: "create" }), { env: {}, limiter: freshLimiter(), ops, createLimiter: freshCreateLimiter() });
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
     const body = (await res.json()) as { runId: string; claimIndex: number; claimLink: string; createTxHash: string };
@@ -108,7 +124,7 @@ describe("/api/demo create", () => {
 });
 
 describe("/api/demo pay / reclaim", () => {
-  const deps = (ops: DemoOps) => ({ env: {}, limiter: freshLimiter(), ops });
+  const deps = (ops: DemoOps) => ({ env: {}, limiter: freshLimiter(), ops, createLimiter: freshCreateLimiter() });
 
   it("pays selected pending entries and reports the on-chain outcome", async () => {
     const ops = fakeOps();
@@ -121,8 +137,11 @@ describe("/api/demo pay / reclaim", () => {
   it("refuses runs owned by someone else, paid runs, and non-pending entries", async () => {
     const other = fakeOps({ getRun: vi.fn(async () => makeRun({ organizer: Keypair.random().publicKey() })) });
     expect((await handleDemo(post({ action: "pay", runId: "5", entryIndices: [0] }), deps(other))).status).toBe(403);
-    const paid = fakeOps({ getRun: vi.fn(async () => makeRun({ status: "paid" })) });
-    expect((await handleDemo(post({ action: "pay", runId: "5", entryIndices: [0] }), deps(paid))).status).toBe(409);
+    // A fully processed run has nothing pending to pay (run.status alone is not the test).
+    const paid = fakeOps({ getRun: vi.fn(async () => makeRun({ status: "paid", entries: makeRun().entries.map((e) => ({ ...e, status: "paid" as const })) })) });
+    const paidRes = await handleDemo(post({ action: "pay", runId: "5", entryIndices: [0] }), deps(paid));
+    expect(paidRes.status).toBe(409);
+    expect(await paidRes.json()).toEqual({ error: "entry_not_pending" });
     const ops = fakeOps();
     expect((await handleDemo(post({ action: "pay", runId: "5", entryIndices: [2] }), deps(ops))).status).toBe(409);
     expect((await handleDemo(post({ action: "pay", runId: "5", entryIndices: [9] }), deps(ops))).status).toBe(409);
@@ -153,5 +172,199 @@ describe("/api/demo pay / reclaim", () => {
     expect(res.status).toBe(502);
     const text = await res.text();
     expect(text).toBe('{"error":"upstream_error"}');
+  });
+});
+
+describe("/api/demo create caps", () => {
+  it("ignores anything in the request body: the run is always the fixed $120.00, 4-entry run", async () => {
+    const ops = fakeOps();
+    const res = await handleDemo(
+      post({ action: "create", entries: [{ label: "x", usdCents: "99999999" }], totalUsdCents: 999999, name: "evil" }),
+      { env: {}, limiter: freshLimiter(), ops, createLimiter: freshCreateLimiter() },
+    );
+    expect(res.status).toBe(200);
+    const params = (ops.createRun as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(params.entries).toHaveLength(4);
+    expect(params.entries.reduce((a: bigint, e: { usdCents: bigint }) => a + e.usdCents, 0n)).toBe(DEMO_RUN_TOTAL_USD_CENTS);
+    expect(DEMO_RUN_TOTAL_USD_CENTS).toBe(12_000n);
+    expect(DEMO_RUN_TOTAL_USD_CENTS).toBeLessThanOrEqual(DEMO_RUN_CAP_USD_CENTS);
+    expect(params.name).not.toBe("evil");
+  });
+
+  it("allows 30 creates per hour per instance across all callers, then answers 429 demo_busy", async () => {
+    let t = 0;
+    const createLimiter = createRateLimiter({ ...DEMO_CREATE_CAP, now: () => t });
+    const limiter = createRateLimiter({ limit: 1000, windowMs: 60_000 });
+    const ops = fakeOps();
+    expect(DEMO_CREATE_CAP).toEqual({ limit: 30, windowMs: 3_600_000 });
+    // 30 different callers each create once.
+    for (let i = 0; i < 30; i++) {
+      const res = await handleDemo(post({ action: "create" }, { "x-forwarded-for": `10.0.0.${i}` }), { env: {}, limiter, ops, createLimiter });
+      expect(res.status).toBe(200);
+    }
+    const busy = await handleDemo(post({ action: "create" }, { "x-forwarded-for": "10.9.9.9" }), { env: {}, limiter, ops, createLimiter });
+    expect(busy.status).toBe(429);
+    expect(await busy.json()).toEqual({ error: "demo_busy" });
+    expect(Number(busy.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect(ops.createRun).toHaveBeenCalledTimes(30);
+
+    // Other actions are not blocked by the create cap.
+    const pay = await handleDemo(post({ action: "pay", runId: "5", entryIndices: [0] }), { env: {}, limiter, ops, createLimiter });
+    expect(pay.status).toBe(200);
+
+    // The hour rolls over.
+    t += 3_600_001;
+    expect((await handleDemo(post({ action: "create" }), { env: {}, limiter, ops, createLimiter })).status).toBe(200);
+  });
+
+  it("still enforces the per-IP limit before the global cap", async () => {
+    const limiter = createRateLimiter({ limit: 1, windowMs: 60_000 });
+    const createLimiter = freshCreateLimiter();
+    const ops = fakeOps();
+    await handleDemo(post({ action: "create" }), { env: {}, limiter, ops, createLimiter });
+    const res = await handleDemo(post({ action: "create" }), { env: {}, limiter, ops, createLimiter });
+    expect(res.status).toBe(429);
+    expect((await res.json()).error).toBe("rate_limited");
+  });
+});
+
+describe("/api/demo per-run cap and organizer check", () => {
+  const deps = (ops: DemoOps) => ({ env: {}, limiter: freshLimiter(), ops, createLimiter: freshCreateLimiter() });
+  const calls: Array<[string, Record<string, unknown>]> = [
+    ["pay", { runId: "5", entryIndices: [0] }],
+    ["fix", { runId: "5", entryIndex: 0, address: deployment.sampleWinners!.walletB }],
+    ["reclaim", { runId: "5", entryIndex: 2 }],
+  ];
+
+  it.each(calls)("%s refuses a run worth more than $200.00", async (action, rest) => {
+    const ops = fakeOps({ getRun: vi.fn(async () => makeRun({ totalUsdCents: DEMO_RUN_CAP_USD_CENTS + 1n })) });
+    const res = await handleDemo(post({ action, ...rest }), deps(ops));
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "run_over_cap" });
+    expect(ops.payRun).not.toHaveBeenCalled();
+    expect(ops.setDestination).not.toHaveBeenCalled();
+    expect(ops.reclaim).not.toHaveBeenCalled();
+  });
+
+  it.each(calls)("%s accepts a run of exactly $200.00 (the cap is inclusive)", async (action, rest) => {
+    const ops = fakeOps({ getRun: vi.fn(async () => makeRun({ totalUsdCents: DEMO_RUN_CAP_USD_CENTS })) });
+    expect((await handleDemo(post({ action, ...rest }), deps(ops))).status).toBe(200);
+  });
+
+  it.each(calls)("%s refuses a run organized by anyone else", async (action, rest) => {
+    const ops = fakeOps({ getRun: vi.fn(async () => makeRun({ organizer: Keypair.random().publicKey() })) });
+    const res = await handleDemo(post({ action, ...rest }), deps(ops));
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "not_demo_run" });
+    expect(ops.payRun).not.toHaveBeenCalled();
+    expect(ops.setDestination).not.toHaveBeenCalled();
+    expect(ops.reclaim).not.toHaveBeenCalled();
+  });
+
+  it.each(calls)("%s answers 404 for an unknown run", async (action, rest) => {
+    const ops = fakeOps({ getRun: vi.fn(async () => null) });
+    expect((await handleDemo(post({ action, ...rest }), deps(ops))).status).toBe(404);
+  });
+});
+
+describe("/api/demo pay on a part-paid run", () => {
+  it("pays entries still pending even though the run already has a payment", async () => {
+    const part = makeRun({ status: "paid" });
+    part.entries[0] = { ...part.entries[0], status: "paid", stroops: 5n };
+    const ops = fakeOps({ getRun: vi.fn(async () => part) });
+    const res = await handleDemo(post({ action: "pay", runId: "5", entryIndices: [1] }), { env: {}, limiter: freshLimiter(), ops, createLimiter: freshCreateLimiter() });
+    expect(res.status).toBe(200);
+    expect(ops.payRun).toHaveBeenCalledWith(5n, [1]);
+    // The entry paid in round 1 cannot be paid again.
+    const again = await handleDemo(post({ action: "pay", runId: "5", entryIndices: [0] }), { env: {}, limiter: freshLimiter(), ops, createLimiter: freshCreateLimiter() });
+    expect(again.status).toBe(409);
+  });
+});
+
+describe("/api/demo fix", () => {
+  const deps = (ops: DemoOps) => ({ env: {}, limiter: freshLimiter(), ops, createLimiter: freshCreateLimiter() });
+  const fixed = deployment.sampleWinners!.walletB;
+  // makeRun entry 0 is walletA, which fakeOps' check() reports as blocked.
+  const body = (over: Record<string, unknown> = {}) => ({ action: "fix", runId: "5", entryIndex: 0, address: fixed, ...over });
+
+  it("replaces the destination of a blocked pending entry with a wallet address", async () => {
+    const ops = fakeOps();
+    const res = await handleDemo(post(body()), deps(ops));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ txHash: "d".repeat(64) });
+    expect(ops.setDestination).toHaveBeenCalledWith(5n, 0, { kind: "wallet", address: fixed });
+  });
+
+  it("accepts a muxed M address and stores its base account and id", async () => {
+    const ops = fakeOps();
+    const res = await handleDemo(post(body({ address: deployment.sampleWinners!.muxed })), deps(ops));
+    expect(res.status).toBe(200);
+    expect(ops.setDestination).toHaveBeenCalledWith(5n, 0, { kind: "muxed", address: fixed, id: 1n });
+  });
+
+  it("rejects anything that is not a G or M address (no claim links, no garbage)", async () => {
+    const ops = fakeOps();
+    for (const address of ["not an address", "SAAAA", "C" + "A".repeat(55), "claim", fixed + "x", "G".repeat(500)]) {
+      const res = await handleDemo(post(body({ address })), deps(ops));
+      expect([400]).toContain(res.status);
+    }
+    expect(ops.setDestination).not.toHaveBeenCalled();
+    expect((await handleDemo(post(body({ address: undefined })), deps(ops))).status).toBe(400);
+    expect((await handleDemo(post(body({ address: 5 })), deps(ops))).status).toBe(400);
+    expect((await handleDemo(post(body({ entryIndex: -1 })), deps(ops))).status).toBe(400);
+    expect((await handleDemo(post(body({ entryIndex: "0" })), deps(ops))).status).toBe(400);
+    expect((await handleDemo(post(body({ runId: "x" })), deps(ops))).status).toBe(400);
+    const bad = await handleDemo(post(body({ address: "not an address" })), deps(ops));
+    expect(await bad.json()).toEqual({ error: "bad_address" });
+  });
+
+  it("only fixes entries that are still pending", async () => {
+    const run = makeRun({ status: "paid" });
+    run.entries[0] = { ...run.entries[0], status: "paid", stroops: 5n };
+    const ops = fakeOps({ getRun: vi.fn(async () => run) });
+    const res = await handleDemo(post(body()), deps(ops));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "entry_not_pending" });
+    expect((await handleDemo(post(body({ entryIndex: 99 })), deps(ops))).status).toBe(409);
+    expect(ops.setDestination).not.toHaveBeenCalled();
+  });
+
+  it("refuses to redirect a winner whose address is not blocked", async () => {
+    const ops = fakeOps();
+    const res = await handleDemo(post(body({ entryIndex: 1 })), deps({ ...ops, check: vi.fn(async (): Promise<CheckResult> => ({ status: "ready", code: "wallet_exists", headline: "Ready", detail: "ok" })) }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "entry_not_blocked" });
+    expect(ops.setDestination).not.toHaveBeenCalled();
+  });
+
+  it("does not submit when the replacement address fails the readiness check", async () => {
+    const check = vi.fn(async (destination: { kind: string; address?: string }): Promise<CheckResult> =>
+      destination.address === fixed
+        ? { status: "blocked", code: "account_not_found", headline: "Blocked", detail: "no account" }
+        : { status: "blocked", code: "exchange_memo", headline: "Blocked", detail: "blocked" },
+    );
+    const ops = fakeOps({ check: check as unknown as DemoOps["check"] });
+    const res = await handleDemo(post(body()), deps(ops));
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({ error: "address_not_ready" });
+    expect(ops.setDestination).not.toHaveBeenCalled();
+  });
+
+  it("answers upstream_error (and submits nothing) when the account service is down", async () => {
+    const down = vi.fn(async (): Promise<CheckResult> => ({ status: "error", code: "network", headline: "x", detail: "y" }));
+    const ops = fakeOps({ check: down });
+    const res = await handleDemo(post(body()), deps(ops));
+    expect(res.status).toBe(502);
+    expect(ops.setDestination).not.toHaveBeenCalled();
+  });
+
+  it("counts against the per-IP rate limit like every other action", async () => {
+    const limiter = createRateLimiter({ limit: 1, windowMs: 60_000 });
+    const ops = fakeOps();
+    const d = { env: {}, limiter, ops, createLimiter: freshCreateLimiter() };
+    expect((await handleDemo(post(body()), d)).status).toBe(200);
+    const res = await handleDemo(post(body()), d);
+    expect(res.status).toBe(429);
+    expect((await res.json()).error).toBe("rate_limited");
   });
 });

@@ -1,3 +1,4 @@
+import { roundByEntry } from "../lib/rounds";
 import { useRef, useState } from "react";
 import { useLocation, useParams } from "react-router-dom";
 import type { Entry, Run } from "@purse/client";
@@ -29,7 +30,9 @@ function InvalidLink({ reason }: { reason?: string }) {
 }
 
 function PrizeHeader({ run, entry }: { run: Run; entry: Entry }) {
-  const proof = run.receipt?.rate ?? null;
+  // The rate of the payment round that funded this prize (a run can be paid in several rounds).
+  const round = roundByEntry(run.receipts).get(entry.index);
+  const proof = round !== undefined ? run.receipts[round - 1].rate : null;
   return (
     <div className="stack">
       <p className="eyebrow">{entry.label} — your prize</p>

@@ -6,6 +6,8 @@ export interface RunTxs {
   create?: string;
   /** Deployment/secondary pay transaction; for a refused run this is the refusal tx. */
   pay?: string;
+  /** Payment transactions of each round known to this browser, oldest first. */
+  pays: string[];
   refusalTxs: string[];
   claims: Record<string, string>;
   reclaims: Record<string, string>;
@@ -88,6 +90,7 @@ export function getRunTxs(runId: bigint | number | string): RunTxs {
   return {
     create: local.create ?? depCreate,
     pay: local.pay ?? depPay,
+    pays: local.pays ?? [],
     refusalTxs: refusalSet,
     claims: { ...depClaims, ...(local.claims ?? {}) },
     reclaims: { ...depReclaims, ...(local.reclaims ?? {}) },
