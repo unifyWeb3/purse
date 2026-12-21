@@ -53,7 +53,7 @@ export function Layout({ children }: { children: ReactNode }) {
           <span className="tag">{deployment.network}</span>
           <span className="spacer" />
           <nav className="actions" aria-label="Main">
-            <TryDemoButton primary label="Try the demo run" />
+            <TryDemoButton primary={false} label="Try the demo run" />
             <Link to="/new" className="btn">New run</Link>
           </nav>
         </div>

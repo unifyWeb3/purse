@@ -53,18 +53,32 @@ export async function handleSend(
   if ("error" in built) return json(400, { success: false, error: built.error });
 
   const upstreamUrl = (env.CHANNELS_BASE_URL ?? "").trim() || DEFAULT_CHANNELS_URL;
-  try {
-    const upstream = await fetchImpl(upstreamUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({ params: built.params }),
-    });
-    const text = await upstream.text();
-    return new Response(text, {
-      status: upstream.status,
-      headers: { "content-type": upstream.headers.get("content-type") ?? "application/json", "cache-control": "no-store" },
-    });
-  } catch {
-    return json(502, { success: false, error: "upstream fetch failed" });
+  // One retry on a network failure or an upstream 502/503/504. A repeated
+  // submit is safe: a duplicate claim or deploy fails on-chain without moving funds.
+  const init = {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+    body: JSON.stringify({ params: built.params }),
+  };
+  let lastStatus = 0;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const upstream = await fetchImpl(upstreamUrl, init);
+      lastStatus = upstream.status;
+      if ([502, 503, 504].includes(upstream.status) && attempt === 1) {
+        console.warn(`[send] upstream status ${upstream.status}, retrying`);
+        continue;
+      }
+      if (upstream.status >= 400) console.warn(`[send] upstream status ${upstream.status} (attempt ${attempt})`);
+      const text = await upstream.text();
+      return new Response(text, {
+        status: upstream.status,
+        headers: { "content-type": upstream.headers.get("content-type") ?? "application/json", "cache-control": "no-store" },
+      });
+    } catch (e) {
+      console.warn(`[send] upstream fetch failed (attempt ${attempt}): ${e instanceof Error ? e.name : "error"}`);
+      if (attempt === 2) return json(502, { success: false, error: "upstream fetch failed" });
+    }
   }
+  return json(502, { success: false, error: `upstream status ${lastStatus}` });
 }
