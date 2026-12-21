@@ -5,7 +5,7 @@ Built for Stellar Hacks: Full Orbit. Stellar **testnet only**, no real money.
 
 For hackathon organizers and grant admins who promise "$10,000, paid in XLM" and then have to defend the rate they used. Purse's contract reads two independent oracles (Reflector and RedStone), refuses to pay when either price is stale or they disagree, converts at the median, and records the proof on-chain. Winners without a wallet claim with a passkey and pay no fees.
 
-- **Live app:** _pending deploy (needs the owner's go-ahead); run it locally below_
+- **Live app:** https://purse-lime.vercel.app (testnet; "Try the demo run" runs the whole loop, no wallet needed)
 - **Demo video:** _not recorded yet_
 - **Contract (testnet):** [`CAFUQ3LAMPWRTBTBEUS47QTWEX2LS75DF2EH6IKGOVRHCNAWA7YQKGVO`](https://stellar.expert/explorer/testnet/contract/CAFUQ3LAMPWRTBTBEUS47QTWEX2LS75DF2EH6IKGOVRHCNAWA7YQKGVO) · wasm sha256 `675b44be…aa2476` · deploy tx [`2d142e37…c0ae`](https://stellar.expert/explorer/testnet/tx/2d142e377ee333af9e175224ef6f82ffef5908ab0f74a299fa5a5abcbaf5c0ae)
 
