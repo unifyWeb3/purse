@@ -13,6 +13,7 @@ export default tseslint.config(
       "contracts/**",
       "packages/client/src/generated/**",
       "apps/web/public/**",
+      "apps/web/api/**",
       "design/**",
       "docs/**",
       "evidence/**",
