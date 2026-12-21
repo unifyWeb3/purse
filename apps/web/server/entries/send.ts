@@ -1,4 +1,4 @@
-import { handleSend } from "../server/send";
+import { handleSend } from "../send";
 
 export default {
   async fetch(request: Request): Promise<Response> {

@@ -1,5 +1,5 @@
-import { handleDemo, DEMO_RATE_LIMIT } from "../server/demo";
-import { createRateLimiter } from "../server/rateLimit";
+import { handleDemo, DEMO_RATE_LIMIT } from "../demo";
+import { createRateLimiter } from "../rateLimit";
 
 // Per warm instance only; see server/rateLimit.ts.
 const limiter = createRateLimiter(DEMO_RATE_LIMIT);

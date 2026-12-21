@@ -3,15 +3,16 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Purse — pay dollar-priced prizes in XLM with a public rate receipt (Stellar testnet).",
+  "description": "Purse \u2014 pay dollar-priced prizes in XLM with a public rate receipt (Stellar testnet).",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "npm run build:api && tsc --noEmit && vite build",
     "preview": "vite preview",
     "start": "node --import tsx server.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
-    "lint": "eslint src server api"
+    "lint": "eslint src server api",
+    "build:api": "node scripts-build-api.mjs"
   },
   "dependencies": {
     "@creit.tech/stellar-wallets-kit": "2.8.0",
@@ -30,6 +31,7 @@
     "tsx": "4.23.16",
     "typescript": "5.9.3",
     "vite": "8.4.4",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "esbuild": "0.25.12"
   }
 }
