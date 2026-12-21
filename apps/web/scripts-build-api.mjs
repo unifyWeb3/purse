@@ -2,6 +2,7 @@
 // Vercel runs api/*.mjs as-is, so workspace TS packages and extensionless imports
 // must be inlined. Output is committed; re-run via `npm run build:api`.
 import { build } from "esbuild";
+import process from "node:process";
 for (const name of ["send", "demo"]) {
   await build({
     entryPoints: [`server/entries/${name}.ts`],
