@@ -112,6 +112,9 @@ export interface Run {
   totalUsdCents: bigint;
   status: "created" | "paid";
   entries: Entry[];
+  /** One receipt per payment round, in order. */
+  receipts: Receipt[];
+  /** The last payment round's receipt (null before any payment). */
   receipt: Receipt | null;
   refusals: Refusal[];
 }
@@ -322,17 +325,18 @@ function normalizeEntry(v: unknown, index: number): Entry {
   };
 }
 
-/** On-chain `Run.receipt` is `Vec<Receipt>` (empty before pay, one element after); legacy Option shapes also accepted. */
-function normalizeReceiptField(v: unknown): Receipt | null {
-  if (v === undefined || v === null) return null;
-  if (Array.isArray(v)) return v.length === 0 ? null : normalizeReceipt(v[0]);
-  return normalizeReceipt(v);
+/** On-chain `Run.receipt` is `Vec<Receipt>`: one receipt per payment round (empty before the first pay). A single legacy value is also accepted. */
+function normalizeReceipts(v: unknown): Receipt[] {
+  if (v === undefined || v === null) return [];
+  if (Array.isArray(v)) return v.map(normalizeReceipt);
+  return [normalizeReceipt(v)];
 }
 
 export function normalizeRun(v: unknown): Run {
   const o = v as Record<string, unknown>;
   if (!o || typeof o !== "object") throw new Error("Unexpected Run value");
   const entriesRaw = (o.entries as unknown[]) ?? [];
+  const receipts = normalizeReceipts(o.receipt);
   return {
     id: toBigInt(o.id, "run.id"),
     organizer: String(o.organizer),
@@ -341,7 +345,8 @@ export function normalizeRun(v: unknown): Run {
     totalUsdCents: toBigInt(pick(o, "total_usd_cents", "totalUsdCents"), "run.total_usd_cents"),
     status: normEnum(o.status, RUN_STATUSES, "RunStatus"),
     entries: entriesRaw.map((entry, i) => normalizeEntry(entry, i)),
-    receipt: normalizeReceiptField(o.receipt),
+    receipts,
+    receipt: receipts.length > 0 ? receipts[receipts.length - 1] : null,
     refusals: ((o.refusals as unknown[]) ?? []).map(normalizeRefusal),
   };
 }
@@ -384,7 +389,7 @@ function normalizePayOutcome(v: unknown): PayOutcome {
   throw new Error(`Unknown PayOutcome variant: ${o.tag}`);
 }
 
-function encodeDestination(destination: Destination): Record<string, unknown> {
+export function encodeDestination(destination: Destination): Record<string, unknown> {
   switch (destination.kind) {
     case "wallet":
       return { tag: "Wallet", values: [destination.address] };
@@ -589,6 +594,41 @@ export class PurseClient {
       }),
     );
     return { stroops: toBigInt(result, "claimed stroops"), txHash };
+  }
+
+  /**
+   * Organizer-only: replace the destination of a Pending entry (for example a
+   * fixed address for an exchange-blocked winner) before paying it in a later
+   * round. Wallet/muxed destinations need deadline 0 (the default); claim
+   * destinations need a deadline in the future.
+   */
+  async setDestination(params: {
+    organizer: string;
+    runId: bigint;
+    entryIndex: number;
+    destination: Destination;
+    deadline?: number;
+  }): Promise<{ txHash: string }> {
+    const deadline = params.deadline ?? 0;
+    if (!Number.isInteger(deadline) || deadline < 0) {
+      throw new Error(`deadline must be a non-negative integer number of seconds (got ${params.deadline})`);
+    }
+    if (params.destination.kind === "claim" && deadline === 0) {
+      throw new Error("claim destinations need a positive deadline");
+    }
+    if (params.destination.kind !== "claim" && deadline !== 0) {
+      throw new Error("wallet and muxed destinations must use deadline 0");
+    }
+    const destination = encodeDestination(params.destination);
+    const { txHash } = await this.submit<null>(params.organizer, (gen) =>
+      gen.set_destination({
+        run_id: BigInt(params.runId),
+        entry_index: Number(params.entryIndex),
+        destination,
+        deadline: BigInt(deadline),
+      }),
+    );
+    return { txHash };
   }
 
   /** Extra facade helper (not required by §3): admin-only limit update. */

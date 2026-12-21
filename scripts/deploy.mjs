@@ -5,10 +5,12 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { Keypair } from "@stellar/stellar-sdk";
 import {
   CONTRACT_MANIFEST,
   DEFAULT_LIMITS,
   DEPLOYMENT_PATH,
+  FRIENDBOT_URL,
   GENERATED_INDEX,
   NETWORK,
   NETWORK_PASSPHRASE,
@@ -20,6 +22,7 @@ import {
   XLM_SAC,
   generateBindings,
   loadClientModule,
+  loadEnvIfPresent,
   readDeployment,
   runCli,
   sha256Hex,
@@ -74,7 +77,29 @@ function parseDeployOutput(output) {
   const txHash = txLine?.[1] ?? allHashes[allHashes.length - 1]; // last = deploy tx (first is wasm upload)
   if (!contractId) throw new Error(`Could not parse Contract ID from deploy output:\n${output}`);
   if (!txHash) throw new Error(`Could not parse Transaction Hash from deploy output:\n${output}`);
-  return { contractId, txHash: txHash.toLowerCase() };
+  // `stellar contract deploy` uploads the wasm first (one tx) and then creates the instance (a second tx).
+  const distinct = [...new Set(allHashes.map((h) => h.toLowerCase()))];
+  const wasmUploadTxHash = distinct.length > 1 ? distinct[0] : null;
+  return { contractId, txHash: txHash.toLowerCase(), wasmUploadTxHash };
+}
+
+/** Demo organizer = the `purse-demo` CLI identity; must match DEMO_ORGANIZER_SECRET when that is set. */
+function resolveDemoOrganizer(existing) {
+  const fromCli = runCli("stellar", ["keys", "address", "purse-demo"]).stdout.trim();
+  assert.match(fromCli, /^G[A-Z2-7]{55}$/, "purse-demo identity address is invalid");
+  if (process.env.DEMO_ORGANIZER_SECRET) {
+    const fromEnv = Keypair.fromSecret(process.env.DEMO_ORGANIZER_SECRET).publicKey();
+    assert.equal(fromEnv, fromCli, "DEMO_ORGANIZER_SECRET does not match the purse-demo identity");
+  }
+  return fromCli || existing.demoOrganizer;
+}
+
+/** Fresh friendbot-funded personal wallet used for the 'fixed address' step. Only the public key is kept. */
+async function createFundedWallet() {
+  const keypair = Keypair.random();
+  const res = await fetch(`${FRIENDBOT_URL}/?addr=${keypair.publicKey()}`, { signal: AbortSignal.timeout(60_000) });
+  if (!res.ok) throw new Error(`friendbot funding failed: HTTP ${res.status}`);
+  return keypair.publicKey();
 }
 
 async function verifyDeployment(deployment, admin) {
@@ -93,6 +118,7 @@ async function verifyDeployment(deployment, admin) {
 }
 
 async function main() {
+  loadEnvIfPresent();
   const existing = fs.existsSync(DEPLOYMENT_PATH) ? readDeployment() : {};
   const admin = runCli("stellar", ["keys", "address", "purse-admin"]).stdout.trim();
   assert.match(admin, /^G[A-Z2-7]{55}$/, "purse-admin identity address is invalid");
@@ -138,7 +164,7 @@ async function main() {
   );
   const deployOutput = `${deployRes.stdout}\n${deployRes.stderr}`.trim();
   console.log(deployOutput);
-  const { contractId, txHash: deployTxHash } = parseDeployOutput(deployOutput);
+  const { contractId, txHash: deployTxHash, wasmUploadTxHash } = parseDeployOutput(deployOutput);
   console.log(`Deployed contract: ${contractId}`);
   console.log(`Deploy tx: ${deployTxHash}`);
 
@@ -160,12 +186,16 @@ async function main() {
     deployTxHash,
     demoRunId: null,
     refusalRunId: null,
-    demoOrganizer: existing.demoOrganizer ?? null,
+    demoOrganizer: resolveDemoOrganizer(existing),
     sampleWinners: existing.sampleWinners ?? null,
     memoList: existing.memoList ?? null,
     refusalRun: null,
-    txs: {},
+    txs: wasmUploadTxHash ? { wasmUpload: wasmUploadTxHash } : {},
   };
+  if (deployment.sampleWinners && !deployment.sampleWinners.walletC) {
+    deployment.sampleWinners.walletC = await createFundedWallet();
+    console.log(`Funded fixed-address wallet via friendbot: ${deployment.sampleWinners.walletC}`);
+  }
   if (!deployment.demoOrganizer || !deployment.sampleWinners || !deployment.memoList) {
     throw new Error(
       "deployments/testnet.json is missing demoOrganizer/sampleWinners/memoList public account fields; restore them before deploying",

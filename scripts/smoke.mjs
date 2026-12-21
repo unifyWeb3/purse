@@ -2,6 +2,7 @@
 // Read-only smoke check against the live testnet deployment. Requires no env
 // or secrets. Exits 0 only when every assertion passes.
 import assert from "node:assert/strict";
+import { Account, Address, Contract, Networks, TransactionBuilder, rpc, scValToNative } from "@stellar/stellar-sdk";
 import {
   DEFAULT_LIMITS,
   REDSTONE,
@@ -10,6 +11,7 @@ import {
   loadClientModule,
   rpcGetTransaction,
   readDeployment,
+  sha256Hex,
 } from "./lib.mjs";
 
 const deployment = readDeployment();
@@ -38,12 +40,31 @@ const short = (h) => (h ? `${h.slice(0, 10)}…${h.slice(-6)}` : String(h));
 
 async function verifyTxSuccess(label, hash) {
   await verify(label, async () => {
+    assert.ok(hash, "tx hash not recorded in deployments/testnet.json");
     assert.match(hash, hex64, `invalid tx hash ${hash}`);
     const tx = await rpcGetTransaction(hash);
     assert.ok(tx, `RPC returned no transaction for ${hash}`);
     assert.equal(tx.status, "SUCCESS", `tx ${hash} status=${tx.status}`);
     return `tx ${hash} SUCCESS`;
   });
+}
+
+/** Native XLM (SAC) balance of the Purse contract in stroops, via a read-only simulation. */
+async function contractXlmBalance(dep) {
+  const server = new rpc.Server(dep.rpcUrl);
+  const op = new Contract(dep.xlmSac).call("balance", new Address(dep.contractId).toScVal());
+  // Simulation needs any existing source account; use the admin.
+  const account = await server.getAccount(dep.admin);
+  const tx = new TransactionBuilder(new Account(dep.admin, account.sequenceNumber()), {
+    fee: "100",
+    networkPassphrase: dep.networkPassphrase ?? Networks.TESTNET,
+  })
+    .addOperation(op)
+    .setTimeout(30)
+    .build();
+  const sim = await server.simulateTransaction(tx);
+  if (rpc.Api.isSimulationError(sim)) throw new Error(`balance simulation failed: ${sim.error}`);
+  return BigInt(scValToNative(sim.result.retval));
 }
 
 async function main() {
@@ -108,19 +129,34 @@ async function main() {
     }
   }
 
-  // ---- Demo run -----------------------------------------------------------
-  await verify("demoRunId is recorded and paid with a receipt", async () => {
+  // ---- Deployment artifacts -----------------------------------------------
+  await verify("on-chain contract wasm sha256 equals deployments.wasmHash", async () => {
+    const server = new rpc.Server(deployment.rpcUrl);
+    const wasm = await server.getContractWasmByContractId(deployment.contractId);
+    const hash = sha256Hex(Buffer.from(wasm));
+    assert.equal(hash, deployment.wasmHash, `on-chain wasm ${hash} != deployments.wasmHash ${deployment.wasmHash}`);
+    return `${wasm.length} bytes, sha256 ${short(hash)}`;
+  });
+  await verifyTxSuccess("wasm upload tx confirmed on-chain", deployment.txs?.wasmUpload);
+  await verifyTxSuccess("contract deploy tx confirmed on-chain", deployment.deployTxHash);
+
+  // ---- Demo run (fully paid in two rounds) --------------------------------
+  const allDemoRuns = [];
+  await verify("demoRunId is recorded and fully paid with two receipts", async () => {
     assert.ok(deployment.demoRunId !== null && deployment.demoRunId !== undefined, "demoRunId is null");
     assert.ok(Number.isInteger(deployment.demoRunId), "demoRunId must be a number");
     const run = await client.getRun(BigInt(deployment.demoRunId));
     assert.ok(run, `run ${deployment.demoRunId} does not exist`);
     assert.equal(run.status, "paid", `run status ${run.status}`);
-    assert.ok(run.receipt, "paid run has receipt: null");
+    assert.equal(run.receipts.length, 2, `expected 2 receipts, got ${run.receipts.length}`);
+    assert.equal(run.receipt, run.receipts[1], "run.receipt must be the last round");
     assert.equal(run.organizer, deployment.demoOrganizer, "organizer != deployment.demoOrganizer");
     assert.equal(run.entries.length, 4, `expected 4 entries, got ${run.entries.length}`);
     assert.equal(run.totalUsdCents, 12000n, "totalUsdCents != $120.00");
-    assert.equal(run.receipt.paidUsdCents, 10000n, "paidUsdCents != $100.00");
-    return `run #${run.id} "${run.name}" organizer ${run.organizer.slice(0, 6)}… total ${usd(run.totalUsdCents)} paid ${usd(run.receipt.paidUsdCents)}`;
+    const paidUsd = run.receipts.reduce((a, r) => a + r.paidUsdCents, 0n);
+    assert.equal(paidUsd, 12000n, `rounds paid ${usd(paidUsd)} != $120.00`);
+    assert.deepEqual(run.entries.map((e) => e.status), ["paid", "paid", "held", "paid"], "per-entry statuses");
+    return `run #${run.id} "${run.name}" organizer ${run.organizer.slice(0, 6)}… total ${usd(run.totalUsdCents)} paid ${usd(paidUsd)} in ${run.receipts.length} rounds`;
   });
 
   let demoRun = null;
@@ -129,51 +165,68 @@ async function main() {
   } catch {
     /* earlier check reports */
   }
-  if (demoRun && demoRun.receipt) {
-    const receipt = demoRun.receipt;
-    await verify("demo receipt sums and per-payout stroops formula", async () => {
-      const sumUsd = receipt.payouts.reduce((a, p) => a + p.usdCents, 0n);
-      const sumStroops = receipt.payouts.reduce((a, p) => a + p.stroops, 0n);
-      assert.equal(receipt.paidUsdCents, sumUsd, "paidUsdCents != sum payouts.usdCents");
-      assert.equal(receipt.paidStroops, sumStroops, "paidStroops != sum payouts.stroops");
-      assert.ok(receipt.rate.medianPrice > 0n, "median price not positive");
-      const expectedMedian = (receipt.rate.reflectorPrice + receipt.rate.redstonePrice) / 2n;
-      const diff = receipt.rate.reflectorPrice >= receipt.rate.redstonePrice
-        ? receipt.rate.reflectorPrice - receipt.rate.redstonePrice
-        : receipt.rate.redstonePrice - receipt.rate.reflectorPrice;
-      const expectedDiv = expectedMedian > 0n ? Number((diff * 10000n) / expectedMedian) : 0;
-      assert.equal(receipt.rate.medianPrice, expectedMedian, "receipt median mismatch");
-      assert.equal(receipt.rate.divergenceBps, expectedDiv, "receipt divergence mismatch");
-      assert.equal(receipt.payouts.length, 3, `expected 3 payouts, got ${receipt.payouts.length}`);
-      assert.deepEqual(receipt.payouts.map((p) => p.entryIndex), [0, 2, 3], "payout entry indices != [0,2,3]");
-      for (const p of receipt.payouts) {
-        const expected = (p.usdCents * 10n ** 19n) / receipt.rate.medianPrice;
-        assert.equal(p.stroops, expected, `payout ${p.entryIndex} stroops != floor(usdCents*1e19/median)`);
-        assert.ok(p.stroops > 0n, `payout ${p.entryIndex} stroops not positive`);
-        const entry = demoRun.entries[p.entryIndex];
-        assert.equal(entry.status, p.status, `entry ${p.entryIndex} status ${entry.status} != payout ${p.status}`);
-        assert.equal(entry.stroops, p.stroops, `entry ${p.entryIndex} stroops != payout stroops`);
+  if (demoRun && demoRun.receipts.length === 2) {
+    const [round1, round2] = demoRun.receipts;
+    await verify("each receipt: sums, median/divergence math and per-payout stroops = floor(cents*1e19/median)", async () => {
+      for (const [n, receipt] of demoRun.receipts.entries()) {
+        const sumUsd = receipt.payouts.reduce((a, p) => a + p.usdCents, 0n);
+        const sumStroops = receipt.payouts.reduce((a, p) => a + p.stroops, 0n);
+        assert.equal(receipt.paidUsdCents, sumUsd, `round ${n + 1}: paidUsdCents != sum payouts.usdCents`);
+        assert.equal(receipt.paidStroops, sumStroops, `round ${n + 1}: paidStroops != sum payouts.stroops`);
+        const expectedMedian = (receipt.rate.reflectorPrice + receipt.rate.redstonePrice) / 2n;
+        const diff = receipt.rate.reflectorPrice >= receipt.rate.redstonePrice
+          ? receipt.rate.reflectorPrice - receipt.rate.redstonePrice
+          : receipt.rate.redstonePrice - receipt.rate.reflectorPrice;
+        const expectedDiv = expectedMedian > 0n ? Number((diff * 10000n) / expectedMedian) : 0;
+        assert.equal(receipt.rate.medianPrice, expectedMedian, `round ${n + 1}: median mismatch`);
+        assert.equal(receipt.rate.divergenceBps, expectedDiv, `round ${n + 1}: divergence mismatch`);
+        assert.ok(receipt.rate.divergenceBps <= receipt.rate.maxDivergenceBps, `round ${n + 1}: divergence above limit`);
+        assert.ok(receipt.rate.observedAt - receipt.rate.reflectorTs <= receipt.rate.reflectorMaxAge, `round ${n + 1}: reflector older than limit`);
+        assert.ok(receipt.rate.observedAt - receipt.rate.redstoneTs <= receipt.rate.redstoneMaxAge, `round ${n + 1}: redstone older than limit`);
+        for (const p of receipt.payouts) {
+          const expected = (p.usdCents * 10n ** 19n) / receipt.rate.medianPrice;
+          assert.equal(p.stroops, expected, `round ${n + 1} payout ${p.entryIndex}: stroops != floor(usdCents*1e19/median)`);
+          assert.ok(p.stroops > 0n, `round ${n + 1} payout ${p.entryIndex}: stroops not positive`);
+          const entry = demoRun.entries[p.entryIndex];
+          assert.equal(entry.usdCents, p.usdCents, `entry ${p.entryIndex} usdCents != payout`);
+          assert.equal(entry.status, p.status, `entry ${p.entryIndex} status ${entry.status} != payout ${p.status}`);
+          assert.equal(entry.stroops, p.stroops, `entry ${p.entryIndex} stroops != payout stroops`);
+        }
       }
-      const paidPayouts = receipt.payouts.filter((p) => p.status === "paid");
-      const heldPayouts = receipt.payouts.filter((p) => p.status === "held");
-      assert.equal(paidPayouts.length, 2, "expected 2 paid payouts (wallet + muxed)");
-      assert.equal(heldPayouts.length, 1, "expected 1 held payout (claim)");
-      assert.equal(heldPayouts[0].entryIndex, 2, "held payout should be claim entry 2");
-      return `paidUsdCents ${usd(receipt.paidUsdCents)}, paidStroops ${receipt.paidStroops}, median ${receipt.rate.medianPrice}, divergence ${receipt.rate.divergenceBps} bps, payouts ${receipt.payouts.map((p) => `#${p.entryIndex}:${p.status}:${p.stroops}`).join(" ")}`;
+      assert.deepEqual(round1.payouts.map((p) => p.entryIndex), [0, 2, 3], "round 1 payout indices != [0,2,3]");
+      assert.deepEqual(round1.payouts.map((p) => p.status), ["paid", "held", "paid"], "round 1 payout statuses");
+      assert.deepEqual(round2.payouts.map((p) => p.entryIndex), [1], "round 2 payout indices != [1]");
+      assert.equal(round2.payouts[0].status, "paid");
+      assert.equal(round1.paidUsdCents, 10000n, "round 1 != $100.00");
+      assert.equal(round2.paidUsdCents, 2000n, "round 2 != $20.00");
+      assert.ok(round2.rate.observedAt >= round1.rate.observedAt, "round 2 observed before round 1");
+      return `round 1 ${usd(round1.paidUsdCents)} @ median ${round1.rate.medianPrice} (${round1.rate.divergenceBps} bps), round 2 ${usd(round2.paidUsdCents)} @ median ${round2.rate.medianPrice} (${round2.rate.divergenceBps} bps)`;
     });
 
-    await verify("demo entries match sampleWinners (wallet, blocked, claim, muxed)", async () => {
+    await verify("conservation: sum of receipt stroops == sum of entry stroops (paid + held + claimed)", async () => {
+      const receiptStroops = demoRun.receipts.reduce((a, r) => a + r.paidStroops, 0n);
+      const accounted = demoRun.entries
+        .filter((e) => e.status === "paid" || e.status === "held" || e.status === "claimed")
+        .reduce((a, e) => a + e.stroops, 0n);
+      assert.equal(receiptStroops, accounted, `receipts ${receiptStroops} != entries ${accounted}`);
+      const sum = (status) => demoRun.entries.filter((e) => e.status === status).reduce((a, e) => a + e.stroops, 0n);
+      return `receipts ${receiptStroops} stroops = paid ${sum("paid")} + held ${sum("held")} + claimed ${sum("claimed")}`;
+    });
+
+    await verify("demo entries match sampleWinners (wallet, fixed-address wallet, claim, muxed)", async () => {
       const w = deployment.sampleWinners;
-      assert.ok(w, "sampleWinners missing");
+      assert.ok(w?.walletC, "sampleWinners.walletC missing");
       const [e0, e1, e2, e3] = demoRun.entries;
       assert.equal(e0.destination.kind, "wallet");
       assert.equal(e0.destination.address, w.walletA);
       assert.equal(e0.status, "paid");
       assert.equal(e0.usdCents, 5000n);
       assert.equal(e1.destination.kind, "wallet");
-      assert.equal(e1.destination.address, w.exchangeBlocked);
-      assert.equal(e1.status, "pending");
-      assert.equal(e1.stroops, 0n);
+      assert.equal(e1.destination.address, w.walletC, "entry 1 destination should be the fixed address walletC (not the exchange address)");
+      assert.notEqual(e1.destination.address, w.exchangeBlocked);
+      assert.equal(e1.status, "paid");
+      assert.equal(e1.usdCents, 2000n);
+      assert.ok(e1.stroops > 0n);
       assert.equal(e2.destination.kind, "claim");
       assert.equal(e2.destination.pubkeyHex.length, 64);
       assert.equal(e2.status, "held");
@@ -183,27 +236,41 @@ async function main() {
       assert.equal(e3.destination.address, w.walletB);
       assert.equal(e3.destination.id, 1n);
       assert.equal(e3.status, "paid");
-      const claimPayout = demoRun.receipt.payouts.find((p) => p.entryIndex === 2);
-      assert.ok(claimPayout, "no payout proof for claim entry 2");
-      assert.equal(claimPayout.status, "held");
-      return `#0 wallet ${w.walletA.slice(0, 6)}… paid, #1 exchange ${w.exchangeBlocked.slice(0, 6)}… pending (unselected), #2 claim held until ${e2.deadline}, #3 muxed M…${w.muxed.slice(-6)} (base ${w.walletB.slice(0, 6)}… id 1) paid`;
+      return `#0 wallet ${w.walletA.slice(0, 6)}… paid, #1 fixed address ${w.walletC.slice(0, 6)}… paid in round 2 (was exchange ${w.exchangeBlocked.slice(0, 6)}…), #2 claim held until ${e2.deadline}, #3 muxed M…${w.muxed.slice(-6)} paid`;
     });
   } else if (demoRun) {
-    fail("demo receipt checks", new Error("run has no receipt"));
+    fail("demo receipt checks", new Error(`run has ${demoRun.receipts.length} receipts, expected 2`));
   }
 
-  await verify("demo run tx hashes recorded (create + pay)", async () => {
+  await verify("demo run tx hashes recorded (create, pay, setDestination, pay2)", async () => {
     const txs = deployment.txs?.[String(deployment.demoRunId)];
     assert.ok(txs, `deployments.txs["${deployment.demoRunId}"] missing`);
-    assert.match(txs.create, hex64, "create tx hash missing/invalid");
-    assert.match(txs.pay, hex64, "pay tx hash missing/invalid");
-    return `create ${short(txs.create)}, pay ${short(txs.pay)}`;
+    for (const k of ["create", "pay", "setDestination", "pay2"]) assert.match(txs[k], hex64, `${k} tx hash missing/invalid`);
+    return `create ${short(txs.create)}, pay ${short(txs.pay)}, setDestination ${short(txs.setDestination)}, pay2 ${short(txs.pay2)}`;
   });
   if (deployment.txs?.[String(deployment.demoRunId)]) {
     const txs = deployment.txs[String(deployment.demoRunId)];
     await verifyTxSuccess("demo create tx confirmed on-chain", txs.create);
-    await verifyTxSuccess("demo pay tx confirmed on-chain", txs.pay);
+    await verifyTxSuccess("demo pay (round 1) tx confirmed on-chain", txs.pay);
+    await verifyTxSuccess("demo set_destination tx confirmed on-chain", txs.setDestination);
+    await verifyTxSuccess("demo pay (round 2) tx confirmed on-chain", txs.pay2);
   }
+
+  // ---- Contract balance --------------------------------------------------
+  await verify("contract XLM balance equals the sum of held stroops across all runs", async () => {
+    const cfg = config ?? (await client.getConfig());
+    let held = 0n;
+    for (let id = 1n; id < cfg.nextRunId; id++) {
+      allDemoRuns.push(await client.getRun(id));
+    }
+    for (const run of allDemoRuns) {
+      if (!run) continue;
+      for (const e of run.entries) if (e.status === "held") held += e.stroops;
+    }
+    const balance = await contractXlmBalance(deployment);
+    assert.equal(balance, held, `contract balance ${balance} != held stroops ${held}`);
+    return `${allDemoRuns.length} runs, contract holds ${balance} stroops = held claim entries`;
+  });
 
   // ---- Refusal run --------------------------------------------------------
   await verify("refusalRunId run exists as created with no receipt and redstone_stale refusal", async () => {
@@ -213,6 +280,7 @@ async function main() {
     assert.ok(run, `refusal run ${deployment.refusalRunId} does not exist`);
     assert.equal(run.status, "created", `refusal run status ${run.status}`);
     assert.equal(run.receipt, null, "refusal run receipt must be null");
+    assert.deepEqual(run.receipts, [], "refusal run must have no receipts");
     assert.equal(run.organizer, deployment.admin, "refusal run organizer != admin");
     assert.ok(run.refusals.length >= 1, "refusal run has no recorded refusals");
     const stale = run.refusals.find((r) => r.reason === "redstone_stale");
@@ -231,9 +299,10 @@ async function main() {
     return `run #${run.id} "${run.name}" reason ${stale.reason} (redstoneMaxAge=${stale.redstoneMaxAge}s, reflectorPrice=${stale.reflectorPrice}, redstonePrice=${stale.redstonePrice}, redstoneTs=${stale.redstoneTs}, observedAt=${stale.observedAt}) entries pending/0 stroops`;
   });
 
-  await verify("refusal run tx hashes recorded (create + pay + restore)", async () => {
+  await verify("refusal run tx hashes recorded (arm + create + pay + restore)", async () => {
     const txs = deployment.txs?.[String(deployment.refusalRunId)];
     assert.ok(txs, `deployments.txs["${deployment.refusalRunId}"] missing`);
+    assert.match(txs.arm, hex64, "arm tx hash missing/invalid");
     assert.match(txs.create, hex64, "create tx hash missing/invalid");
     assert.match(txs.pay, hex64, "pay tx hash missing/invalid");
     assert.match(txs.restore, hex64, "restore tx hash missing/invalid");
@@ -245,6 +314,7 @@ async function main() {
   });
   if (deployment.txs?.[String(deployment.refusalRunId)]) {
     const txs = deployment.txs[String(deployment.refusalRunId)];
+    await verifyTxSuccess("refusal arm (set_limits 900/1/200) tx confirmed on-chain", txs.arm);
     await verifyTxSuccess("refusal create tx confirmed on-chain", txs.create);
     await verifyTxSuccess("refusal pay tx confirmed on-chain", txs.pay);
     await verifyTxSuccess("refusal restore tx confirmed on-chain", txs.restore);

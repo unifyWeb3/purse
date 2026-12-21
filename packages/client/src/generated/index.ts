@@ -34,7 +34,7 @@ if (typeof window !== "undefined") {
 export const networks = {
   testnet: {
     networkPassphrase: "Test SDF Network ; September 2015",
-    contractId: "CB7VDSWBDESKGWPKEA4ETC5RUTID7342JVXJZG5TZXWI4VCOZE7MUDIM",
+    contractId: "CAFUQ3LAMPWRTBTBEUS47QTWEX2LS75DF2EH6IKGOVRHCNAWA7YQKGVO",
   }
 } as const
 
@@ -142,6 +142,7 @@ export interface PayoutProof {
 
 
 
+
 export type RefusalReason = {tag: "ReflectorUnavailable", values: void} | {tag: "RedstoneUnavailable", values: void} | {tag: "ReflectorFuture", values: void} | {tag: "RedstoneFuture", values: void} | {tag: "ReflectorStale", values: void} | {tag: "RedstoneStale", values: void} | {tag: "Divergent", values: void};
 
 
@@ -193,6 +194,13 @@ export interface Client {
    */
   set_limits: ({reflector_max_age, redstone_max_age, max_divergence_bps}: {reflector_max_age: u64, redstone_max_age: u64, max_divergence_bps: u32}, options?: MethodOptions) => Promise<AssembledTransaction<null>>
 
+  /**
+   * Construct and simulate a set_destination transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
+   * Organizer fixes the destination of a still-Pending entry (e.g. a memo-blocked
+   * winner whose address was corrected). Same deadline rules as `create_run`.
+   */
+  set_destination: ({run_id, entry_index, destination, deadline}: {run_id: u64, entry_index: u32, destination: EntryDestination, deadline: u64}, options?: MethodOptions) => Promise<AssembledTransaction<null>>
+
 }
 export class Client extends ContractClient {
   static async deploy<T = Client>(
@@ -228,6 +236,7 @@ export class Client extends ContractClient {
         "AAAABQAAAAAAAAAAAAAAC0xpbWl0c0V2ZW50AAAAAAEAAAAGbGltaXRzAAAAAAADAAAAAAAAABFyZWZsZWN0b3JfbWF4X2FnZQAAAAAAAAYAAAAAAAAAAAAAABByZWRzdG9uZV9tYXhfYWdlAAAABgAAAAAAAAAAAAAAEm1heF9kaXZlcmdlbmNlX2JwcwAAAAAABAAAAAAAAAAB",
         "AAAABQAAAAAAAAAAAAAADENsYWltZWRFdmVudAAAAAEAAAAHY2xhaW1lZAAAAAAEAAAAAAAAAAZydW5faWQAAAAAAAYAAAABAAAAAAAAAAtlbnRyeV9pbmRleAAAAAAEAAAAAQAAAAAAAAALZGVzdGluYXRpb24AAAAAEwAAAAAAAAAAAAAAB3N0cm9vcHMAAAAACwAAAAAAAAAB",
         "AAAABQAAAAAAAAAAAAAADENyZWF0ZWRFdmVudAAAAAEAAAAHY3JlYXRlZAAAAAAFAAAAAAAAAAJpZAAAAAAABgAAAAEAAAAAAAAACW9yZ2FuaXplcgAAAAAAABMAAAAAAAAAAAAAAARuYW1lAAAAEAAAAAAAAAAAAAAAD3RvdGFsX3VzZF9jZW50cwAAAAALAAAAAAAAAAAAAAALZW50cnlfY291bnQAAAAABAAAAAAAAAAB",
+        "AAAABQAAAAAAAAAAAAAADERlc3RTZXRFdmVudAAAAAEAAAAHZGVzdHNldAAAAAAEAAAAAAAAAAZydW5faWQAAAAAAAYAAAABAAAAAAAAAAtlbnRyeV9pbmRleAAAAAAEAAAAAQAAAAAAAAALZGVzdGluYXRpb24AAAAH0AAAABBFbnRyeURlc3RpbmF0aW9uAAAAAAAAAAAAAAAIZGVhZGxpbmUAAAAGAAAAAAAAAAE=",
         "AAAABQAAAAAAAAAAAAAADFJlY2VpcHRFdmVudAAAAAEAAAAHcmVjZWlwdAAAAAACAAAAAAAAAAZydW5faWQAAAAAAAYAAAABAAAAAAAAAAdyZWNlaXB0AAAAB9AAAAAHUmVjZWlwdAAAAAAAAAAAAA==",
         "AAAABQAAAAAAAAAAAAAADFJlZnVzZWRFdmVudAAAAAEAAAAHcmVmdXNlZAAAAAACAAAAAAAAAAZydW5faWQAAAAAAAYAAAABAAAAAAAAAAdyZWZ1c2FsAAAAB9AAAAAHUmVmdXNhbAAAAAAAAAAAAA==",
         "AAAAAgAAAAAAAAAAAAAADVJlZnVzYWxSZWFzb24AAAAAAAAHAAAAAAAAAAAAAAAUUmVmbGVjdG9yVW5hdmFpbGFibGUAAAAAAAAAAAAAABNSZWRzdG9uZVVuYXZhaWxhYmxlAAAAAAAAAAAAAAAAD1JlZmxlY3RvckZ1dHVyZQAAAAAAAAAAAAAAAA5SZWRzdG9uZUZ1dHVyZQAAAAAAAAAAAAAAAAAOUmVmbGVjdG9yU3RhbGUAAAAAAAAAAAAAAAAADVJlZHN0b25lU3RhbGUAAAAAAAAAAAAAAAAAAAlEaXZlcmdlbnQAAAA=",
@@ -242,7 +251,8 @@ export class Client extends ContractClient {
         "AAAAAAAAAAAAAAAKY3JlYXRlX3J1bgAAAAAAAwAAAAAAAAAJb3JnYW5pemVyAAAAAAAAEwAAAAAAAAAEbmFtZQAAABAAAAAAAAAAB2VudHJpZXMAAAAD6gAAB9AAAAAITmV3RW50cnkAAAABAAAABg==",
         "AAAAAAAAAAAAAAAKZ2V0X2NvbmZpZwAAAAAAAAAAAAEAAAfQAAAABkNvbmZpZwAA",
         "AAAAAAAAAAAAAAAKc2V0X2xpbWl0cwAAAAAAAwAAAAAAAAARcmVmbGVjdG9yX21heF9hZ2UAAAAAAAAGAAAAAAAAABByZWRzdG9uZV9tYXhfYWdlAAAABgAAAAAAAAASbWF4X2RpdmVyZ2VuY2VfYnBzAAAAAAAEAAAAAA==",
-        "AAAAAAAAAAAAAAANX19jb25zdHJ1Y3RvcgAAAAAAAAQAAAAAAAAABWFkbWluAAAAAAAAEwAAAAAAAAAJcmVmbGVjdG9yAAAAAAAAEwAAAAAAAAAIcmVkc3RvbmUAAAATAAAAAAAAAAd4bG1fc2FjAAAAABMAAAAA" ]),
+        "AAAAAAAAAAAAAAANX19jb25zdHJ1Y3RvcgAAAAAAAAQAAAAAAAAABWFkbWluAAAAAAAAEwAAAAAAAAAJcmVmbGVjdG9yAAAAAAAAEwAAAAAAAAAIcmVkc3RvbmUAAAATAAAAAAAAAAd4bG1fc2FjAAAAABMAAAAA",
+        "AAAAAAAAAJdPcmdhbml6ZXIgZml4ZXMgdGhlIGRlc3RpbmF0aW9uIG9mIGEgc3RpbGwtUGVuZGluZyBlbnRyeSAoZS5nLiBhIG1lbW8tYmxvY2tlZAp3aW5uZXIgd2hvc2UgYWRkcmVzcyB3YXMgY29ycmVjdGVkKS4gU2FtZSBkZWFkbGluZSBydWxlcyBhcyBgY3JlYXRlX3J1bmAuAAAAAA9zZXRfZGVzdGluYXRpb24AAAAABAAAAAAAAAAGcnVuX2lkAAAAAAAGAAAAAAAAAAtlbnRyeV9pbmRleAAAAAAEAAAAAAAAAAtkZXN0aW5hdGlvbgAAAAfQAAAAEEVudHJ5RGVzdGluYXRpb24AAAAAAAAACGRlYWRsaW5lAAAABgAAAAA=" ]),
       options
     )
   }
@@ -255,6 +265,7 @@ export class Client extends ContractClient {
         get_entry: this.txFromJSON<Option<Entry>>,
         create_run: this.txFromJSON<u64>,
         get_config: this.txFromJSON<Config>,
-        set_limits: this.txFromJSON<null>
+        set_limits: this.txFromJSON<null>,
+        set_destination: this.txFromJSON<null>
   }
 }

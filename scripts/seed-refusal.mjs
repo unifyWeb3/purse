@@ -7,7 +7,7 @@
 // `stellar keys secret purse-admin` in-process and never printed/committed).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { Keypair, StrKey, TransactionBuilder } from "@stellar/stellar-sdk";
+import { Keypair, TransactionBuilder } from "@stellar/stellar-sdk";
 import {
   DEFAULT_LIMITS,
   explorerAccountUrl,
@@ -65,7 +65,7 @@ async function main() {
   let restoreTxHash = null;
   let restoreError = null;
   let walletAAfter = null;
-  let organizerAfter = null;
+  let organizerAfter;
   let finalConfig = null;
 
   try {
@@ -122,6 +122,7 @@ async function main() {
     assert.ok(run, "refusal run not found after pay_run");
     assert.equal(run.status, "created");
     assert.equal(run.receipt, null);
+    assert.deepEqual(run.receipts, []);
     assert.ok(run.refusals.length >= 1, "no refusal persisted");
     assert.equal(run.refusals[run.refusals.length - 1].reason, "redstone_stale");
     assert.equal(run.entries[0].status, "pending");

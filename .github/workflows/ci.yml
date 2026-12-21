@@ -29,17 +29,20 @@ jobs:
         with:
           workspaces: contracts/purse -> target
 
-      - name: Contract unit tests
-        run: cargo test --manifest-path contracts/purse/Cargo.toml
-
-      - name: Contract clippy
-        run: cargo clippy --manifest-path contracts/purse/Cargo.toml --all-targets -- -D warnings
-
       - name: Install JS dependencies
         run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests (client + web)
+        run: npm test
 
       - name: Build web app (with @purse/client TS source)
         run: npm run build
 
-      - name: Unit tests
-        run: npm test
+      - name: Contract tests and clippy
+        run: npm run check:contract

@@ -4,8 +4,8 @@
   "rpcUrl": "https://soroban-testnet.stellar.org",
   "horizonUrl": "https://horizon-testnet.stellar.org",
   "friendbotUrl": "https://friendbot.stellar.org",
-  "contractId": "CB7VDSWBDESKGWPKEA4ETC5RUTID7342JVXJZG5TZXWI4VCOZE7MUDIM",
-  "wasmHash": "f1984f793968dee6959ea824298f39730a7467e5a92ca226bbbacdb84ab2c81f",
+  "contractId": "CAFUQ3LAMPWRTBTBEUS47QTWEX2LS75DF2EH6IKGOVRHCNAWA7YQKGVO",
+  "wasmHash": "675b44be2c1aaa912cb61e5aa17b48a7f32c8650acc534f309bf55a695aa2476",
   "admin": "GC6TK7OG2PG4I2EJSERK3EXHM4ZFFIAEHMVNMDZVRSZAHSXQK5JJENBC",
   "reflector": "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63",
   "redstone": "CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3",
@@ -16,21 +16,22 @@
     "maxDivergenceBps": 200
   },
   "contracts": {
-    "purse": "CB7VDSWBDESKGWPKEA4ETC5RUTID7342JVXJZG5TZXWI4VCOZE7MUDIM",
+    "purse": "CAFUQ3LAMPWRTBTBEUS47QTWEX2LS75DF2EH6IKGOVRHCNAWA7YQKGVO",
     "reflector": "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63",
     "redstone": "CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3",
     "xlmSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
   },
-  "deployedAt": "2026-12-21T09:10:47.333Z",
-  "deployTxHash": "e681712ac6b6e6dbb78170bd28ccb8e4de692e9a166e13f5a3659ba84836bd61",
-  "demoRunId": 2,
-  "refusalRunId": 3,
-  "demoOrganizer": "GCK3JQ5KWBNUQAXGTCUAYEV54LRM5QRCSJ4K6NXOZO674SFUE6V52BBJ",
+  "deployedAt": "2026-12-21T10:00:32.195Z",
+  "deployTxHash": "2d142e377ee333af9e175224ef6f82ffef5908ab0f74a299fa5a5abcbaf5c0ae",
+  "demoRunId": 1,
+  "refusalRunId": 2,
+  "demoOrganizer": "GAXUTJXDPOIGIC3UKUQ2VZHH43VMBAOTJ6YKTFITWEI3AR3VYQVGUVKG",
   "sampleWinners": {
     "walletA": "GBS4CNWNIQ4T7NRRWPQ5HU7LJTVT2RINVZDHGUGAB6GLLNPV3QQKISZO",
     "walletB": "GC4RGY6VW3IZ7MXVXWEZU5VD23LKNRFSNCYHL4KARBKKVCZ2FOC3Y7XJ",
     "muxed": "MC4RGY6VW3IZ7MXVXWEZU5VD23LKNRFSNCYHL4KARBKKVCZ2FOC3YAAAAAAAAAAAAE7U2",
-    "exchangeBlocked": "GA3NTBDIKQVDDM6ZDKJLGXJFESWJ636AGRIW34RH5WL24LUMX3YASKX2"
+    "exchangeBlocked": "GA3NTBDIKQVDDM6ZDKJLGXJFESWJ636AGRIW34RH5WL24LUMX3YASKX2",
+    "walletC": "GD2HBHR36HRKPUOQG3WNB36XF52RX2W2J3PSDKGQNOEUG2NOQBCKLCHQ"
   },
   "memoList": {
     "source": "StellarExpert Open Directory",
@@ -40,37 +41,39 @@
     "count": 107
   },
   "refusalRun": {
-    "runId": 3,
+    "runId": 2,
     "name": "Refusal drill — RedStone stale guard",
     "organizer": "GC6TK7OG2PG4I2EJSERK3EXHM4ZFFIAEHMVNMDZVRSZAHSXQK5JJENBC",
     "reason": "redstone_stale",
     "redstoneMaxAgeSec": 1,
     "reflectorMaxAgeSec": 900,
     "maxDivergenceBps": 200,
-    "armTxHash": "97d615e627facc94c3d36eb031da938dc486f7228d97e54db996d6a74609bf3d",
-    "payTxHash": "1e371c4d93fb0ef87b7deba0e6499c7b5f9c52c40c10f3882760daa38d251d3a",
-    "restoreTxHash": "45aa30d5559a8d5b6e78e648c5c0929c21d40552e75f036a49f962238193d255",
+    "armTxHash": "132e9c223dfc5339c02f94885f560f10cc9f31d3687b696190018774b8a00edb",
+    "payTxHash": "27fcc740191c42173ac8cf41e8192b33377eb02ba4d398e7537fd20c0ade3069",
+    "restoreTxHash": "381eca4e38764b0f050b2f93e4232aba511afd585f736d709d22b8a6251b00e3",
     "refusal": {
-      "reflectorPrice": "11218100317982",
+      "reflectorPrice": "11215274395971",
       "redstonePrice": "11247650000000",
-      "reflectorTs": 1797844200,
+      "reflectorTs": 1797847200,
       "redstoneTs": 1797841680,
-      "divergenceBps": 26,
-      "observedAt": 1797844326
+      "divergenceBps": 28,
+      "observedAt": 1797847321
     },
-    "recordedAt": "2026-12-21T09:12:21.663Z"
+    "recordedAt": "2026-12-21T10:02:07.693Z"
   },
   "txs": {
+    "1": {
+      "create": "72909ad43c08f54b0c38dd62489d5cc8727bd5a8942c05d5624d10fbb5288052",
+      "pay": "2f0f3223d25ed9cc944abc78f5825c3748ec13bc1f58f9b478d790a1ed27b870",
+      "setDestination": "4369b43483d1d535bd4373c35a1291b7465ce9f53316beaa77a62f02ba991966",
+      "pay2": "813dc8b3d9095d54ad4fb0e068750b478530b53cf965d99537f91678b4d002d4"
+    },
     "2": {
-      "create": "cb08579270b8cea91b0c68c9c782c3e71e3ffbfeb45a5dd2c8e93ab542d34150",
-      "pay": "63a489740542475493ec78f883ef3c3922749472d983ad910251b53af1917b10"
+      "arm": "132e9c223dfc5339c02f94885f560f10cc9f31d3687b696190018774b8a00edb",
+      "create": "13969891870c57c107ecd58a4d40b14aed12af80c63da97aa363f9f764931429",
+      "pay": "27fcc740191c42173ac8cf41e8192b33377eb02ba4d398e7537fd20c0ade3069",
+      "restore": "381eca4e38764b0f050b2f93e4232aba511afd585f736d709d22b8a6251b00e3"
     },
-    "3": {
-      "arm": "97d615e627facc94c3d36eb031da938dc486f7228d97e54db996d6a74609bf3d",
-      "create": "5ab4f239263875b7f3f82096f107ce729751621ed82cf06b8e48acce79f1e4ba",
-      "pay": "1e371c4d93fb0ef87b7deba0e6499c7b5f9c52c40c10f3882760daa38d251d3a",
-      "restore": "45aa30d5559a8d5b6e78e648c5c0929c21d40552e75f036a49f962238193d255"
-    },
-    "wasmUpload": "38a3088c7984f9ae21cd044d418be8f9d82ed4dfba166db22b61e32c5bee74a1"
+    "wasmUpload": "f32caee05e856dd4f07eea09770fde44abcd89411b309b8f242448e9ae38253c"
   }
 }
