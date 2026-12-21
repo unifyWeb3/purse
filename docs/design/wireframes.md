@@ -15,7 +15,7 @@ Colour: bg #0f1216 · surface #161b21 · border #26303a · text #e8edf2 · muted
 │ One public receipt shows how each dollar became XLM.                         │
 │                                                                              │
 │  XLM / USD right now   Reflector 0.093812  ·  RedStone 0.093780  ·  median   │  ← oracle strip, live, with ages
-│                        0.093796   (updated 2m ago / 6h ago)      [details]   │
+│                        0.093796   (updated 2m ago / 5h52m ago)      [details]   │
 ├──────────────────────────────────────────────────────────────────────────────┤
 │ Stellar Hacks: Full Orbit — winners payout     Demo run · testnet · 3 of 3   │
 │ $10,000.00 total            4 winners pending address check                  │
@@ -99,8 +99,8 @@ States — **loading**: each row's chip is "Checking…" with skeleton on the de
 ├──────────────────────────────────────────────────────────────────────────────┤
 │ STEP 1  Read the rate from two sources            (in progress → done)       │
 │   Reflector (SEP-40)   XLM/USD 0.093812   updated 14:02:11 UTC (2m ago)  ✓  │
-│   RedStone adapter     XLM/USD 0.093780   updated 08:10:44 UTC (6h ago)  ✓  │
-│   median 0.093796   ·  staleness limits 2h / 24h  ·  divergence limit 2%     │
+│   RedStone adapter     XLM/USD 0.093780   updated 08:10:44 UTC (5h 52m ago) ✓  │
+│   median 0.093796   ·  staleness limits 15m / 6h  ·  divergence limit 2%     │
 │                                                                              │
 │ STEP 2  Convert & pay  ──►  converting at 0.093796 XLM/USD … paying …       │
 │                                                                              │
@@ -113,7 +113,7 @@ States — **loading**: each row's chip is "Checking…" with skeleton on the de
 │ Total paid $7,600.00 · 84,289.… XLM      [ Open receipt ]  [ Copy receipt ] │
 ├──────────────────────────────────────────────────────────────────────────────┤
 │ REFUSED VARIANT                                                              │
-│ ■ Nothing was paid — RedStone price is stale (6h 12m old, limit 24h 0m)     │
+│ ■ Nothing was paid — RedStone price is stale (6h 12m old, limit 6h 0m)     │
 │   Reflector 0.093812 at 14:02 UTC · RedStone 0.093780 at 08:10 UTC           │
 │   No money moved. Refusal recorded on-chain. [ Check prices again ]          │
 └──────────────────────────────────────────────────────────────────────────────┘
@@ -137,7 +137,7 @@ States — **loading**: step chips (reading → converting → paying → done);
 │ SOURCE           CONTRACT        PRICE      UPDATED (UTC)     AGE AT PAY    │
 │ Reflector SEP-40 CCYOZ…RN63      0.093812   14:02:11          2m     ✓      │
 │ RedStone         CBIHT…BK3       0.093780   08:10:44          6h     ✓      │
-│ median 0.093796  · limits: staleness 2h / 24h · divergence 2% · observed 0.03%│
+│ median 0.093796  · limits: staleness 15m / 6h · divergence 2% · observed 0.03%│
 │ on-chain: rate-receipt event → tx hash link ↗                                 │
 ├──────────────────────────────────────────────────────────────────────────────┤
 │ PAYOUTS                                                                      │
@@ -148,7 +148,7 @@ States — **loading**: step chips (reading → converting → paying → done);
 │ Chidi E.       2,000.00   not paid           — exchange address, no memo  —  │
 ├──────────────────────────────────────────────────────────────────────────────┤
 │ REFUSAL HISTORY                                                              │
-│ 21 Dec 14:03 UTC — refused: RedStone stale (25h 02m, limit 24h)   tx ↗      │
+│ 21 Dec 14:03 UTC — refused: RedStone stale (6h 02m, limit 6h)   tx ↗      │
 │ (none yet → "No refused runs for this receipt.")                             │
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
