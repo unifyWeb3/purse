@@ -86,3 +86,12 @@ Edge states:
 | optional test payment | 1 stroop (0.0000001 XLM) to Ready destination | Sent | Winner sees "Test payment received ✓" on claim page / organizer sees "Confirmed" |
 
 The exchange list comes from a cited public source (verified in `evidence/gate1/assets.md`); entries not in the list are not blocked, and the page says the list is a blocklist, not a guarantee.
+
+## 5. Verified technical constraints on the claim (from the Gate 1 passkey spike)
+
+- `smart-account-kit@0.11.1` deploys the smart account via `CreateContractV2`; the kit posts `{func, auth}` / `{xdr}` to its configured `relayerUrl` with no auth header. The app therefore exposes a **same-origin `/api/send` proxy** that wraps the body as `{"params": …}` and adds `Authorization: Bearer <CHANNELS_API_KEY>` server-side. Locally a small Node server serves the built app + `/api/send`; on Vercel it is a serverless function reading `CHANNELS_API_KEY` (never `VITE_*`).
+- Relayer endpoint `https://channels.openzeppelin.com/testnet`; a free testnet key comes from an unauthenticated `GET https://channels.openzeppelin.com/testnet/gen` (201, `{apiKey}`). No signup or email.
+- Testnet constants: smart-account WASM hash `c514d35e…4b9e1`, WebAuthn verifier `CC7EKIHQ…IOM3F`, native XLM SAC `CDLZFC3S…GCYSC`.
+- WebAuthn RP ID is the page hostname (no port): `localhost` in dev, the stable production domain on Vercel. Passkeys cannot work from an `http://127.0.0.1` origin.
+- Claiming a brand-new G-address with less than 1 XLM fails in the XLM SAC (new account reserve); the claim destination is the smart-account contract address, created first in the same sponsored flow, so no XLM is needed up front.
+- Swapping the passkey for a real browser/OS ceremony is tested in the browser during Phase B; the spike used a software P-256 authenticator in Node with the exact WebAuthn payload shape.
