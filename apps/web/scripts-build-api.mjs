@@ -14,4 +14,4 @@ for (const name of ["send", "demo"]) {
     logLevel: "warning",
   });
 }
-console.log("api bundles built");
+process.stdout.write("api bundles built\n");
