@@ -39,6 +39,7 @@ npm run demo     # one command: makes a throwaway testnet organizer, creates a r
 
 - **Two-oracle rate, enforced on-chain.** `pay_run` reads Reflector and RedStone in the same transaction as the payment. It refuses if Reflector is older than 15 minutes, RedStone is older than 6 hours, or they differ by more than 2%. A refusal pays nobody and is recorded.
 - **A receipt anyone can check.** Both prices, their ages, the limits, the midpoint and each winner's XLM are stored in the contract, with a line showing that funded = paid + held + returned.
+- **Check it yourself.** Every receipt has a "Check this receipt" panel that recomputes all the numbers in your browser, and lets you see an altered copy fail.
 - **Fix and pay later.** A blocked winner stays unpaid until the organizer fixes the address, then is paid in a new round at a fresh rate.
 - **Muxed addresses keep their ID.** Paying an `M…` address sends its ID in the transfer, so a service can tell whose money it is.
 - **Claims without a wallet.** The contract holds the prize for a one-time key. The claim is signed for one destination, so nobody can redirect it.
@@ -47,7 +48,7 @@ npm run demo     # one command: makes a throwaway testnet organizer, creates a r
 
 ## Verified artifacts
 
-Contract [`CAP3W4US6GHLZHCJBU3FP4GJMTKDCGARX7DJWLVEDXCIGMFJEMPNCI43`](https://stellar.expert/explorer/testnet/contract/CAP3W4US6GHLZHCJBU3FP4GJMTKDCGARX7DJWLVEDXCIGMFJEMPNCI43) · wasm sha256 `b0ef3300cfcba2d2e5a629695973bf84e4f6778e337f2661c576be0dd1cfae78`
+Contract [`CAP3W4US6GHLZHCJBU3FP4GJMTKDCGARX7DJWLVEDXCIGMFJEMPNCI43`](https://stellar.expert/explorer/testnet/contract/CAP3W4US6GHLZHCJBU3FP4GJMTKDCGARX7DJWLVEDXCIGMFJEMPNCI43) · wasm sha256 `b0ef3300cfcba2d2e5a629695973bf84e4f6778e337f2661c576be0dd1cfae78`, the same hash a clean clone builds with Stellar CLI 30.0.1
 
 | Step | Transaction | What it shows |
 | --- | --- | --- |

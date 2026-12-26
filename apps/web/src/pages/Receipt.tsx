@@ -17,6 +17,7 @@ import { describeRefusal } from "../lib/refusal";
 import { getRunTxs, refusalTxHashes, type RunTxs } from "../lib/runTxs";
 import { deployedContractId, deployment } from "../deployment";
 import { limitDuration } from "../lib/limits";
+import { CheckReceipt } from "../components/CheckReceipt";
 import { ClaimLinkActions } from "../components/ClaimLinkActions";
 import { usdByOutcome } from "../lib/conservation";
 
@@ -199,6 +200,8 @@ function Receipt({ run, reload }: { run: Run; reload: () => void }) {
           </div>
         ) : null}
       </section>
+
+      <CheckReceipt run={run} />
 
       <section className="panel" aria-labelledby="ref-h">
         <div className="panel-head"><h2 id="ref-h">Refusal history</h2></div>

@@ -142,3 +142,4 @@ input[aria-invalid="true"] { border-color: var(--bad); }
 .conservation { font-variant-numeric: tabular-nums; }
 .conservation .chip.ok { font-weight: 700; }
 .notice.bad[data-state="mismatch"] { border-left-width: 3px; }
+.checks { list-style: none; margin: var(--s2) 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px var(--s3); font-size: 13px; color: var(--muted); }
