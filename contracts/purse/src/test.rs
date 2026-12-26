@@ -7,8 +7,8 @@ use ed25519_dalek::{Signer, SigningKey};
 use soroban_sdk::{
     contract, contracterror, contractimpl, symbol_short,
     testutils::{
-        storage::{Instance as _, Persistent as _},
-        Address as _, Events, Ledger, MockAuth, MockAuthInvoke,
+        storage::Persistent as _, Address as _, Deployer as _, Events, Ledger, MockAuth,
+        MockAuthInvoke,
     },
     token, vec, Address, Bytes, BytesN, Env, IntoVal, String, Symbol, Val, Vec, U256,
 };
@@ -219,6 +219,7 @@ fn setup() -> Ctx {
             reflector.clone(),
             redstone.clone(),
             sac.clone(),
+            1u64,
         ),
     );
 
@@ -2111,100 +2112,167 @@ fn test_muxed_payout_carries_the_id_in_the_transfer_event() {
 
 const LEDGERS_PER_DAY: u32 = 17_280;
 
-/// Days the run entry has left.
-fn run_days(ctx: &Ctx, run_id: u64) -> u32 {
-    ctx.env.as_contract(&ctx.purse, || {
+/// A context where new entries start at 7 days and can be kept 180 at most.
+fn setup_testnet_storage() -> Ctx {
+    let ctx = setup();
+    ctx.env.ledger().with_mut(|l| {
+        l.min_persistent_entry_ttl = 7 * LEDGERS_PER_DAY;
+        l.max_entry_ttl = 180 * LEDGERS_PER_DAY;
+    });
+    ctx
+}
+
+/// Whole days the run and the contract's own settings have left.
+fn days_left(ctx: &Ctx, run_id: u64) -> (u32, u32) {
+    let run = ctx.env.as_contract(&ctx.purse, || {
         ctx.env
             .storage()
             .persistent()
             .get_ttl(&crate::DataKey::Run(run_id))
-    }) / LEDGERS_PER_DAY
+    });
+    let contract = ctx.env.deployer().get_contract_instance_ttl(&ctx.purse);
+    (run / LEDGERS_PER_DAY, contract / LEDGERS_PER_DAY)
 }
 
+fn assert_kept(ctx: &Ctx, run_id: u64, after: &str) {
+    let (run, contract) = days_left(ctx, run_id);
+    assert!(run >= 179, "{after}: run has {run} days left");
+    assert!(
+        contract >= 179,
+        "{after}: contract has {contract} days left"
+    );
+}
+
+/// Let time pass, with fresh prices at the end of it.
 fn pass_days(ctx: &Ctx, days: u32) {
     ctx.env.ledger().with_mut(|l| {
         l.sequence_number += days * LEDGERS_PER_DAY;
         l.timestamp += u64::from(days) * 86_400;
     });
-    ctx.set_rate(
-        REFLECTOR_PRICE,
-        ctx.env.ledger().timestamp(),
-        REDSTONE_PRICE_8DP,
-        ctx.env.ledger().timestamp(),
-    );
+    let now = ctx.env.ledger().timestamp();
+    ctx.set_rate(REFLECTOR_PRICE, now, REDSTONE_PRICE_8DP, now);
 }
 
 #[test]
-fn test_every_write_keeps_a_run_for_180_days() {
-    let ctx = setup();
-    ctx.env.ledger().with_mut(|l| {
-        l.min_persistent_entry_ttl = 120_960;
-        l.max_entry_ttl = 3_110_400;
-    });
-    let deadline = NOW + 90 * 86_400;
+fn test_every_write_keeps_the_run_and_the_contract_for_180_days() {
+    let ctx = setup_testnet_storage();
     let entries = vec![
         &ctx.env,
-        wallet_entry(&ctx.env, "A", 1000, &ctx.wallet_a),
-        claim_entry(&ctx.env, "B", 1000, &ctx.claim_pub, deadline),
-        wallet_entry(&ctx.env, "C", 1000, &ctx.wallet_b),
-        claim_entry(&ctx.env, "D", 1000, &ctx.claim_pub, NOW + 86_400),
+        wallet_entry(&ctx.env, "Wallet", 1000, &ctx.wallet_a),
+        claim_entry(&ctx.env, "Claims", 1000, &ctx.claim_pub, NOW + 90 * 86_400),
+        wallet_entry(&ctx.env, "Address fixed later", 1000, &ctx.wallet_b),
+        claim_entry(
+            &ctx.env,
+            "Never claims",
+            1000,
+            &ctx.claim_pub,
+            NOW + 20 * 86_400,
+        ),
+        muxed_entry(&ctx.env, "Muxed", 1000, &ctx.muxed_base, 9),
     ];
     let name = String::from_str(&ctx.env, "Lifetime");
     let id = ctx.purse().create_run(&ctx.organizer, &name, &entries);
-    assert!(
-        run_days(&ctx, id) >= 179,
-        "create_run: {}",
-        run_days(&ctx, id)
-    );
+    assert_kept(&ctx, id, "create_run");
 
     pass_days(&ctx, 5);
-    ctx.purse()
-        .set_destination(&id, &2, &EntryDestination::Wallet(ctx.wallet_a.clone()), &0);
-    assert!(
-        run_days(&ctx, id) >= 179,
-        "set_destination: {}",
-        run_days(&ctx, id)
-    );
+    let fixed = EntryDestination::Wallet(ctx.wallet_a.clone());
+    ctx.purse().set_destination(&id, &2, &fixed, &0);
+    assert_kept(&ctx, id, "set_destination");
 
     pass_days(&ctx, 5);
     ctx.set_rate(REFLECTOR_PRICE, NOW, REDSTONE_PRICE_8DP, NOW);
-    ctx.purse().pay_run(&id, &vec![&ctx.env, 0u32]);
-    assert!(
-        run_days(&ctx, id) >= 179,
-        "refused pay_run: {}",
-        run_days(&ctx, id)
-    );
+    let refused = ctx.purse().pay_run(&id, &vec![&ctx.env, 0u32]);
+    assert!(matches!(refused, PayOutcome::Refused(_)));
+    assert_kept(&ctx, id, "refused pay_run");
 
     pass_days(&ctx, 5);
     ctx.purse().pay_run(&id, &vec![&ctx.env, 0u32, 1, 3]);
-    assert!(run_days(&ctx, id) >= 179, "pay_run: {}", run_days(&ctx, id));
+    assert_kept(&ctx, id, "pay_run, first round");
 
-    pass_days(&ctx, 5);
+    pass_days(&ctx, 2);
+    ctx.purse().pay_run(&id, &vec![&ctx.env, 2u32, 4]);
+    assert_kept(&ctx, id, "pay_run, second round");
+
+    pass_days(&ctx, 2);
     let winner = Address::generate(&ctx.env);
-    ctx.purse()
-        .claim(&id, &1, &winner, &sign_claim(&ctx.env, id, 1, &winner));
-    assert!(run_days(&ctx, id) >= 179, "claim: {}", run_days(&ctx, id));
+    let signature = sign_claim(&ctx.env, id, 1, &winner);
+    ctx.purse().claim(&id, &1, &winner, &signature);
+    assert_kept(&ctx, id, "claim");
+
+    pass_days(&ctx, 2);
+    ctx.purse().reclaim(&id, &3);
+    assert_kept(&ctx, id, "reclaim");
 
     pass_days(&ctx, 5);
-    ctx.purse().reclaim(&id, &3);
-    assert!(run_days(&ctx, id) >= 179, "reclaim: {}", run_days(&ctx, id));
+    ctx.purse().set_limits(&900, &21_600, &200);
+    let (_, contract) = days_left(&ctx, id);
+    assert!(
+        contract >= 179,
+        "set_limits: contract has {contract} days left"
+    );
 }
 
 #[test]
-fn test_writes_do_not_pay_for_the_whole_contract() {
-    // Extending the code to 180 days costs about 50 XLM on testnet, so that is the
-    // operator's job (scripts), never a bill for whoever pays the next prize.
+fn test_batch_payment_keeps_the_run_for_180_days() {
+    let ctx = setup_testnet_storage();
+    let mut entries = Vec::new(&ctx.env);
+    let mut indices = Vec::new(&ctx.env);
+    for i in 0..20u32 {
+        entries.push_back(wallet_entry(&ctx.env, "Winner", 1000, &ctx.wallet_a));
+        indices.push_back(i);
+    }
+    let name = String::from_str(&ctx.env, "Batch");
+    let id = ctx.purse().create_run(&ctx.organizer, &name, &entries);
+    pass_days(&ctx, 5);
+    // Recording 20 authorized payments uses up the test host's own budget. What a real
+    // round can hold was measured on testnet, see docs/receipts.md.
+    ctx.env.cost_estimate().budget().reset_unlimited();
+    ctx.purse().pay_run(&id, &indices);
+    assert_kept(&ctx, id, "pay_run, 20 winners");
+}
+
+#[test]
+fn test_a_claim_on_the_last_day_still_finds_its_prize_stored() {
+    // Nothing touches the run between payment and a claim 90 days later.
+    let ctx = setup_testnet_storage();
+    let deadline = NOW + 90 * 86_400;
+    let entries = vec![
+        &ctx.env,
+        claim_entry(&ctx.env, "Late", 1000, &ctx.claim_pub, deadline),
+    ];
+    let name = String::from_str(&ctx.env, "Late claim");
+    let id = ctx.purse().create_run(&ctx.organizer, &name, &entries);
+    ctx.purse().pay_run(&id, &vec![&ctx.env, 0u32]);
+    pass_days(&ctx, 90);
+    let (run, contract) = days_left(&ctx, id);
+    assert!(run >= 89 && contract >= 89, "{run} {contract}");
+    let winner = Address::generate(&ctx.env);
+    let signature = sign_claim(&ctx.env, id, 0, &winner);
+    assert!(ctx.purse().claim(&id, &0, &winner, &signature) > 0);
+}
+
+#[test]
+fn test_run_numbers_can_continue_from_an_earlier_contract() {
     let ctx = setup();
-    ctx.env.ledger().with_mut(|l| {
-        l.min_persistent_entry_ttl = 120_960;
-        l.max_entry_ttl = 3_110_400;
-    });
-    let before = ctx
-        .env
-        .as_contract(&ctx.purse, || ctx.env.storage().instance().get_ttl());
-    create_wallet_run(&ctx, 1000);
-    let after = ctx
-        .env
-        .as_contract(&ctx.purse, || ctx.env.storage().instance().get_ttl());
-    assert!(after <= before.max(518_400), "{before} -> {after}");
+    let args = |first: u64| {
+        (
+            ctx.admin.clone(),
+            ctx.reflector.clone(),
+            ctx.redstone.clone(),
+            ctx.sac.clone(),
+            first,
+        )
+    };
+    let replacement = PurseClient::new(&ctx.env, &ctx.env.register(Purse, args(1001)));
+    let entries = vec![&ctx.env, wallet_entry(&ctx.env, "A", 1000, &ctx.wallet_a)];
+    let name = String::from_str(&ctx.env, "First here");
+    assert_eq!(
+        replacement.create_run(&ctx.organizer, &name, &entries),
+        1001
+    );
+    assert_eq!(
+        replacement.create_run(&ctx.organizer, &name, &entries),
+        1002
+    );
+    assert!(replacement.get_run(&1).is_none());
 }

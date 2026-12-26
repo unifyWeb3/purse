@@ -14,15 +14,16 @@ const MAX_DIVERGENCE_BPS: u32 = 200;
 
 const LEDGERS_PER_DAY: u32 = 17_280;
 
-/// The contract itself: topped up to 30 days when a day or less is left. Longer
-/// extensions are the operator's job, because extending the code is expensive.
-const TTL_THRESHOLD: u32 = LEDGERS_PER_DAY;
-const TTL_EXTEND_TO: u32 = 30 * LEDGERS_PER_DAY;
+/// How long every write keeps the run it touched and this contract: 180 days, the most
+/// the network allows. A new entry starts with only about 7 days.
+const KEEP: u32 = 180 * LEDGERS_PER_DAY;
 
-/// A run holds the receipt and unclaimed prizes, so every write keeps it 180 days
-/// (at most one top-up a day). New entries start with only about 7 days.
-const RUN_TTL_EXTEND_TO: u32 = 180 * LEDGERS_PER_DAY - 1;
-const RUN_TTL_THRESHOLD: u32 = RUN_TTL_EXTEND_TO - LEDGERS_PER_DAY;
+/// Top up at most once a day, so several writes in a row don't each pay for it.
+const MIN_TOP_UP: u32 = LEDGERS_PER_DAY;
+
+/// The code is large, so keeping it costs far more than keeping a run. The deployer pays
+/// for the first 180 days; a write then adds at most this much, never the whole bill.
+const MAX_CODE_TOP_UP: u32 = 7 * LEDGERS_PER_DAY;
 
 /// Numerator for USD cents -> stroops conversion:
 /// cents / 100 / (median / 1e14) * 1e7 = cents * 1e19 / median.
@@ -284,13 +285,17 @@ pub struct Purse;
 
 #[contractimpl]
 impl Purse {
+    /// `first_run_id` lets a replacement contract number its runs after the old one's, so
+    /// a receipt link like `/r/4` never comes to mean a different run.
     pub fn __constructor(
         env: Env,
         admin: Address,
         reflector: Address,
         redstone: Address,
         xlm_sac: Address,
+        first_run_id: u64,
     ) {
+        assert!(first_run_id > 0, "first run id must be positive");
         let config = Config {
             admin,
             reflector,
@@ -299,7 +304,7 @@ impl Purse {
             reflector_max_age: REFLECTOR_MAX_AGE,
             redstone_max_age: REDSTONE_MAX_AGE,
             max_divergence_bps: MAX_DIVERGENCE_BPS,
-            next_run_id: 1,
+            next_run_id: first_run_id,
         };
         save_config(&env, &config);
     }
@@ -623,41 +628,38 @@ impl Purse {
 }
 
 fn load_config(env: &Env) -> Config {
-    let config: Config = env
-        .storage()
+    env.storage()
         .instance()
         .get(&DataKey::Config)
-        .expect("config not initialized");
-    env.storage()
-        .instance()
-        .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
-    config
-}
-
-fn save_config(env: &Env, config: &Config) {
-    env.storage().instance().set(&DataKey::Config, config);
-    env.storage()
-        .instance()
-        .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+        .expect("config not initialized")
 }
 
 fn load_run(env: &Env, run_id: u64) -> Option<Run> {
-    let key = DataKey::Run(run_id);
-    let run: Option<Run> = env.storage().persistent().get(&key);
-    if run.is_some() {
-        env.storage()
-            .persistent()
-            .extend_ttl(&key, RUN_TTL_THRESHOLD, RUN_TTL_EXTEND_TO);
-    }
-    run
+    env.storage().persistent().get(&DataKey::Run(run_id))
 }
 
+// Every state change ends in one of these two, so this is where storage is kept alive.
+
+fn save_config(env: &Env, config: &Config) {
+    env.storage().instance().set(&DataKey::Config, config);
+    keep_contract(env);
+}
+
+/// A run is one entry: its winners, payments, refusals and claims are all inside it.
 fn save_run(env: &Env, run: &Run) {
     let key = DataKey::Run(run.id);
     env.storage().persistent().set(&key, run);
     env.storage()
         .persistent()
-        .extend_ttl(&key, RUN_TTL_THRESHOLD, RUN_TTL_EXTEND_TO);
+        .extend_ttl_with_limits(&key, KEEP, MIN_TOP_UP, KEEP);
+    keep_contract(env);
+}
+
+fn keep_contract(env: &Env) {
+    let this = env.current_contract_address();
+    let deployer = env.deployer();
+    deployer.extend_ttl_for_contract_instance_with_limits(this.clone(), KEEP, MIN_TOP_UP, KEEP);
+    deployer.extend_ttl_for_code_with_limits(this, KEEP, MIN_TOP_UP, MAX_CODE_TOP_UP);
 }
 
 fn read_reflector(env: &Env, reflector: &Address) -> Option<(i128, u64)> {
