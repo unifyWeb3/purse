@@ -64,7 +64,7 @@ Contract [`CD2ZDSQBMWYHIEFWEOZEMHX4MNHLJE3QTMRCBXQE5Q3PWKPGK72OZ73W`](https://st
 | Run 1007: winner sends it on | [`1221240a…0955`](https://stellar.expert/explorer/testnet/tx/1221240aa6b35bdebe13ecdcdbb922fee4bf259c3dae5c54e6d39409ec940955) | A claimed prize leaves the passkey account for an ordinary wallet, fees sponsored |
 | Run 1005: 40 winners | [`12026fc1…0e61`](https://stellar.expert/explorer/testnet/tx/12026fc13a02eaf9dfdfc42a3d8727fc07e61824672ff26940f0ee94758f0e61), [`a2f51fa3…d8a5`](https://stellar.expert/explorer/testnet/tx/a2f51fa3ee2f9d8d0c8abc2edb4b0074426a782a719cb9d36f0f62a02e7fd8a5) | Two rounds of 20 pay all 40. One round of 40 is too big for the network: tried on the first contract, it failed without moving anything ([`4d7aaab4…576a`](https://stellar.expert/explorer/testnet/tx/4d7aaab4a5241d84fa922ce1be32059251b885998e81519d2d702088b642576a)). The app pays 20 at a time |
 
-These are our own test runs. Runs below 1001 are on the [first contract](https://stellar.expert/explorer/testnet/contract/CAP3W4US6GHLZHCJBU3FP4GJMTKDCGARX7DJWLVEDXCIGMFJEMPNCI43), replaced on 26 December because it kept new runs in storage for only 7 days. Their links still work, and prizes held there can still be claimed ([example](https://purse-lime.vercel.app/r/4)).
+These are our own test runs. Runs below 1001 are on the [first contract](https://stellar.expert/explorer/testnet/contract/CAP3W4US6GHLZHCJBU3FP4GJMTKDCGARX7DJWLVEDXCIGMFJEMPNCI43), replaced on 26 December because it kept new runs in storage for only 7 days. Their links still work, and prizes held there can still be claimed; a claim from a run already in the archive is untested ([example](https://purse-lime.vercel.app/r/4)).
 
 ## Limits
 

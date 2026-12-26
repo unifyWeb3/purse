@@ -4,7 +4,7 @@ A receipt has two parts, and they are kept in different places.
 
 | Part | Where it is kept | How long |
 | --- | --- | --- |
-| Winners, dollars, XLM, both prices, their ages and limits, refusals, who claimed and when | In the contract's storage | 180 days after the last change to the run, then archived. An archived run can still be read (checked on five testnet contracts archived for a year). A testnet reset ends it sooner |
+| Winners, dollars, XLM, both prices, their ages and limits, refusals, who claimed and when | In the contract's storage | 180 days after the last change to the run, then archived. Runs below 1001 are on the first contract, which kept them 7 days; all 42 made by 27 December 2026 were extended by hand to 180. An archived run can still be read (checked on five testnet contracts archived for a year). A testnet reset ends it sooner |
 | Which transaction did each step | Not in the contract | Looked up when the page opens, as below |
 
 ## Storage
@@ -19,9 +19,14 @@ The contract owns two kinds of entry, and every write extends what it touches to
 
 An entry is topped up at most once a day, so a run always has at least 179 days left after a write. The code is capped because it costs about 50 XLM for 180 days: without a cap, whoever paid a prize after a quiet spell would get that bill. The cap has a price: after months without a write, the code can have less than 180 days left. The deployer can extend it at any time, and `npm run smoke` fails when it drops below 90 days, the longest claim deadline the app sets. If it were archived, Stellar restores it in the next call, which pays for that; Purse has not tested this.
 
-One entry is not ours to extend: the XLM balance of Purse belongs to the XLM contract, which keeps it 30 days from the last transfer. If it is archived, Stellar restores it in the next payment or claim, for a small fee. Purse has not tested that either.
+Two things around a prize are not Purse's to keep alive:
 
-`contracts/purse/src/test.rs` checks every write at testnet's settings. The same tests fail on the first contract's logic (6 days left after `create_run`). `npm run smoke` reads the real lifetimes from the network.
+- The XLM balance of Purse belongs to the XLM contract, which keeps it 30 days from a transfer. Both contracts' balances were extended by hand to 180 days on 27 December 2026.
+- A winner's passkey account is its own contract, kept about 7 days on testnet, and its XLM balance about 30. A winner who comes back later should find the account restored by the next call, for a fee.
+
+Purse has not tested a payment, claim or transfer that has to restore an archived entry.
+
+`contracts/purse/src/test.rs` checks the run and the settings after every write, at testnet's storage settings. The code top-up has no unit test; it was measured on testnet. The same tests fail on the first contract's logic (6 days left after `create_run`). `npm run smoke` reads the real lifetimes from the network.
 
 ### What it costs
 
@@ -33,12 +38,12 @@ Fees charged on testnet, in XLM, on 26 December 2026.
 | Pay, 3 winners | 0.013 | 0.273 to 0.283 |
 | Fix an address | 0.0006 | 0.0006 |
 | Pay, 1 winner | 0.009 | 0.198 |
-| Claim, paid by the relayer | 0.031 | 0.012 to 0.041 |
+| Claim, paid by the relayer | 0.031 | 0.041 |
 | Create, 40 winners | 0.141 | 3.504 |
 | Pay, 20 winners | 0.045 | 0.926 |
 | First 180 days of code, paid once by the deployer | extended by hand, 50.2 | 48.2 |
 
-So a four-winner run costs about 1 XLM in fees and a 40-winner run about 5.4. The first write of a day also tops up the code, about 0.29 XLM for each day missing and 2 at most. The relayer was tested with that maximum: a claim that cost 2.07 XLM went through.
+So a four-winner run costs about 1 XLM in fees and a 40-winner run about 5.4. The first write of a day also tops up the code, about 0.29 XLM for each day missing and 2 at most. A claim made late also renews the run itself, so on day 90 it should cost about 2.6 XLM for a four-winner run and 4.8 for 40 winners (estimates). The largest claim the relayer has been tested with cost 2.07 XLM.
 
 **On mainnet** the bill would be about the same. Mainnet charges the same rent today, 1,000 stroops per KB per 1,215 ledgers, which is the floor; it rises as the network's stored state grows. Mainnet also starts every new entry at 120 days instead of 7, so most of this rent is paid there whatever the contract does. At 0.116 USD per XLM that is about $0.11 for a four-winner run, $0.62 for 40 winners, and $12 a year to keep the code. Whoever runs the relayer pays for claims.
 
