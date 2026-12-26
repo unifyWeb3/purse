@@ -87,7 +87,7 @@ Edge states:
 
 The exchange list comes from a cited public source (verified in `evidence/gate1/assets.md`); entries not in the list are not blocked, and the page says the list is a blocklist, not a guarantee.
 
-## 5. Verified technical constraints on the claim (from the Gate 1 passkey spike)
+## 5. Verified technical constraints on the claim (tested on testnet, Dec 2026)
 
 - `smart-account-kit@0.11.1` deploys the smart account via `CreateContractV2`; the kit posts `{func, auth}` / `{xdr}` to its configured `relayerUrl` with no auth header. The app therefore exposes a **same-origin `/api/send` proxy** that wraps the body as `{"params": …}` and adds `Authorization: Bearer <CHANNELS_API_KEY>` server-side. Locally a small Node server serves the built app + `/api/send`; on Vercel it is a serverless function reading `CHANNELS_API_KEY` (never `VITE_*`).
 - Relayer endpoint `https://channels.openzeppelin.com/testnet`; a free testnet key comes from an unauthenticated `GET https://channels.openzeppelin.com/testnet/gen` (201, `{apiKey}`). No signup or email.

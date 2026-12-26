@@ -47926,6 +47926,7 @@ var init_server = __esm({
 
 // ../../node_modules/@stellar/stellar-sdk/lib/esm/contract/index.js
 init_client();
+init_sent_transaction();
 init_spec();
 
 // ../../node_modules/@stellar/stellar-sdk/lib/esm/index.js
@@ -48372,6 +48373,18 @@ function txHashOf(sent) {
   }
   return null;
 }
+var RESEND_DELAY_MS = 5e3;
+var TransactionFailedError = class extends Error {
+  constructor(txHash) {
+    super(`Transaction ${txHash} failed on-chain; nothing was changed`);
+    this.txHash = txHash;
+    this.name = "TransactionFailedError";
+  }
+};
+function wasNotApplied(error) {
+  if (error instanceof TransactionFailedError) return true;
+  return error instanceof SentTransaction.Errors.SendFailed && !error.message.includes("DUPLICATE");
+}
 async function retryOnce(step, delayMs = 600) {
   try {
     return await step();
@@ -48385,8 +48398,10 @@ var PurseClient = class {
   config;
   options;
   gen;
+  resendRejected;
   constructor(opts = {}) {
     this.options = opts;
+    this.resendRejected = opts.resendRejected ?? false;
     const contractId = opts.contractId ?? testnet_default.contractId;
     if (!contractId) {
       throw new Error(
@@ -48438,13 +48453,27 @@ var PurseClient = class {
     }
     throw new Error("PurseClient: contract read produced no result");
   }
+  /**
+   * Build, sign, send and wait. With `resendRejected`, a transaction the network
+   * certainly did not apply is rebuilt and sent again, up to three tries in all. An
+   * unknown outcome (a timeout) is never sent again.
+   */
   async submit(publicKey, call) {
     const gen = this.genForSigner(publicKey);
-    const tx = await retryOnce(() => call(gen));
-    const sent = await tx.signAndSend();
-    const txHash = txHashOf(sent);
-    if (!txHash) throw new Error("PurseClient: transaction sent but no tx hash was returned");
-    return { result: sent.result, txHash };
+    const tries = this.resendRejected ? 3 : 1;
+    for (let attempt = 1; ; attempt++) {
+      const tx = await retryOnce(() => call(gen));
+      try {
+        const sent = await tx.signAndSend();
+        const txHash = txHashOf(sent);
+        if (!txHash) throw new Error("PurseClient: transaction sent but no tx hash was returned");
+        if (sent.getTransactionResponse?.status === "FAILED") throw new TransactionFailedError(txHash);
+        return { result: sent.result, txHash };
+      } catch (e) {
+        if (attempt >= tries || !wasNotApplied(e)) throw e;
+        await new Promise((resolve) => setTimeout(resolve, RESEND_DELAY_MS));
+      }
+    }
   }
   async getConfig() {
     const raw = await this.read(() => this.gen.get_config());
@@ -48485,7 +48514,7 @@ var PurseClient = class {
     return { stroops: toBigInt(result, "reclaimed stroops"), txHash };
   }
   /**
-   * Extra facade helper (not required by §3): submit a claim. The transaction
+   * Submit a claim. The transaction
    * source/signer is `source` (or the client's `publicKey`), while the claim
    * destination's own authorization must still be satisfied (e.g. by the
    * smart-account kit in the browser). Useful for tests where destination is
@@ -48535,7 +48564,7 @@ var PurseClient = class {
     );
     return { txHash };
   }
-  /** Extra facade helper (not required by §3): admin-only limit update. */
+  /** Admin-only limit update. */
   async setLimits(params) {
     const { txHash } = await this.submit(
       params.admin,
@@ -49935,6 +49964,7 @@ var DEMO_RUN_NAME = "Stellar Hacks: Full Orbit \u2014 demo payout";
 var CLAIM_ENTRY_INDEX = 2;
 var CLAIM_DEADLINE_SEC = 90 * 24 * 3600;
 var DEMO_RATE_LIMIT = { limit: 10, windowMs: 10 * 60 * 1e3 };
+var MIN_DEMO_BALANCE_XLM = 2500;
 var DEMO_RUN_CAP_USD_CENTS = 20000n;
 var DEMO_RUN_TOTAL_USD_CENTS = 12000n;
 var DEMO_CREATE_CAP = { limit: 30, windowMs: 60 * 60 * 1e3 };
@@ -49948,6 +49978,12 @@ function json(status, body, extra = {}) {
     status,
     headers: { "content-type": "application/json", "cache-control": "no-store", ...extra }
   });
+}
+var lastWrite = Promise.resolve();
+function inTurn(write) {
+  const next = lastWrite.then(write, write);
+  lastWrite = next.catch(() => void 0);
+  return next;
 }
 function createDemoOps(secret) {
   const contractId = deployedContractId();
@@ -49965,6 +50001,7 @@ function createDemoOps(secret) {
     networkPassphrase: deployment.networkPassphrase,
     horizonUrl: deployment.horizonUrl,
     publicKey: organizer,
+    resendRejected: true,
     signTransaction: (xdr2, opts) => {
       const tx = TransactionBuilder.fromXDR(xdr2, opts.networkPassphrase);
       tx.sign(keypair);
@@ -49974,10 +50011,17 @@ function createDemoOps(secret) {
   return {
     organizer,
     getRun: (id) => client.getRun(id),
-    createRun: (p) => client.createRun({ organizer, name: p.name, entries: p.entries }),
-    payRun: (runId, entryIndices) => client.payRun({ organizer, runId, entryIndices }),
-    reclaim: (runId, entryIndex) => client.reclaim({ organizer, runId, entryIndex }),
-    setDestination: (runId, entryIndex, destination) => client.setDestination({ organizer, runId, entryIndex, destination }),
+    createRun: (p) => inTurn(() => client.createRun({ organizer, name: p.name, entries: p.entries })),
+    payRun: (runId, entryIndices) => inTurn(() => client.payRun({ organizer, runId, entryIndices })),
+    reclaim: (runId, entryIndex) => inTurn(() => client.reclaim({ organizer, runId, entryIndex })),
+    setDestination: (runId, entryIndex, destination) => inTurn(() => client.setDestination({ organizer, runId, entryIndex, destination })),
+    canFundRun: async () => {
+      const res = await fetch(`${deployment.horizonUrl}/accounts/${organizer}`);
+      if (!res.ok) return true;
+      const account = await res.json();
+      const xlm = account.balances?.find((b) => b.asset_type === "native")?.balance ?? "0";
+      return Number(xlm) >= MIN_DEMO_BALANCE_XLM;
+    },
     check: async (destination, entry) => {
       const run = () => checkDestination({ destination, label: entry.label, deadline: entry.deadline }, { horizonUrl: deployment.horizonUrl });
       const first = await run();
@@ -50150,6 +50194,7 @@ async function handleDemo(request2, deps) {
     if (action === "create") {
       const slot = (deps.createLimiter ?? sharedCreateLimiter()).check("global-create");
       if (!slot.ok) return json(429, { error: "demo_busy" }, { "retry-after": String(slot.retryAfterSec) });
+      if (!await ops.canFundRun()) return json(503, { error: "demo_low_funds" });
       return await createAction(ops);
     }
     if (action === "pay") return await payAction(ops, body);

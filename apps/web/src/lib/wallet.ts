@@ -81,5 +81,5 @@ export function describeWalletError(error: unknown, action: "connect" | "sign"):
   }
   return action === "connect"
     ? "Could not connect that wallet. Try again or pick another wallet."
-    : "The wallet didn't sign the transaction — nothing was paid. Try again.";
+    : "We couldn't confirm what happened. Reload the page to see the run's real state before you try again.";
 }

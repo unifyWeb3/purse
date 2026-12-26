@@ -1,6 +1,6 @@
 import { StrKey } from "@stellar/stellar-sdk";
 
-/** Purse claim-signature message header (14 ASCII bytes), per contract-api §2. */
+/** Purse claim-signature message header (14 ASCII bytes). */
 export const CLAIM_MESSAGE_PREFIX = "purse-claim-v1";
 
 /** Fixed-size (82-byte) claim message: prefix || run_id(u64 BE) || entry_index(u32 BE) || destination strkey (56 ASCII bytes). */

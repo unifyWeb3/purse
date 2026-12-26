@@ -49,10 +49,6 @@ export function isReady(result: CheckResult | undefined): result is Extract<Chec
   return result?.status === "ready";
 }
 
-export function isSettled(result: CheckResult | undefined): boolean {
-  return result !== undefined && result.status !== "checking";
-}
-
 function nowSeconds(opts?: { now?: number }): number {
   return opts?.now ?? Math.floor(Date.now() / 1000);
 }

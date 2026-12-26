@@ -28,7 +28,3 @@ export function rememberClaimLink(runId: bigint | string | number, entryIndex: n
 export function getClaimLink(runId: bigint | string | number, entryIndex: number): string | null {
   return links.get(key(runId, entryIndex)) ?? null;
 }
-
-export function hasClaimLink(runId: bigint | string | number, entryIndex: number): boolean {
-  return links.has(key(runId, entryIndex));
-}

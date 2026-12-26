@@ -10,7 +10,7 @@ import {
   stroopsForUsdCents,
 } from "../src/encoding";
 
-test("claim message is exactly the 82-byte contract-api §2 layout", () => {
+test("claim message is exactly the 82-byte layout the contract rebuilds", () => {
   const runId = 0x0102030405060708n;
   const entryIndex = 0x0a0b0c0d;
   const destination = "CC7EKIHQP3TN4CARQDND6CEOY2UXLWWC2X5GHTD5NLAT7BG5GPZIOM3F";

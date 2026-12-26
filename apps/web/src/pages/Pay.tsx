@@ -1,3 +1,4 @@
+import { MAX_WINNERS_PER_ROUND } from "../constants";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import type { Run } from "@purse/client";
@@ -42,12 +43,15 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
   const quote = rate.load.state === "ready" ? rate.load.data : null;
   const fresh = quote?.status === "fresh" ? quote.proof : null;
   const walletOk = isDemoOrganizer || (wallet.address !== null && wallet.address === run.organizer);
+  // A Stellar transaction has a size limit, so long prize lists are paid in batches.
+  const thisRound = sum.ready.slice(0, MAX_WINNERS_PER_ROUND);
+  const thisRoundCents = thisRound.reduce((a, e) => a + e.usdCents, 0n);
   const canPay = !done && !paying && fresh !== null && sum.ready.length > 0 && !running && sum.checking.length === 0 && walletOk;
 
   async function pay() {
     setPaying(true);
     setError(null);
-    const indices = sum.ready.map((e) => e.index);
+    const indices = thisRound.map((e) => e.index);
     try {
       let txHash: string;
       let refused: boolean;
@@ -187,6 +191,9 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
           {waiting.some((e) => results[e.index]?.status === "blocked") ? (
             <p className="muted small">A blocked winner is left out of this round and stays unpaid. <Link to={`/run/${id}/check`}>Fix the address</Link> and pay them in a later round.</p>
           ) : null}
+          {sum.ready.length > thisRound.length ? (
+            <p className="muted small">Winners are paid {MAX_WINNERS_PER_ROUND} at a time. The other {sum.ready.length - thisRound.length} can be paid right after this round.</p>
+          ) : null}
           {fresh ? <p className="muted small">Preview at the midpoint, {formatRate(fresh.medianPrice)} XLM/USD. The exact amounts are fixed by the rate read when the payment is confirmed.</p> : null}
           {!isDemoOrganizer ? (
             wallet.address === null ? (
@@ -209,7 +216,7 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
               </Link>
             ) : (
             <button type="button" className="btn primary" disabled={!canPay} onClick={pay}>
-              {paying ? "Waiting for confirmation…" : sum.checking.length > 0 ? "Checking addresses…" : `Pay ${sum.ready.length} ${sum.ready.length === 1 ? "winner" : "winners"} — ${formatUsdCents(sum.readyCents)}`}
+              {paying ? "Waiting for confirmation…" : sum.checking.length > 0 ? "Checking addresses…" : `Pay ${thisRound.length} ${thisRound.length === 1 ? "winner" : "winners"} — ${formatUsdCents(thisRoundCents)}`}
             </button>
             )}
           </div>

@@ -30,6 +30,8 @@ export interface DemoOps {
   setDestination(runId: bigint, entryIndex: number, destination: Destination): Promise<{ txHash: string }>;
   /** Same readiness check the address-check page uses (memo directory + account exists). */
   check(destination: Destination, entry: { label: string; deadline: number }): Promise<CheckResult>;
+  /** Does the demo account hold enough testnet XLM for another run? */
+  canFundRun(): Promise<boolean>;
   now(): number;
 }
 
@@ -37,6 +39,8 @@ export const DEMO_RUN_NAME = "Stellar Hacks: Full Orbit — demo payout";
 export const CLAIM_ENTRY_INDEX = 2;
 export const CLAIM_DEADLINE_SEC = 90 * 24 * 3600;
 export const DEMO_RATE_LIMIT = { limit: 10, windowMs: 10 * 60 * 1000 };
+/** A full demo run costs about 1,050 XLM; below this the demo stops taking new runs. */
+export const MIN_DEMO_BALANCE_XLM = 2_500;
 /** Hard per-run cap: pay / fix / reclaim refuse any run worth more than this ($200.00). */
 export const DEMO_RUN_CAP_USD_CENTS = 20_000n;
 /** The one run `create` ever builds is worth exactly this ($120.00). */
@@ -57,6 +61,19 @@ function json(status: number, body: Record<string, unknown>, extra: Record<strin
   });
 }
 
+let lastWrite: Promise<unknown> = Promise.resolve();
+
+/**
+ * All demo runs share one Stellar account, and the network takes one waiting
+ * transaction per account. Run writes one after another so two visitors at once
+ * don't reject each other. (Across server instances, the client resends.)
+ */
+export function inTurn<T>(write: () => Promise<T>): Promise<T> {
+  const next = lastWrite.then(write, write);
+  lastWrite = next.catch(() => undefined);
+  return next;
+}
+
 export function createDemoOps(secret: string): DemoOps | null {
   const contractId = deployedContractId();
   if (!contractId) return null;
@@ -73,6 +90,7 @@ export function createDemoOps(secret: string): DemoOps | null {
     networkPassphrase: deployment.networkPassphrase,
     horizonUrl: deployment.horizonUrl,
     publicKey: organizer,
+    resendRejected: true,
     signTransaction: (xdr, opts) => {
       const tx = TransactionBuilder.fromXDR(xdr, opts.networkPassphrase);
       tx.sign(keypair);
@@ -82,11 +100,18 @@ export function createDemoOps(secret: string): DemoOps | null {
   return {
     organizer,
     getRun: (id) => client.getRun(id),
-    createRun: (p) => client.createRun({ organizer, name: p.name, entries: p.entries }),
-    payRun: (runId, entryIndices) => client.payRun({ organizer, runId, entryIndices }),
-    reclaim: (runId, entryIndex) => client.reclaim({ organizer, runId, entryIndex }),
+    createRun: (p) => inTurn(() => client.createRun({ organizer, name: p.name, entries: p.entries })),
+    payRun: (runId, entryIndices) => inTurn(() => client.payRun({ organizer, runId, entryIndices })),
+    reclaim: (runId, entryIndex) => inTurn(() => client.reclaim({ organizer, runId, entryIndex })),
     setDestination: (runId, entryIndex, destination) =>
-      client.setDestination({ organizer, runId, entryIndex, destination }),
+      inTurn(() => client.setDestination({ organizer, runId, entryIndex, destination })),
+    canFundRun: async () => {
+      const res = await fetch(`${deployment.horizonUrl}/accounts/${organizer}`);
+      if (!res.ok) return true; // Unknown: let the payment itself decide.
+      const account = (await res.json()) as { balances?: Array<{ asset_type: string; balance: string }> };
+      const xlm = account.balances?.find((b) => b.asset_type === "native")?.balance ?? "0";
+      return Number(xlm) >= MIN_DEMO_BALANCE_XLM;
+    },
     check: async (destination, entry) => {
       const run = () =>
         checkDestination({ destination, label: entry.label, deadline: entry.deadline }, { horizonUrl: deployment.horizonUrl });
@@ -310,6 +335,7 @@ export async function handleDemo(request: Request, deps: DemoDeps): Promise<Resp
     if (action === "create") {
       const slot = (deps.createLimiter ?? sharedCreateLimiter()).check("global-create");
       if (!slot.ok) return json(429, { error: "demo_busy" }, { "retry-after": String(slot.retryAfterSec) });
+      if (!(await ops.canFundRun())) return json(503, { error: "demo_low_funds" });
       return await createAction(ops);
     }
     if (action === "pay") return await payAction(ops, body);

@@ -22,6 +22,8 @@ npm run check   # lint, types, tests, build, contract tests, clippy (needs Rust 
 ## Rules
 
 - An oracle problem is a recorded refusal (`PayOutcome::Refused`), never a panic. A refusal moves nothing.
+- If a price moves between simulation and execution, the signed amount no longer matches and the whole transaction fails. That is the slippage protection; rebuild and send again.
+- `apps/web/server/relayPolicy.ts` lists the only calls the relayer pays for. Extend it with a test when a winner needs a new one.
 - Amounts are integers: USD cents and stroops, `floor(cents * 10^19 / median)`. No floats.
 - The app shows chain data or "unavailable". Never a placeholder number.
 - Server keys (`CHANNELS_API_KEY`, `DEMO_ORGANIZER_SECRET`) stay in the server environment. Never prefix them with `VITE_`.

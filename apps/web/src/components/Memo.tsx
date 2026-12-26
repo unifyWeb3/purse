@@ -1,6 +1,6 @@
 import { memoAttribution, memoDirectoryUrl, memoLicenseUrl, memoMeta } from "../lib/blocklist";
 
-/** Attribution that must sit next to every memo check result (contract-api §8). */
+/** Attribution that must sit next to every memo check result. */
 export function MemoAttribution() {
   return (
     <p className="attrib">

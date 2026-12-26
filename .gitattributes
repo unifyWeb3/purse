@@ -1,0 +1,3 @@
+# Built from apps/web/server by `npm run build:api`; CI checks they match.
+apps/web/api/*.mjs linguist-generated=true
+packages/client/src/generated/** linguist-generated=true

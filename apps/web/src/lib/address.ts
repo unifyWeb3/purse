@@ -1,6 +1,6 @@
 import { StrKey } from "@stellar/stellar-sdk";
 import { encodeMuxedAddress, parseMuxedAddress } from "@purse/client/encoding";
-import type { Destination, Entry } from "@purse/client";
+import type { Destination } from "@purse/client";
 
 export type ParsedAddress =
   | { ok: true; destination: Extract<Destination, { kind: "wallet" | "muxed" }> }
@@ -83,8 +83,4 @@ export function destinationSummary(destination: Destination): string {
     case "claim":
       return "No wallet yet — claim link";
   }
-}
-
-export function entryDestinationKind(entry: Pick<Entry, "destination">): "wallet" | "muxed" | "claim" {
-  return entry.destination.kind;
 }

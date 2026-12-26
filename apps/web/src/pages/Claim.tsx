@@ -4,12 +4,13 @@ import { useLocation, useParams } from "react-router-dom";
 import type { Entry, Run } from "@purse/client";
 import { RunGate, NoRun } from "../components/RunGate";
 import { ContractLink, Notice, TxLink } from "../components/ui";
-import { CLAIM_ACCOUNT_WASM_HASH, RELAYER_PROXY_URL, WEBAUTHN_VERIFIER_ADDRESS } from "../constants";
+import { SendPrize } from "../components/SendPrize";
 import { deployment, deployedContractId } from "../deployment";
 import { buildClaimArgs, claimSecretMatchesPubkey, parseClaimSecretFromHash, signClaimMessage } from "../lib/claim";
 import { browserSupportsPasskeys, classifyClaimError, CLAIM_ERROR_COPY, type ClaimErrorCopy } from "../lib/claimErrors";
 import { parseEntryIndexParam } from "../lib/client";
 import { formatRate, formatUsdCents, formatUtcDate, formatUtcDateTime, formatUtcDeadline, formatXlm } from "../lib/format";
+import { createPasskeyKit } from "../lib/passkeyKit";
 import { getRunTxs } from "../lib/runTxs";
 import { recordClaimTx } from "../lib/txstore";
 
@@ -48,7 +49,7 @@ function PrizeHeader({ run, entry }: { run: Run; entry: Entry }) {
   );
 }
 
-function ClaimView({ run, entry, secret, reload }: { run: Run; entry: Entry; secret: string; reload: () => void }) {
+function ClaimView({ run, entry, secret, reload }: { run: Run; entry: Entry; secret: string | null; reload: () => void }) {
   const [step, setStep] = useState<Step>("idle");
   const [error, setError] = useState<ClaimErrorCopy | null>(null);
   const [done, setDone] = useState<{ hash: string; account: string } | null>(null);
@@ -66,23 +67,10 @@ function ClaimView({ run, entry, secret, reload }: { run: Run; entry: Entry; sec
       return;
     }
     const purse = deployedContractId();
-    if (!purse) return;
+    if (!purse || !secret) return;
     try {
       if (!handle.current) {
-        const { SmartAccountKit, IndexedDBStorage } = await import("smart-account-kit");
-        handle.current = {
-          kit: new SmartAccountKit({
-            rpcUrl: deployment.rpcUrl,
-            networkPassphrase: deployment.networkPassphrase,
-            accountWasmHash: CLAIM_ACCOUNT_WASM_HASH,
-            webauthnVerifierAddress: WEBAUTHN_VERIFIER_ADDRESS,
-            relayerUrl: RELAYER_PROXY_URL,
-            storage: new IndexedDBStorage(),
-            indexerUrl: false,
-            rpName: "Purse",
-          }),
-          contractId: null,
-        };
+        handle.current = { kit: await createPasskeyKit(), contractId: null };
       }
       const h = handle.current;
 
@@ -115,6 +103,8 @@ function ClaimView({ run, entry, secret, reload }: { run: Run; entry: Entry; sec
     }
   }
 
+  const account = done?.account ?? (entry.status === "claimed" ? entry.claimTo : null);
+
   return (
     <div className="claim-wrap stack-lg">
       <PrizeHeader run={run} entry={entry} />
@@ -127,7 +117,7 @@ function ClaimView({ run, entry, secret, reload }: { run: Run; entry: Entry; sec
             {done || entry.claimTo ? <span style={{ display: "block" }}>Smart account: <ContractLink id={done?.account ?? entry.claimTo} /></span> : null}
             {entry.claimedAt > 0 ? <span style={{ display: "block" }}>Claimed on {formatUtcDateTime(entry.claimedAt)}</span> : null}
             {claimTx ? <span style={{ display: "block" }}>Transaction: <TxLink hash={claimTx} /></span> : null}
-            <span style={{ display: "block" }}>This link is used up. The prize is in your account.</span>
+            <span style={{ display: "block" }}>Keep this page's link: it brings you back here to send the prize.</span>
           </span>
         </Notice>
       ) : entry.status === "reclaimed" ? (
@@ -158,6 +148,8 @@ function ClaimView({ run, entry, secret, reload }: { run: Run; entry: Entry; sec
           </p>
         </div>
       ) : null}
+
+      {account ? <SendPrize account={account} kit={handle.current?.kit ?? null} /> : null}
     </div>
   );
 }
@@ -174,6 +166,8 @@ function ClaimPage() {
       {(run, reload) => {
         const entry = run.entries[index];
         if (!entry || entry.destination.kind !== "claim") return <InvalidLink reason="This link doesn't point to a claimable prize." />;
+        // Once claimed, the key in the link is spent, so the page works without it.
+        if (entry.status === "claimed") return <ClaimView run={run} entry={entry} secret={null} reload={reload} />;
         if (!secret.ok) return <InvalidLink />;
         if (!claimSecretMatchesPubkey(secret.secret, entry.destination.pubkeyHex)) return <InvalidLink reason={CLAIM_ERROR_COPY.invalidLink} />;
         return <ClaimView run={run} entry={entry} secret={secret.secret} reload={reload} />;

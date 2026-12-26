@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Deploy contracts/purse to Stellar testnet, write deployments/testnet.json,
 // regenerate @purse/client bindings and verify config through the facade.
-// Testnet deploy is pre-approved for this project. Never prints secrets.
+// Testnet only. Never prints secrets.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";

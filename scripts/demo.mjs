@@ -54,7 +54,7 @@ async function loadBlocklist() {
 }
 
 /**
- * Mirrors the browser address check (contract-api §5):
+ * Mirrors the browser address check:
  * - wallet: blocklist → blocked; missing Horizon account → blocked; otherwise ready
  * - muxed: underlying G in blocklist → blocked; otherwise ready
  * - claim: ready (held by contract for the claim link)

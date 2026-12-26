@@ -1,4 +1,4 @@
-# Purse — design brief (Gate 1, Dec 21 2026)
+# Purse — design brief
 
 ## The person and the situation
 
@@ -60,4 +60,4 @@ No bank off-ramps, no multisig approvals, no KYC, no agent spend limits, no x402
 
 ## Weakest point (named honestly)
 
-The passkey claim depends on a third-party relayer (OpenZeppelin) being reachable on testnet without an API key, and the whole thing is a 6-day build. Gate 1 spike settles the relayer question before any product code. Cut order if short: USDC option, then the test payment — never the two-oracle receipt or the stale-price refusal.
+The passkey claim depends on a third-party relayer (OpenZeppelin) being reachable on testnet. Cut order if short: USDC option, then the test payment — never the two-oracle receipt or the stale-price refusal.

@@ -1,8 +1,10 @@
+import { isSponsoredCall } from "./relayPolicy";
+import { clientIp, createRateLimiter, type RateLimiter } from "./rateLimit";
+
 /**
- * /api/send — same-origin relayer proxy for Smart Account Kit. Mirrors the
- * Gate 1 spike proxy: POST only, body is exactly one of {func, auth[]} or
- * {xdr}, wrapped as {params} and forwarded to OpenZeppelin Channels with the
- * Bearer key added server-side. The key is never logged or returned.
+ * /api/send: same-origin relayer proxy for Smart Account Kit. Takes {func, auth[]},
+ * checks it against the sponsorship policy, and forwards it to OpenZeppelin Channels
+ * with the Bearer key added server-side. The key is never logged or returned.
  */
 export const DEFAULT_CHANNELS_URL = "https://channels.openzeppelin.com/testnet/";
 
@@ -18,23 +20,35 @@ function json(status: number, body: unknown): Response {
   });
 }
 
+/** A claim needs two calls and sending the prize on needs one more. */
+export const SEND_RATE_LIMIT = { limit: 20, windowMs: 10 * 60 * 1000 } as const;
+/** Real claim payloads are about 3 KB. */
+export const MAX_SEND_BODY_BYTES = 32_768;
+
 /** Validate and shape the upstream params, or return an error string. */
-export function buildRelayerParams(body: unknown): { params: Record<string, unknown> } | { error: string } {
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return { error: "invalid JSON body" };
+export function buildRelayerParams(body: unknown): { params: { func: string; auth: string[] } } | { error: string } {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return { error: "invalid JSON body" };
+  const { func, auth } = body as { func?: unknown; auth?: unknown };
+  if (typeof func !== "string" || !Array.isArray(auth) || !auth.every((a) => typeof a === "string")) {
+    return { error: "expected {func, auth}" };
   }
-  const b = body as { func?: unknown; auth?: unknown; xdr?: unknown };
-  const hasFunc = typeof b.func === "string" && Array.isArray(b.auth);
-  const hasXdr = typeof b.xdr === "string";
-  if (hasFunc === hasXdr) return { error: "send either {func, auth} or {xdr}, not both" };
-  return { params: hasFunc ? { func: b.func, auth: b.auth } : { xdr: b.xdr } };
+  return { params: { func, auth } };
 }
+
+export interface SendDeps {
+  limiter?: RateLimiter;
+  socketAddress?: string | null;
+  fetchImpl?: typeof fetch;
+}
+
+let shared: RateLimiter | null = null;
 
 export async function handleSend(
   request: Request,
   env: SendEnv,
-  fetchImpl: typeof fetch = fetch,
+  deps: SendDeps = {},
 ): Promise<Response> {
+  const fetchImpl = deps.fetchImpl ?? fetch;
   if (request.method === "GET") {
     return json(200, { ok: true, service: "purse-relayer-proxy", configured: Boolean(env.CHANNELS_API_KEY) });
   }
@@ -43,14 +57,21 @@ export async function handleSend(
   const apiKey = (env.CHANNELS_API_KEY ?? "").trim();
   if (!apiKey) return json(503, { success: false, error: "relayer not configured" });
 
+  const limiter = deps.limiter ?? (shared ??= createRateLimiter(SEND_RATE_LIMIT));
+  const verdict = limiter.check(clientIp(request.headers, deps.socketAddress));
+  if (!verdict.ok) return json(429, { success: false, error: "Too many requests. Try again in a few minutes." });
+
+  const raw = await request.text();
+  if (raw.length > MAX_SEND_BODY_BYTES) return json(413, { success: false, error: "request too large" });
   let body: unknown;
   try {
-    body = JSON.parse(await request.text());
+    body = JSON.parse(raw);
   } catch {
     return json(400, { success: false, error: "invalid JSON body" });
   }
   const built = buildRelayerParams(body);
   if ("error" in built) return json(400, { success: false, error: built.error });
+  if (!isSponsoredCall(built.params.func)) return json(403, { success: false, error: "This relayer only sponsors Purse claims." });
 
   const upstreamUrl = (env.CHANNELS_BASE_URL ?? "").trim() || DEFAULT_CHANNELS_URL;
   // One retry on a network failure or an upstream 502/503/504. A repeated

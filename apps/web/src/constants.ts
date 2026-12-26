@@ -1,5 +1,5 @@
 /**
- * Protocol constants from the Gate 1 passkey spike / contract-api.md §5.
+ * OpenZeppelin smart-account contracts on testnet, used for the passkey claim.
  * These are public testnet identifiers, not secrets. The contract ID, RPC URL,
  * network passphrase and native XLM SAC all come from deployments/testnet.json.
  */
@@ -11,12 +11,11 @@ export const WEBAUTHN_VERIFIER_ADDRESS =
 /** Testnet explorer used for every transaction / contract / account link. */
 export const EXPLORER_BASE = "https://stellar.expert/explorer/testnet";
 
-/** Public StellarExpert Open Directory URL for the memo-required tag. */
-export const MEMO_DIRECTORY_FALLBACK_URL =
-  "https://stellar.expert/explorer/directory?tag[]=memo-required";
-
 /** Smart-account kit relayer proxy route (same-origin server function). */
 export const RELAYER_PROXY_URL = "/api/send";
 
 /** Local-storage key for the last known transaction hashes (never claim secrets). */
 export const TX_STORE_KEY = "purse.tx-hashes.v1";
+
+/** Winners paid in one transaction. Keeps the receipt event well inside the network's size limit. */
+export const MAX_WINNERS_PER_ROUND = 20;

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Keypair } from "@stellar/stellar-sdk";
-import { PurseClient, encodeDestination, normalizeRun, retryOnce } from "../src/index";
+import { SentTransaction } from "@stellar/stellar-sdk/contract";
+import { PurseClient, TransactionFailedError, encodeDestination, normalizeRun, retryOnce, wasNotApplied } from "../src/index";
 
 const rate = {
   reflector: "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63",
@@ -142,4 +143,13 @@ test("retryOnce repeats a failed step once, then gives up", async () => {
   calls = 0;
   await assert.rejects(retryOnce(async () => { calls++; throw new Error("down"); }, 0), /down/);
   assert.equal(calls, 2);
+});
+
+test("only transactions that certainly had no effect may be sent again", () => {
+  const { SendFailed, TransactionStillPending } = SentTransaction.Errors;
+  assert.equal(wasNotApplied(new TransactionFailedError("ab")), true);
+  assert.equal(wasNotApplied(new SendFailed('Sending failed {"status":"TRY_AGAIN_LATER"}')), true);
+  assert.equal(wasNotApplied(new SendFailed('Sending failed {"status":"DUPLICATE"}')), false);
+  assert.equal(wasNotApplied(new TransactionStillPending("timed out")), false);
+  assert.equal(wasNotApplied(new Error("fetch failed")), false);
 });

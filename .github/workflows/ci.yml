@@ -44,5 +44,8 @@ jobs:
       - name: Build web app (with @purse/client TS source)
         run: npm run build
 
+      - name: Committed API bundles match their source
+        run: git diff --exit-code apps/web/api
+
       - name: Contract tests and clippy
         run: npm run check:contract

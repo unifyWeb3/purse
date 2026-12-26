@@ -42,7 +42,7 @@ npm run demo     # one command: makes a throwaway testnet organizer, creates a r
 - **Check it yourself.** Every receipt has a "Check this receipt" panel that recomputes all the numbers in your browser, and lets you see an altered copy fail.
 - **Fix and pay later.** A blocked winner stays unpaid until the organizer fixes the address, then is paid in a new round at a fresh rate.
 - **Muxed addresses keep their ID.** Paying an `M…` address sends its ID in the transfer, so a service can tell whose money it is.
-- **Claims without a wallet.** The contract holds the prize for a one-time key. The claim is signed for one destination, so nobody can redirect it.
+- **Claims without a wallet.** The contract holds the prize for a one-time key. A passkey opens an account, claims the prize and can send it on, with fees sponsored. A signed claim names its destination, so it can't be redirected.
 
 **What breaks without the Stellar pieces:** no Reflector or RedStone, no provable rate. No contract, and the receipt is a screenshot. No Smart Account Kit or OpenZeppelin relayer, and a winner without a wallet can't be paid.
 
@@ -63,11 +63,11 @@ Contract [`CAP3W4US6GHLZHCJBU3FP4GJMTKDCGARX7DJWLVEDXCIGMFJEMPNCI43`](https://st
 
 ## Limits
 
-- Testnet only, no outside audit. The contract admin can change the oracle limits; every receipt records the limits it used.
+- Testnet only, no outside audit, and testnet is reset a few times a year. The contract admin can change the oracle limits, which every receipt records; it can't move funds, swap oracles or change the code.
 - The exchange block runs in the app and its server, not in the contract. It uses a dated StellarExpert list (2026-12-21), so it can miss addresses.
 - Paying your own run with a wallet (`/new`) is built but has not been tested with a real wallet extension yet.
 - Passkey claims were tested in a browser with a virtual authenticator, not yet on a phone.
-- The demo's rate limits are per server instance, and the demo organizer is a testnet key we hold.
+- A claim link works like cash: whoever opens it first can claim, and the organizer has seen it. The shared demo runs are open to any visitor.
 
 ## Layout
 

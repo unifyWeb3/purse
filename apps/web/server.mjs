@@ -82,7 +82,7 @@ const server = http.createServer(async (req, res) => {
   try {
     const route = (req.url ?? "/").split("?")[0];
     if (route === "/api/send") {
-      return sendResponse(res, await handleSend(await toRequest(req), process.env));
+      return sendResponse(res, await handleSend(await toRequest(req), process.env, { socketAddress: req.socket.remoteAddress }));
     }
     if (route === "/api/demo") {
       return sendResponse(

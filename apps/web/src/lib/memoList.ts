@@ -46,7 +46,3 @@ export function isMemoRequiredAddress(address: string | null | undefined): boole
 export function memoEntryFor(address: string): MemoDirectoryEntry | null {
   return byAddress.get(address.trim().toUpperCase()) ?? null;
 }
-
-export function memoDirectoryCount(): number {
-  return byAddress.size;
-}

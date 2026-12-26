@@ -1,0 +1,91 @@
+import { useCallback, useEffect, useState } from "react";
+import type { SmartAccountKit } from "smart-account-kit";
+import { deployment } from "../deployment";
+import { parseAddressInput } from "../lib/address";
+import { browserSupportsPasskeys, CLAIM_ERROR_COPY, classifyClaimError } from "../lib/claimErrors";
+import { formatXlm } from "../lib/format";
+import { createPasskeyKit } from "../lib/passkeyKit";
+import { checkDestination } from "../lib/readiness";
+import { xlmBalance } from "../lib/xlmBalance";
+import { Notice, TxLink } from "./ui";
+
+const STROOPS_PER_XLM = 10_000_000;
+
+/** Lets a winner send their XLM on from the passkey account. Same address check as payouts; fees are sponsored. */
+export function SendPrize({ account, kit: openKit }: { account: string; kit: SmartAccountKit | null }) {
+  const [balance, setBalance] = useState<bigint | null>(null);
+  const [value, setValue] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [sent, setSent] = useState<{ hash: string; amount: bigint } | null>(null);
+
+  const refresh = useCallback(() => {
+    xlmBalance(account).then(setBalance, () => setBalance(null));
+  }, [account]);
+  useEffect(refresh, [refresh]);
+
+  async function send() {
+    setError(null);
+    const parsed = parseAddressInput(value);
+    if (!parsed.ok || parsed.destination.kind !== "wallet") return setError("Enter a Stellar address that starts with G.");
+    if (!browserSupportsPasskeys()) return setError(CLAIM_ERROR_COPY.unsupported);
+    if (balance === null || balance <= 0n) return;
+    setBusy(true);
+    try {
+      const check = await checkDestination({ destination: parsed.destination, label: "", deadline: 0 }, { horizonUrl: deployment.horizonUrl });
+      if (check.status !== "ready") {
+        setError(check.status === "blocked" ? `${check.detail} Nothing was sent.` : "Could not check that address. Nothing was sent. Try again.");
+        return;
+      }
+      const kit = openKit ?? (await createPasskeyKit());
+      if (kit.contractId !== account) {
+        const session = await kit.connectWallet();
+        if (session?.contractId !== account) await kit.connectWallet({ contractId: account, fresh: true });
+      }
+      if (kit.contractId !== account) {
+        setError("That passkey belongs to a different account. Use the one you claimed with.");
+        return;
+      }
+      const result = await kit.transfer(deployment.xlmSac, parsed.destination.address, Number(balance) / STROOPS_PER_XLM);
+      if (!result.success) throw result.error;
+      setSent({ hash: result.hash, amount: balance });
+      setValue("");
+      refresh();
+    } catch (e) {
+      const kind = classifyClaimError(e).kind;
+      setError(kind === "cancelled" ? "Passkey step cancelled. Nothing was sent." : "We couldn't confirm the transfer. Reload to see your balance before you try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (sent) {
+    return (
+      <Notice tone="ok" title={`Sent ${formatXlm(sent.amount)} XLM`}>
+        Transaction: <TxLink hash={sent.hash} />
+      </Notice>
+    );
+  }
+  if (balance === null) return null;
+  if (balance === 0n) return <p className="muted small">This account is empty: the prize has been sent on.</p>;
+
+  return (
+    <form
+      className="stack"
+      onSubmit={(ev) => {
+        ev.preventDefault();
+        void send();
+      }}
+    >
+      <label className="field" htmlFor="send-to">
+        <span>Send your {formatXlm(balance)} XLM to another wallet</span>
+        <input id="send-to" type="text" className="mono" placeholder="G…" autoComplete="off" spellCheck={false} value={value} disabled={busy} onChange={(ev) => setValue(ev.target.value)} />
+      </label>
+      {error ? <span className="err" role="alert">{error}</span> : null}
+      <div className="row">
+        <button type="submit" className="btn" disabled={busy || value.trim() === ""}>{busy ? "Sending…" : "Send with passkey"}</button>
+        <span className="muted small">No fee. The address is checked first.</span>
+      </div>
+    </form>
+  );
+}

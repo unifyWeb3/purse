@@ -1,4 +1,5 @@
 import { Buffer } from "buffer";
+import { SentTransaction } from "@stellar/stellar-sdk/contract";
 import deploymentJson from "../../../deployments/testnet.json";
 import { Client as GeneratedClient } from "./generated/index";
 import {
@@ -15,7 +16,7 @@ export * as generated from "./generated/index";
 export { default as deployment } from "../../../deployments/testnet.json";
 
 // ---------------------------------------------------------------------------
-// Normalized facade types (contract-api §3)
+// Normalized facade types
 // ---------------------------------------------------------------------------
 
 export type SignTransaction = (
@@ -137,6 +138,8 @@ export interface PurseClientOptions {
   horizonUrl?: string;
   publicKey?: string;
   signTransaction?: SignTransaction;
+  /** For key-based signers: rebuild and resend a transaction the network certainly did not apply. */
+  resendRejected?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -434,8 +437,28 @@ function txHashOf(sent: any): string | null {
 }
 
 // ---------------------------------------------------------------------------
-// Client facade (contract-api §3)
+// Client facade
 // ---------------------------------------------------------------------------
+
+const RESEND_DELAY_MS = 5_000;
+
+/** The network included the transaction and it failed, so nothing it did was kept. */
+export class TransactionFailedError extends Error {
+  constructor(readonly txHash: string) {
+    super(`Transaction ${txHash} failed on-chain; nothing was changed`);
+    this.name = "TransactionFailedError";
+  }
+}
+
+/**
+ * True only when a transaction certainly had no effect: it failed on-chain (for
+ * example a price moved between simulation and execution), or the network refused
+ * it (another transaction from the same account was already waiting).
+ */
+export function wasNotApplied(error: unknown): boolean {
+  if (error instanceof TransactionFailedError) return true;
+  return error instanceof SentTransaction.Errors.SendFailed && !error.message.includes("DUPLICATE");
+}
 
 /** Repeat a side-effect-free network step once after a short pause. */
 export async function retryOnce<T>(step: () => Promise<T>, delayMs = 600): Promise<T> {
@@ -453,9 +476,11 @@ export class PurseClient {
 
   private readonly options: PurseClientOptions;
   private readonly gen: any;
+  private readonly resendRejected: boolean;
 
   constructor(opts: PurseClientOptions = {}) {
     this.options = opts;
+    this.resendRejected = opts.resendRejected ?? false;
     const contractId = opts.contractId ?? deploymentJson.contractId;
     if (!contractId) {
       throw new Error(
@@ -513,18 +538,31 @@ export class PurseClient {
     throw new Error("PurseClient: contract read produced no result");
   }
 
+  /**
+   * Build, sign, send and wait. With `resendRejected`, a transaction the network
+   * certainly did not apply is rebuilt and sent again, up to three tries in all. An
+   * unknown outcome (a timeout) is never sent again.
+   */
   private async submit<T>(
     publicKey: string,
     call: (gen: any) => Promise<any>,
   ): Promise<{ result: T; txHash: string }> {
     const gen = this.genForSigner(publicKey);
-    // Building only loads the account and simulates, so it is safe to repeat.
-    // Sending is never repeated here: its outcome can be unknown.
-    const tx = await retryOnce(() => call(gen));
-    const sent = await tx.signAndSend();
-    const txHash = txHashOf(sent);
-    if (!txHash) throw new Error("PurseClient: transaction sent but no tx hash was returned");
-    return { result: sent.result as T, txHash };
+    const tries = this.resendRejected ? 3 : 1;
+    for (let attempt = 1; ; attempt++) {
+      // Building only loads the account and simulates, so it is always safe to repeat.
+      const tx = await retryOnce(() => call(gen));
+      try {
+        const sent = await tx.signAndSend();
+        const txHash = txHashOf(sent);
+        if (!txHash) throw new Error("PurseClient: transaction sent but no tx hash was returned");
+        if (sent.getTransactionResponse?.status === "FAILED") throw new TransactionFailedError(txHash);
+        return { result: sent.result as T, txHash };
+      } catch (e) {
+        if (attempt >= tries || !wasNotApplied(e)) throw e;
+        await new Promise((resolve) => setTimeout(resolve, RESEND_DELAY_MS)); // next ledger
+      }
+    }
   }
 
   async getConfig(): Promise<Config> {
@@ -581,7 +619,7 @@ export class PurseClient {
   }
 
   /**
-   * Extra facade helper (not required by §3): submit a claim. The transaction
+   * Submit a claim. The transaction
    * source/signer is `source` (or the client's `publicKey`), while the claim
    * destination's own authorization must still be satisfied (e.g. by the
    * smart-account kit in the browser). Useful for tests where destination is
@@ -643,7 +681,7 @@ export class PurseClient {
     return { txHash };
   }
 
-  /** Extra facade helper (not required by §3): admin-only limit update. */
+  /** Admin-only limit update. */
   async setLimits(params: {
     admin: string;
     reflectorMaxAge: number;

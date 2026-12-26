@@ -11,6 +11,7 @@ import {
   DEMO_RUN_TOTAL_USD_CENTS,
   describeError,
   handleDemo,
+  inTurn,
   type DemoOps,
 } from "./demo";
 import { createRateLimiter } from "./rateLimit";
@@ -51,6 +52,7 @@ function fakeOps(over: Partial<DemoOps> = {}): DemoOps {
         : { status: "ready", code: "wallet_exists", headline: "Ready", detail: "ok" },
     ),
     now: () => 1_000,
+    canFundRun: vi.fn(async () => true),
     ...over,
   };
 }
@@ -181,6 +183,26 @@ describe("/api/demo pay / reclaim", () => {
     const down = fakeOps({ check: vi.fn(async (): Promise<CheckResult> => ({ status: "error", code: "network", headline: "x", detail: "x" }) as never) });
     expect((await handleDemo(pay(), deps(down))).status).toBe(502);
     expect(down.payRun).not.toHaveBeenCalled();
+  });
+
+  it("stops taking new runs when the demo wallet is low", async () => {
+    const ops = fakeOps({ canFundRun: vi.fn(async () => false) });
+    const res = await handleDemo(post({ action: "create" }), deps(ops));
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: "demo_low_funds" });
+    expect(ops.createRun).not.toHaveBeenCalled();
+  });
+
+  it("runs account writes one at a time, and a failed one does not block the next", async () => {
+    const log: string[] = [];
+    const write = (name: string, fail = false) => () =>
+      new Promise<void>((resolve, reject) => {
+        log.push(`${name} start`);
+        setTimeout(() => { log.push(`${name} end`); if (fail) reject(new Error(name)); else resolve(); }, 5);
+      });
+    const results = await Promise.allSettled([inTurn(write("a", true)), inTurn(write("b"))]);
+    expect(results.map((r) => r.status)).toEqual(["rejected", "fulfilled"]);
+    expect(log).toEqual(["a start", "a end", "b start", "b end"]);
   });
 
   it("never reclaims from the recorded example run", async () => {

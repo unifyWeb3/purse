@@ -33,8 +33,8 @@ function friendlyDemoError(code: string, status: number, retryAfterSec?: number)
       return DEMO_BUSY_MESSAGE;
     case "run_over_cap":
       return "The demo only handles runs of $200.00 or less, so it won't act on this one.";
-    case "run_already_paid":
-      return "That demo run has already been paid. Open its receipt.";
+    case "demo_low_funds":
+      return "The demo wallet is being topped up. You can still read the existing receipts, or run npm run demo from the repo.";
     case "entry_not_pending":
       return "One of those winners isn't waiting to be paid anymore. Reload the run.";
     case "entry_not_blocked":

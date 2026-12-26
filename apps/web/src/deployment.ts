@@ -1,7 +1,7 @@
 import rawDeployment from "../../../deployments/testnet.json";
 
 /**
- * Shape of `deployments/testnet.json` (contract-api.md §4). This is the single
+ * Shape of `deployments/testnet.json`. This is the single
  * source for the contract ID, network, oracle IDs, demo run IDs and sample
  * winners — never hardcode any of those in the app.
  */
