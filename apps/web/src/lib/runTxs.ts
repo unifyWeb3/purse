@@ -1,6 +1,7 @@
 import { deployment } from "../deployment";
 import { getLocalRunTxs, type RunTxRecord } from "./txstore";
 import { isTxHash } from "./explorer";
+import { memoEntryFor } from "./memoList";
 
 export interface RunTxs {
   create?: string;
@@ -11,6 +12,8 @@ export interface RunTxs {
   refusalTxs: string[];
   claims: Record<string, string>;
   reclaims: Record<string, string>;
+  /** Entries whose blocked address was replaced before payment. */
+  fixes: Record<string, { tx: string; wasListedAs: string | null }>;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -101,6 +104,11 @@ export function getRunTxs(runId: bigint | number | string): RunTxs {
     }
   }
 
+  // The recorded run's one fix replaced the sample exchange address of entry 1.
+  const depFixes: Record<string, { tx: string; from: string }> = {};
+  const exchange = deployment.sampleWinners?.exchangeBlocked;
+  if (dep && isTxHash(dep.setDestination) && exchange) depFixes["1"] = { tx: dep.setDestination, from: exchange };
+
   return {
     create: local.create ?? depCreate,
     pay: local.pay ?? depPay,
@@ -108,6 +116,9 @@ export function getRunTxs(runId: bigint | number | string): RunTxs {
     refusalTxs: refusalSet,
     claims: { ...depClaims, ...(local.claims ?? {}) },
     reclaims: { ...depReclaims, ...(local.reclaims ?? {}) },
+    fixes: Object.fromEntries(
+      Object.entries({ ...depFixes, ...(local.fixes ?? {}) }).map(([i, f]) => [i, { tx: f.tx, wasListedAs: memoEntryFor(f.from)?.name ?? null }]),
+    ),
   };
 }
 

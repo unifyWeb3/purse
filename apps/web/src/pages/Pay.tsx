@@ -11,7 +11,7 @@ import { useChecks } from "../hooks/useChecks";
 import { useWallet } from "../hooks/useWallet";
 import { createSignedPurseClient, isDeploymentUnavailable } from "../lib/client";
 import { DemoApiError, payDemoRun } from "../lib/demoApi";
-import { getClaimLink } from "../lib/claimLinks";
+import { ClaimLinkActions } from "../components/ClaimLinkActions";
 import { createWalletSigner, describeWalletError } from "../lib/wallet";
 import { recordPayTx, recordRefusalTx } from "../lib/txstore";
 import { getRunTxs } from "../lib/runTxs";
@@ -197,7 +197,7 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
               {sum.checking.length > 0 ? "Checking addresses…" : `${pluralize(sum.ready.length, "winner")} ready · ${sum.blocked.length} blocked${sum.errored.length ? ` · ${sum.errored.length} not checked` : ""}`}
             </p>
             <button type="button" className="btn primary" disabled={!canPay} onClick={pay}>
-              {paying ? "Waiting for confirmation…" : `Pay ${sum.ready.length} ${sum.ready.length === 1 ? "winner" : "winners"} — ${formatUsdCents(sum.readyCents)}`}
+              {paying ? "Waiting for confirmation…" : sum.checking.length > 0 ? "Checking addresses…" : `Pay ${sum.ready.length} ${sum.ready.length === 1 ? "winner" : "winners"} — ${formatUsdCents(sum.readyCents)}`}
             </button>
           </div>
           {!canPay && !paying && fresh === null && rate.load.state !== "loading" ? <p className="muted small">Paying is disabled until both prices are inside the limits.</p> : null}
@@ -219,7 +219,6 @@ function PayoutRows({ run }: { run: Run }) {
         <tbody>
           {entriesByRound(run).map(({ entry: e, round }) => {
             const st = entryStatus(e, true);
-            const claimLink = e.status === "held" ? getClaimLink(run.id, e.index) : null;
             const tx = round !== null ? roundTx(txs, round, total) : undefined;
             return (
               <tr key={e.index}>
@@ -230,7 +229,7 @@ function PayoutRows({ run }: { run: Run }) {
                 <td><Chip tone={st.tone}>{st.label}</Chip></td>
                 <td>
                   {e.status === "paid" ? <TxLink hash={tx} /> : null}
-                  {claimLink ? <CopyButton text={claimLink} label="Copy claim link" /> : e.status === "held" ? <span className="muted small">claim link was shown when the run was created</span> : null}
+                  {e.status === "held" ? <ClaimLinkActions runId={run.id} entryIndex={e.index} label={e.label} /> : null}
                   {e.status === "pending" ? <span className="muted">—</span> : null}
                 </td>
               </tr>

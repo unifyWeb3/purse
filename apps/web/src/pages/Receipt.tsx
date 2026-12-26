@@ -16,6 +16,7 @@ import { runOrigin } from "../lib/client";
 import { describeRefusal } from "../lib/refusal";
 import { getRunTxs, refusalTxHashes, type RunTxs } from "../lib/runTxs";
 import { deployedContractId, deployment } from "../deployment";
+import { ClaimLinkActions } from "../components/ClaimLinkActions";
 import { usdByOutcome } from "../lib/conservation";
 
 function Received({ entry }: { entry: Entry }) {
@@ -147,6 +148,7 @@ function Receipt({ run, reload }: { run: Run; reload: () => void }) {
                 const st = entryStatus(e, rounds > 0);
                 const hasXlm = e.stroops > 0n;
                 const memoBlocked = e.status === "pending" && e.destination.kind !== "claim" && isMemoRequiredAddress(e.destination.address);
+                const fix = txs.fixes[String(e.index)];
                 const tx = entryTx(e, txs, round, rounds);
                 const expired = e.status === "held" && e.destination.kind === "claim" && now > e.deadline;
                 return (
@@ -161,6 +163,11 @@ function Receipt({ run, reload }: { run: Run; reload: () => void }) {
                       ) : (
                         <Received entry={e} />
                       )}
+                      {fix ? (
+                        <div className="small muted">
+                          Was blocked: {fix.wasListedAs ? `${fix.wasListedAs} deposit address` : "address"} needs a memo. Address fixed before {round !== null ? roundLabel(round).toLowerCase() : "payment"} · <TxLink hash={fix.tx} />
+                        </div>
+                      ) : null}
                     </td>
                     <td>
                       <Chip tone={st.tone}>{st.label}</Chip>
@@ -170,7 +177,7 @@ function Receipt({ run, reload }: { run: Run; reload: () => void }) {
                     <td>
                       {tx ? <TxLink hash={tx} /> : <span className="muted">—</span>}
                       {e.status === "held" && !expired ? (
-                        <div className="small"><Link to={`/c/${run.id.toString()}/${e.index}`}>claim page</Link></div>
+                        <ClaimLinkActions runId={run.id} entryIndex={e.index} label={e.label} />
                       ) : null}
                       {expired && run.id !== recordedDemoRunId ? <ReclaimButton run={run} entry={e} onDone={reload} /> : null}
                     </td>

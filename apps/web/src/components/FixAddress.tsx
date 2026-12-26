@@ -1,3 +1,4 @@
+import { recordFixTx } from "../lib/txstore";
 import { useState } from "react";
 import type { Entry, Run } from "@purse/client";
 import { demoOrganizer, deployment } from "../deployment";
@@ -65,6 +66,7 @@ export function FixAddress({ run, entry, onFixed }: { run: Run; entry: Entry; on
       }
       setOpen(false);
       setValue("");
+      if (entry.destination.kind !== "claim") recordFixTx(run.id, entry.index, txHash, entry.destination.address);
       onFixed(txHash);
     } catch (e) {
       if (e instanceof DemoApiError) setError(e.message);

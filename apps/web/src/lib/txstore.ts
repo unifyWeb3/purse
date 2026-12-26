@@ -19,6 +19,13 @@ export interface RunTxRecord {
   claims?: Record<string, string>;
   /** Reclaim transaction hashes keyed by entry index. */
   reclaims?: Record<string, string>;
+  /** Address fixes by entry index: the transaction and the address it replaced. */
+  fixes?: Record<string, AddressFix>;
+}
+
+export interface AddressFix {
+  tx: string;
+  from: string;
 }
 
 type TxStore = Record<string, RunTxRecord>;
@@ -63,7 +70,17 @@ export function getLocalRunTxs(runId: bigint | string | number): RunTxRecord {
     refusalTxs: Array.isArray(record.refusalTxs) ? record.refusalTxs.filter(isTxHash) : [],
     claims: filterHashMap(record.claims),
     reclaims: filterHashMap(record.reclaims),
+    fixes: filterFixes(record.fixes),
   };
+}
+
+function filterFixes(value: unknown): Record<string, AddressFix> {
+  const out: Record<string, AddressFix> = {};
+  if (!value || typeof value !== "object" || Array.isArray(value)) return out;
+  for (const [k, v] of Object.entries(value as Record<string, Partial<AddressFix> | null>)) {
+    if (v && isTxHash(v.tx) && typeof v.from === "string") out[k] = { tx: v.tx, from: v.from };
+  }
+  return out;
 }
 
 function filterHashMap(value: unknown): Record<string, string> {
@@ -86,6 +103,7 @@ function mutate(runId: bigint | string | number, fn: (record: RunTxRecord) => vo
     refusalTxs: Array.isArray(existing.refusalTxs) ? existing.refusalTxs.slice() : [],
     claims: { ...(existing.claims ?? {}) },
     reclaims: { ...(existing.reclaims ?? {}) },
+    fixes: { ...(existing.fixes ?? {}) },
   };
   fn(record);
   all[key] = record;
@@ -129,5 +147,12 @@ export function recordReclaimTx(runId: bigint | string | number, entryIndex: num
   if (!isTxHash(hash)) return;
   mutate(runId, (record) => {
     record.reclaims = { ...(record.reclaims ?? {}), [String(entryIndex)]: hash };
+  });
+}
+
+export function recordFixTx(runId: bigint | string | number, entryIndex: number, hash: string, from: string): void {
+  if (!isTxHash(hash)) return;
+  mutate(runId, (record) => {
+    record.fixes = { ...(record.fixes ?? {}), [String(entryIndex)]: { tx: hash, from } };
   });
 }
