@@ -1,7 +1,7 @@
 import { MAX_WINNERS_PER_ROUND } from "../constants";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import type { Run } from "@purse/client";
+import type { Entry, Run } from "@purse/client";
 import { RunGate } from "../components/RunGate";
 import { RateProofTable, RefusalPanel } from "../components/Oracle";
 import { NotLive } from "../components/Layout";
@@ -11,7 +11,7 @@ import { isDemoRun } from "../lib/demoRuns";
 import { useRate } from "../hooks/data";
 import { useChecks } from "../hooks/useChecks";
 import { useWallet } from "../hooks/useWallet";
-import { createSignedPurseClient, isDeploymentUnavailable } from "../lib/client";
+import { createSignedPurseClient, getPurseClient, isDeploymentUnavailable } from "../lib/client";
 import { DemoApiError, payDemoRun } from "../lib/demoApi";
 import { ClaimLinkActions } from "../components/ClaimLinkActions";
 import { createWalletSigner, describeWalletError } from "../lib/wallet";
@@ -66,6 +66,12 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
       } else {
         const address = wallet.address;
         if (!address) throw new Error("no wallet");
+        if (claimsToFund.length > 0 && (await claimLinksReplaced(run.id, claimsToFund))) {
+          setLinksSaved(false);
+          setError("A claim link was replaced in another tab, so nothing was paid. Save the new link from that tab, or make a new one here.");
+          reload();
+          return;
+        }
         const client = createSignedPurseClient(await createWalletSigner(address));
         const res = await client.payRun({ organizer: address, runId: run.id, entryIndices: indices });
         txHash = res.txHash;
@@ -132,7 +138,7 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
           {run.entries.filter((e) => e.status === "held").map((e) => (
             <span key={e.index} className="row" style={{ marginTop: 8 }}>
               <span>{formatUsdCents(e.usdCents)} is waiting for {e.label}, who has no wallet.</span>
-              <ClaimLinkActions runId={run.id} entryIndex={e.index} label={e.label} />
+              <ClaimLinkActions runId={run.id} entry={e} />
             </span>
           ))}
         </Notice>
@@ -242,6 +248,15 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
   );
 }
 
+/** Paying a replaced link would lock the prize, so look at the contract once more first. */
+async function claimLinksReplaced(runId: bigint, entries: Entry[]): Promise<boolean> {
+  const latest = await getPurseClient().getRun(runId);
+  return entries.some((e) => {
+    const now = latest?.entries[e.index]?.destination;
+    return e.destination.kind === "claim" && (now?.kind !== "claim" || now.pubkeyHex !== e.destination.pubkeyHex);
+  });
+}
+
 function PayoutRows({ run }: { run: Run }) {
   const txs = useRunTxs(run);
   const total = run.receipts.length;
@@ -264,7 +279,7 @@ function PayoutRows({ run }: { run: Run }) {
                 <td><Chip tone={st.tone}>{st.label}</Chip></td>
                 <td>
                   {e.status === "paid" ? <TxLink hash={tx} looking={txs.source === "looking"} /> : null}
-                  {e.status === "held" ? <ClaimLinkActions runId={run.id} entryIndex={e.index} label={e.label} /> : null}
+                  {e.status === "held" ? <ClaimLinkActions runId={run.id} entry={e} /> : null}
                   {e.status === "pending" ? <span className="muted">—</span> : null}
                 </td>
               </tr>

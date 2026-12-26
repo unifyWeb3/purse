@@ -186,7 +186,7 @@ function Receipt({ run, reload }: { run: Run; reload: () => void }) {
                     <td data-label="Transaction">
                       {tx ? <TxLink hash={tx} /> : <span className="muted">—</span>}
                       {e.status === "held" && !expired ? (
-                        <ClaimLinkActions runId={run.id} entryIndex={e.index} label={e.label} />
+                        <ClaimLinkActions runId={run.id} entry={e} />
                       ) : null}
                       {expired && run.id !== recordedDemoRunId ? <ReclaimButton run={run} entry={e} onDone={reload} /> : null}
                     </td>

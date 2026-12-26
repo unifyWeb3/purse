@@ -8,7 +8,7 @@ import { FixAddress } from "../components/FixAddress";
 import { Chip, Notice, TxLink } from "../components/ui";
 import { BackLink } from "../components/ui";
 import { useChecks } from "../hooks/useChecks";
-import { getClaimLink } from "../lib/claimLinks";
+import { claimLinkFor } from "../lib/claimLinks";
 import { isReady, type CheckResult } from "../lib/readiness";
 import { formatCentsPlain, formatUsdCents, pluralize } from "../lib/format";
 import { destinationSummary } from "../lib/address";
@@ -41,7 +41,7 @@ function CheckView({ run, reload }: { run: Run; reload: () => void }) {
   const id = run.id.toString();
   const [fixed, setFixed] = useState<{ label: string; txHash: string } | null>(null);
 
-  const claimEntries = run.entries.filter((e) => e.destination.kind === "claim" && (e.status === "pending" || getClaimLink(run.id, e.index)));
+  const claimEntries = run.entries.filter((e) => e.destination.kind === "claim" && (e.status === "pending" || claimLinkFor(run.id, e)));
 
   return (
     <div className="stack-lg">

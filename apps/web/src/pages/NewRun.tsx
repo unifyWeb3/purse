@@ -182,11 +182,13 @@ export default function NewRunPage() {
             <button type="button" className="btn" onClick={() => setRows((rs) => [...rs, blank()])} disabled={rows.length >= 50}>+ Add winner</button>
           </div>
 
+          <p className="muted small">The run name, winner labels and amounts are public and can't be deleted. Use nicknames, not real names.</p>
+
           <p aria-live="polite">{pluralize(rows.length, "winner")} · total <strong className="num">{formatUsdCents(liveTotal)}</strong></p>
 
           {wallet.address === null ? (
             <Notice tone="accent" title="Wallet needed to save">
-              Saving writes the run to testnet and is signed by your wallet (Stellar Wallets Kit). It's asked when you press Save.
+              Saving writes the run to testnet and is signed by your wallet. Works with Varial (formerly Freighter), Albedo, Hana and Rabet.
             </Notice>
           ) : (
             <p className="muted small">Organizer wallet: <span className="mono">{wallet.address}</span></p>

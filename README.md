@@ -68,7 +68,7 @@ Contract [`CAP3W4US6GHLZHCJBU3FP4GJMTKDCGARX7DJWLVEDXCIGMFJEMPNCI43`](https://st
 
 - Testnet only, no outside audit, and testnet is reset a few times a year. The contract admin can change the oracle limits, which every receipt records; it can't move funds, swap oracles or change the code.
 - The exchange block runs in the app and its server, not in the contract. It uses a dated StellarExpert list (2026-12-21), so it can miss addresses.
-- Paying your own run with a wallet (`/new`) is built but has not been tested with a real wallet extension yet.
+- Paying your own run with a wallet (`/new`: Varial, Albedo, Hana or Rabet) is built but has not been tested with a real wallet extension yet.
 - Passkey claims were tested in a browser with a virtual authenticator, not yet on a phone.
 - A claim link works like cash: whoever opens it first can claim, and the organizer has seen it. Claims made more than a week after payment are untested. The shared demo runs are open to any visitor.
 

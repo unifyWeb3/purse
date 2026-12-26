@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Keypair } from "@stellar/stellar-sdk";
 import type { Entry, Run } from "@purse/client";
 import { useWallet } from "../hooks/useWallet";
-import { buildClaimLink, getClaimLink, rememberClaimLink } from "../lib/claimLinks";
+import { buildClaimLink, claimLinkFor, rememberClaimLink } from "../lib/claimLinks";
 import { claimPubkeyHexForSecret } from "../lib/claim";
 import { createSignedPurseClient } from "../lib/client";
 import { isDemoRun } from "../lib/demoRuns";
@@ -20,7 +20,7 @@ export function ClaimLinkRow({ run, entry, onReplaced }: { run: Run; entry: Entr
   const wallet = useWallet();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const link = getClaimLink(run.id, entry.index);
+  const link = claimLinkFor(run.id, entry);
 
   async function replace() {
     setBusy(true);
