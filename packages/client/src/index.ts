@@ -437,6 +437,16 @@ function txHashOf(sent: any): string | null {
 // Client facade (contract-api §3)
 // ---------------------------------------------------------------------------
 
+/** Repeat a side-effect-free network step once after a short pause. */
+export async function retryOnce<T>(step: () => Promise<T>, delayMs = 600): Promise<T> {
+  try {
+    return await step();
+  } catch {
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+    return step();
+  }
+}
+
 export class PurseClient {
   readonly contractId: string;
   readonly config: { rpcUrl: string; networkPassphrase: string; horizonUrl: string; reflector: string; redstone: string; xlmSac: string };
@@ -494,7 +504,7 @@ export class PurseClient {
   }
 
   private async read<T>(call: () => Promise<any>): Promise<T> {
-    const tx = await call();
+    const tx = await retryOnce(call);
     if (tx && tx.result !== undefined) return tx.result as T;
     if (tx && typeof tx.simulate === "function") {
       const res = await tx.simulate();
@@ -508,7 +518,9 @@ export class PurseClient {
     call: (gen: any) => Promise<any>,
   ): Promise<{ result: T; txHash: string }> {
     const gen = this.genForSigner(publicKey);
-    const tx = await call(gen);
+    // Building only loads the account and simulates, so it is safe to repeat.
+    // Sending is never repeated here: its outcome can be unknown.
+    const tx = await retryOnce(() => call(gen));
     const sent = await tx.signAndSend();
     const txHash = txHashOf(sent);
     if (!txHash) throw new Error("PurseClient: transaction sent but no tx hash was returned");

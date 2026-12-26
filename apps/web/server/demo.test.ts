@@ -9,6 +9,7 @@ import {
   DEMO_CREATE_CAP,
   DEMO_RUN_CAP_USD_CENTS,
   DEMO_RUN_TOTAL_USD_CENTS,
+  describeError,
   handleDemo,
   type DemoOps,
 } from "./demo";
@@ -164,6 +165,11 @@ describe("/api/demo pay / reclaim", () => {
     const early = fakeOps({ now: () => 0 });
     expect((await handleDemo(post({ action: "reclaim", runId: "5", entryIndex: 2 }), deps(early))).status).toBe(409);
     expect((await handleDemo(post({ action: "reclaim", runId: "5", entryIndex: 0 }), deps(ops))).status).toBe(409);
+  });
+
+  it("redacts secret seeds from the server log line", () => {
+    const line = describeError(new Error("bad key S" + "A".repeat(55) + "\n  at x"));
+    expect(line).toBe("Error: bad key [redacted] at x");
   });
 
   it("never leaks upstream error details", async () => {

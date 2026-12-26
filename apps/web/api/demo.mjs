@@ -48372,6 +48372,14 @@ function txHashOf(sent) {
   }
   return null;
 }
+async function retryOnce(step, delayMs = 600) {
+  try {
+    return await step();
+  } catch {
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+    return step();
+  }
+}
 var PurseClient = class {
   contractId;
   config;
@@ -48422,7 +48430,7 @@ var PurseClient = class {
     });
   }
   async read(call) {
-    const tx = await call();
+    const tx = await retryOnce(call);
     if (tx && tx.result !== void 0) return tx.result;
     if (tx && typeof tx.simulate === "function") {
       const res = await tx.simulate();
@@ -48432,7 +48440,7 @@ var PurseClient = class {
   }
   async submit(publicKey, call) {
     const gen = this.genForSigner(publicKey);
-    const tx = await call(gen);
+    const tx = await retryOnce(() => call(gen));
     const sent = await tx.signAndSend();
     const txHash = txHashOf(sent);
     if (!txHash) throw new Error("PurseClient: transaction sent but no tx hash was returned");
@@ -49960,7 +49968,13 @@ function createDemoOps(secret) {
     payRun: (runId, entryIndices) => client.payRun({ organizer, runId, entryIndices }),
     reclaim: (runId, entryIndex) => client.reclaim({ organizer, runId, entryIndex }),
     setDestination: (runId, entryIndex, destination) => client.setDestination({ organizer, runId, entryIndex, destination }),
-    check: (destination, entry) => checkDestination({ destination, label: entry.label, deadline: entry.deadline }, { horizonUrl: deployment.horizonUrl }),
+    check: async (destination, entry) => {
+      const run = () => checkDestination({ destination, label: entry.label, deadline: entry.deadline }, { horizonUrl: deployment.horizonUrl });
+      const first = await run();
+      if (first.status !== "error") return first;
+      console.warn("[demo] address check failed, retrying once");
+      return run();
+    },
     now: () => Math.floor(Date.now() / 1e3)
   };
 }
@@ -50077,6 +50091,10 @@ async function reclaimAction(ops, body) {
   const { stroops, txHash } = await ops.reclaim(runId, idx);
   return json(200, { txHash, stroops: stroops.toString() });
 }
+function describeError(e) {
+  const text = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+  return text.replace(/S[A-Z2-7]{55}/g, "[redacted]").replace(/\s+/g, " ").slice(0, 600);
+}
 async function handleDemo(request2, deps) {
   if (request2.method !== "POST") return json(405, { error: "method_not_allowed" }, { allow: "POST" });
   const verdict = deps.limiter.check(clientIp(request2.headers, deps.socketAddress));
@@ -50115,7 +50133,8 @@ async function handleDemo(request2, deps) {
     if (action === "pay") return await payAction(ops, body);
     if (action === "fix") return await fixAction(ops, body);
     return await reclaimAction(ops, body);
-  } catch {
+  } catch (e) {
+    console.error(`[demo] ${action} failed: ${describeError(e)}`);
     return json(502, { error: "upstream_error" });
   }
 }

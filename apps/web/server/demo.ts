@@ -87,8 +87,14 @@ export function createDemoOps(secret: string): DemoOps | null {
     reclaim: (runId, entryIndex) => client.reclaim({ organizer, runId, entryIndex }),
     setDestination: (runId, entryIndex, destination) =>
       client.setDestination({ organizer, runId, entryIndex, destination }),
-    check: (destination, entry) =>
-      checkDestination({ destination, label: entry.label, deadline: entry.deadline }, { horizonUrl: deployment.horizonUrl }),
+    check: async (destination, entry) => {
+      const run = () =>
+        checkDestination({ destination, label: entry.label, deadline: entry.deadline }, { horizonUrl: deployment.horizonUrl });
+      const first = await run();
+      if (first.status !== "error") return first;
+      console.warn("[demo] address check failed, retrying once");
+      return run();
+    },
     now: () => Math.floor(Date.now() / 1000),
   };
 }
@@ -242,6 +248,12 @@ export interface DemoDeps {
   ops?: DemoOps | null;
 }
 
+/** Error text for server logs: short, single-line, secret seeds removed. */
+export function describeError(e: unknown): string {
+  const text = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+  return text.replace(/S[A-Z2-7]{55}/g, "[redacted]").replace(/\s+/g, " ").slice(0, 600);
+}
+
 export async function handleDemo(request: Request, deps: DemoDeps): Promise<Response> {
   if (request.method !== "POST") return json(405, { error: "method_not_allowed" }, { allow: "POST" });
 
@@ -286,8 +298,9 @@ export async function handleDemo(request: Request, deps: DemoDeps): Promise<Resp
     if (action === "pay") return await payAction(ops, body);
     if (action === "fix") return await fixAction(ops, body);
     return await reclaimAction(ops, body);
-  } catch {
-    // Deliberately generic: never echo SDK errors (they can contain request internals).
+  } catch (e) {
+    // The response stays generic; the server log gets the error with any key redacted.
+    console.error(`[demo] ${action} failed: ${describeError(e)}`);
     return json(502, { error: "upstream_error" });
   }
 }
