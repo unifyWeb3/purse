@@ -34,7 +34,7 @@ if (typeof window !== "undefined") {
 export const networks = {
   testnet: {
     networkPassphrase: "Test SDF Network ; September 2015",
-    contractId: "CAP3W4US6GHLZHCJBU3FP4GJMTKDCGARX7DJWLVEDXCIGMFJEMPNCI43",
+    contractId: "CD2ZDSQBMWYHIEFWEOZEMHX4MNHLJE3QTMRCBXQE5Q3PWKPGK72OZ73W",
   }
 } as const
 
@@ -205,7 +205,7 @@ export interface Client {
 export class Client extends ContractClient {
   static async deploy<T = Client>(
         /** Constructor/Initialization Args for the contract's `__constructor` method */
-        {admin, reflector, redstone, xlm_sac}: {admin: string, reflector: string, redstone: string, xlm_sac: string},
+        {admin, reflector, redstone, xlm_sac, first_run_id}: {admin: string, reflector: string, redstone: string, xlm_sac: string, first_run_id: u64},
     /** Options for initializing a Client as well as for calling a method, with extras specific to deploying. */
     options: MethodOptions &
       Omit<ContractClientOptions, "contractId"> & {
@@ -217,7 +217,7 @@ export class Client extends ContractClient {
         format?: "hex" | "base64";
       }
   ): Promise<AssembledTransaction<T>> {
-    return ContractClient.deploy({admin, reflector, redstone, xlm_sac}, options)
+    return ContractClient.deploy({admin, reflector, redstone, xlm_sac, first_run_id}, options)
   }
   constructor(public readonly options: ContractClientOptions) {
     super(
@@ -251,7 +251,7 @@ export class Client extends ContractClient {
         "AAAAAAAAAAAAAAAKY3JlYXRlX3J1bgAAAAAAAwAAAAAAAAAJb3JnYW5pemVyAAAAAAAAEwAAAAAAAAAEbmFtZQAAABAAAAAAAAAAB2VudHJpZXMAAAAD6gAAB9AAAAAITmV3RW50cnkAAAABAAAABg==",
         "AAAAAAAAAAAAAAAKZ2V0X2NvbmZpZwAAAAAAAAAAAAEAAAfQAAAABkNvbmZpZwAA",
         "AAAAAAAAAAAAAAAKc2V0X2xpbWl0cwAAAAAAAwAAAAAAAAARcmVmbGVjdG9yX21heF9hZ2UAAAAAAAAGAAAAAAAAABByZWRzdG9uZV9tYXhfYWdlAAAABgAAAAAAAAASbWF4X2RpdmVyZ2VuY2VfYnBzAAAAAAAEAAAAAA==",
-        "AAAAAAAAAAAAAAANX19jb25zdHJ1Y3RvcgAAAAAAAAQAAAAAAAAABWFkbWluAAAAAAAAEwAAAAAAAAAJcmVmbGVjdG9yAAAAAAAAEwAAAAAAAAAIcmVkc3RvbmUAAAATAAAAAAAAAAd4bG1fc2FjAAAAABMAAAAA",
+        "AAAAAAAAAJJgZmlyc3RfcnVuX2lkYCBsZXRzIGEgcmVwbGFjZW1lbnQgY29udHJhY3QgbnVtYmVyIGl0cyBydW5zIGFmdGVyIHRoZSBvbGQgb25lJ3MsIHNvCmEgcmVjZWlwdCBsaW5rIGxpa2UgYC9yLzRgIG5ldmVyIGNvbWVzIHRvIG1lYW4gYSBkaWZmZXJlbnQgcnVuLgAAAAAADV9fY29uc3RydWN0b3IAAAAAAAAFAAAAAAAAAAVhZG1pbgAAAAAAABMAAAAAAAAACXJlZmxlY3RvcgAAAAAAABMAAAAAAAAACHJlZHN0b25lAAAAEwAAAAAAAAAHeGxtX3NhYwAAAAATAAAAAAAAAAxmaXJzdF9ydW5faWQAAAAGAAAAAA==",
         "AAAAAAAAAJdPcmdhbml6ZXIgZml4ZXMgdGhlIGRlc3RpbmF0aW9uIG9mIGEgc3RpbGwtUGVuZGluZyBlbnRyeSAoZS5nLiBhIG1lbW8tYmxvY2tlZAp3aW5uZXIgd2hvc2UgYWRkcmVzcyB3YXMgY29ycmVjdGVkKS4gU2FtZSBkZWFkbGluZSBydWxlcyBhcyBgY3JlYXRlX3J1bmAuAAAAAA9zZXRfZGVzdGluYXRpb24AAAAABAAAAAAAAAAGcnVuX2lkAAAAAAAGAAAAAAAAAAtlbnRyeV9pbmRleAAAAAAEAAAAAAAAAAtkZXN0aW5hdGlvbgAAAAfQAAAAEEVudHJ5RGVzdGluYXRpb24AAAAAAAAACGRlYWRsaW5lAAAABgAAAAA=" ]),
       options
     )

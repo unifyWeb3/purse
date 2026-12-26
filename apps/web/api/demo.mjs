@@ -47945,8 +47945,21 @@ var testnet_default = {
   rpcUrl: "https://soroban-testnet.stellar.org",
   horizonUrl: "https://horizon-testnet.stellar.org",
   friendbotUrl: "https://friendbot.stellar.org",
-  contractId: "CAP3W4US6GHLZHCJBU3FP4GJMTKDCGARX7DJWLVEDXCIGMFJEMPNCI43",
-  wasmHash: "b0ef3300cfcba2d2e5a629695973bf84e4f6778e337f2661c576be0dd1cfae78",
+  contractId: "CD2ZDSQBMWYHIEFWEOZEMHX4MNHLJE3QTMRCBXQE5Q3PWKPGK72OZ73W",
+  wasmHash: "3252a2bffae3f355af9f80eb6b2ea75c8998048fdb18d18144e91f7e2989177c",
+  firstRunId: 1001,
+  previousContracts: [
+    {
+      contractId: "CAP3W4US6GHLZHCJBU3FP4GJMTKDCGARX7DJWLVEDXCIGMFJEMPNCI43",
+      wasmHash: "b0ef3300cfcba2d2e5a629695973bf84e4f6778e337f2661c576be0dd1cfae78",
+      firstRunId: 1,
+      demoRunId: 1,
+      refusalRunId: 2,
+      deployedAt: "2026-12-26T06:17:50.302Z",
+      deployTxHash: "8982484c46110e92054bd97ddb9ee85491bce64ad34c07a7c4f860cc0f00f7bc",
+      wasmUploadTxHash: "8286497ec53caece9a9fa4bad9bcf38a930b5c9b707d085c289f896ab3e71f22"
+    }
+  ],
   admin: "GC6TK7OG2PG4I2EJSERK3EXHM4ZFFIAEHMVNMDZVRSZAHSXQK5JJENBC",
   reflector: "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63",
   redstone: "CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3",
@@ -47957,15 +47970,15 @@ var testnet_default = {
     maxDivergenceBps: 200
   },
   contracts: {
-    purse: "CAP3W4US6GHLZHCJBU3FP4GJMTKDCGARX7DJWLVEDXCIGMFJEMPNCI43",
+    purse: "CD2ZDSQBMWYHIEFWEOZEMHX4MNHLJE3QTMRCBXQE5Q3PWKPGK72OZ73W",
     reflector: "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63",
     redstone: "CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3",
     xlmSac: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
   },
-  deployedAt: "2026-12-26T06:17:50.302Z",
-  deployTxHash: "8982484c46110e92054bd97ddb9ee85491bce64ad34c07a7c4f860cc0f00f7bc",
-  demoRunId: 1,
-  refusalRunId: 2,
+  deployedAt: "2026-12-26T21:01:27.698Z",
+  deployTxHash: "26cfe9ca57196c3bd38acc0e2860b7e937fd1f8ca47d904faf8527a31196ec3c",
+  demoRunId: 1001,
+  refusalRunId: 1002,
   demoOrganizer: "GAXUTJXDPOIGIC3UKUQ2VZHH43VMBAOTJ6YKTFITWEI3AR3VYQVGUVKG",
   sampleWinners: {
     walletA: "GBS4CNWNIQ4T7NRRWPQ5HU7LJTVT2RINVZDHGUGAB6GLLNPV3QQKISZO",
@@ -47982,25 +47995,25 @@ var testnet_default = {
     count: 107
   },
   refusalRun: {
-    runId: 2,
+    runId: 1002,
     name: "Refusal drill \u2014 RedStone stale guard",
     organizer: "GC6TK7OG2PG4I2EJSERK3EXHM4ZFFIAEHMVNMDZVRSZAHSXQK5JJENBC",
     reason: "redstone_stale",
     redstoneMaxAgeSec: 1,
     reflectorMaxAgeSec: 900,
     maxDivergenceBps: 200,
-    armTxHash: "eb28b4203c7b06c731c9356630b7cbb5b60191e8284198e5f72101aad1829f3c",
-    payTxHash: "7f3181995e965c1b2219ab5555d4bc66c9d8cb6c3e1bf26b06fee8e169ba1189",
-    restoreTxHash: "2fe0c167d9d827cf232d561d2442ddcb826396c6592aa9c728f10e321da43d30",
+    armTxHash: "eb217553e63a244264491ad5887e7b9919d1e6569ac1fb6594cf59d58062c246",
+    payTxHash: "844cbc7af541b9416eee0b304a4ee16d5c9eb2a7d55300726b9e228ee0a2d37c",
+    restoreTxHash: "b7909bbc0d691c4985728ca1aac82e43981573d7057c362dcbe047e959577410",
     refusal: {
-      reflectorPrice: "11534948990786",
-      redstonePrice: "11547370000000",
-      reflectorTs: 1798265700,
-      redstoneTs: 1798259440,
-      divergenceBps: 10,
-      observedAt: 1798265915
+      reflectorPrice: "11570785281838",
+      redstonePrice: "11556294000000",
+      reflectorTs: 1798318800,
+      redstoneTs: 1798301610,
+      divergenceBps: 12,
+      observedAt: 1798318970
     },
-    recordedAt: "2026-12-26T06:18:41.511Z"
+    recordedAt: "2026-12-26T21:02:58.710Z"
   },
   txs: {
     "1": {
@@ -48033,9 +48046,50 @@ var testnet_default = {
       pay2: "ca65b3b431f89e3af6d3ff2e909f30ebc074ec159c57d4899ab0a51cfa85dedf",
       tooBig: "4d7aaab4a5241d84fa922ce1be32059251b885998e81519d2d702088b642576a"
     },
-    wasmUpload: "8286497ec53caece9a9fa4bad9bcf38a930b5c9b707d085c289f896ab3e71f22"
+    "1001": {
+      create: "43c706bbac4535f4e56bd69dbb58219bd3297f37217f42e98040d22eb304972d",
+      pay: "eced572a081553b6103aca314d5f3cc6a83bb5e362cf4da2868bf2aa3b6d8a4a",
+      setDestination: "9ecabb985200a35566edc920438b07c665b5415f44c0ccedd5c0b5340cdc1363",
+      pay2: "49ca889ea7cca587e51e0eed29c14f799b789757d870af11dea14199a00a4e89"
+    },
+    "1002": {
+      arm: "eb217553e63a244264491ad5887e7b9919d1e6569ac1fb6594cf59d58062c246",
+      create: "ef7e9dd94c98b30b0d0a47345b1930a6d1e031a98e16295f49b54195fc5112b5",
+      pay: "844cbc7af541b9416eee0b304a4ee16d5c9eb2a7d55300726b9e228ee0a2d37c",
+      restore: "b7909bbc0d691c4985728ca1aac82e43981573d7057c362dcbe047e959577410"
+    },
+    "1005": {
+      create: "3c63d4216b738e98404cfeb368e1c1d719d1d422db8d027c958d2182a1c922fe",
+      pay: "12026fc13a02eaf9dfdfc42a3d8727fc07e61824672ff26940f0ee94758f0e61",
+      pay2: "a2f51fa3ee2f9d8d0c8abc2edb4b0074426a782a719cb9d36f0f62a02e7fd8a5"
+    },
+    "1006": {
+      create: "ce7d55ea97ff595d8d6de82b11e1da284303e24486a324e2b0a767ee0ab66243",
+      pay: "877f3385fafa7aa7a6eecf16849b550858aeaad4d7150378f0f6b7ecc0da1e7a",
+      pay2: "ad328f3cc53bf5e7a0503e83028ad65164070cf1e14cec8e740cc9175db26201",
+      claim2: "a614c4c45e8978a7fe6e2db23f2ee59ecb1fad766f6ce2530587c3ce1eba72b8"
+    },
+    "1007": {
+      create: "72dc1156d89c492bd0996880244dddbb3e876577668a918d70aa348636ec96af",
+      pay: "1a23aabe17c7e9f324b3851bea5a8be72431d57b50f7dbc3fcd92462dfb59782",
+      claim1: "06b3fd5c1c558f09d778dc2051300e5de6a3be30db8d5e475a244171b2120694"
+    },
+    wasmUpload: "95c5c399052dbc83ef22c4f2ef6fc26db9dd708ce3f1dca54e630839b38d1b97"
   }
 };
+
+// ../../packages/client/src/contracts.ts
+var deployment = testnet_default;
+var purseContracts = [
+  ...deployment.contractId ? [{ contractId: deployment.contractId, wasmHash: deployment.wasmHash ?? "", firstRunId: deployment.firstRunId ?? 1 }] : [],
+  ...deployment.previousContracts ?? []
+].sort((a, b) => b.firstRunId - a.firstRunId);
+function contractForRun(runId, contracts = purseContracts) {
+  const id = BigInt(runId);
+  const found = contracts.find((c) => id >= BigInt(c.firstRunId)) ?? contracts.at(-1);
+  if (!found) throw new Error("No Purse contract is deployed");
+  return found;
+}
 
 // ../../packages/client/src/generated/index.ts
 import { Buffer as Buffer4 } from "buffer";
@@ -48076,15 +48130,15 @@ var Client2 = class extends Client {
         "AAAAAAAAAAAAAAAKY3JlYXRlX3J1bgAAAAAAAwAAAAAAAAAJb3JnYW5pemVyAAAAAAAAEwAAAAAAAAAEbmFtZQAAABAAAAAAAAAAB2VudHJpZXMAAAAD6gAAB9AAAAAITmV3RW50cnkAAAABAAAABg==",
         "AAAAAAAAAAAAAAAKZ2V0X2NvbmZpZwAAAAAAAAAAAAEAAAfQAAAABkNvbmZpZwAA",
         "AAAAAAAAAAAAAAAKc2V0X2xpbWl0cwAAAAAAAwAAAAAAAAARcmVmbGVjdG9yX21heF9hZ2UAAAAAAAAGAAAAAAAAABByZWRzdG9uZV9tYXhfYWdlAAAABgAAAAAAAAASbWF4X2RpdmVyZ2VuY2VfYnBzAAAAAAAEAAAAAA==",
-        "AAAAAAAAAAAAAAANX19jb25zdHJ1Y3RvcgAAAAAAAAQAAAAAAAAABWFkbWluAAAAAAAAEwAAAAAAAAAJcmVmbGVjdG9yAAAAAAAAEwAAAAAAAAAIcmVkc3RvbmUAAAATAAAAAAAAAAd4bG1fc2FjAAAAABMAAAAA",
+        "AAAAAAAAAJJgZmlyc3RfcnVuX2lkYCBsZXRzIGEgcmVwbGFjZW1lbnQgY29udHJhY3QgbnVtYmVyIGl0cyBydW5zIGFmdGVyIHRoZSBvbGQgb25lJ3MsIHNvCmEgcmVjZWlwdCBsaW5rIGxpa2UgYC9yLzRgIG5ldmVyIGNvbWVzIHRvIG1lYW4gYSBkaWZmZXJlbnQgcnVuLgAAAAAADV9fY29uc3RydWN0b3IAAAAAAAAFAAAAAAAAAAVhZG1pbgAAAAAAABMAAAAAAAAACXJlZmxlY3RvcgAAAAAAABMAAAAAAAAACHJlZHN0b25lAAAAEwAAAAAAAAAHeGxtX3NhYwAAAAATAAAAAAAAAAxmaXJzdF9ydW5faWQAAAAGAAAAAA==",
         "AAAAAAAAAJdPcmdhbml6ZXIgZml4ZXMgdGhlIGRlc3RpbmF0aW9uIG9mIGEgc3RpbGwtUGVuZGluZyBlbnRyeSAoZS5nLiBhIG1lbW8tYmxvY2tlZAp3aW5uZXIgd2hvc2UgYWRkcmVzcyB3YXMgY29ycmVjdGVkKS4gU2FtZSBkZWFkbGluZSBydWxlcyBhcyBgY3JlYXRlX3J1bmAuAAAAAA9zZXRfZGVzdGluYXRpb24AAAAABAAAAAAAAAAGcnVuX2lkAAAAAAAGAAAAAAAAAAtlbnRyeV9pbmRleAAAAAAEAAAAAAAAAAtkZXN0aW5hdGlvbgAAAAfQAAAAEEVudHJ5RGVzdGluYXRpb24AAAAAAAAACGRlYWRsaW5lAAAABgAAAAA="
       ]),
       options
     );
     this.options = options;
   }
-  static async deploy({ admin, reflector, redstone, xlm_sac }, options) {
-    return Client.deploy({ admin, reflector, redstone, xlm_sac }, options);
+  static async deploy({ admin, reflector, redstone, xlm_sac, first_run_id }, options) {
+    return Client.deploy({ admin, reflector, redstone, xlm_sac, first_run_id }, options);
   }
   fromJSON = {
     claim: this.txFromJSON,
@@ -48442,7 +48496,20 @@ var PurseClient = class {
     };
     this.gen = new Client2({ contractId, rpcUrl, networkPassphrase });
   }
-  genForSigner(publicKey) {
+  /**
+   * Where a call about this run goes. A client for the app's own contract also reaches
+   * runs kept by earlier ones; a client given some other contract stays with it.
+   */
+  contractFor(runId) {
+    if (runId === void 0 || !purseContracts.some((c) => c.contractId === this.contractId)) return this.contractId;
+    return contractForRun(runId).contractId;
+  }
+  reader(runId) {
+    const contractId = this.contractFor(runId);
+    if (contractId === this.contractId) return this.gen;
+    return new Client2({ contractId, rpcUrl: this.config.rpcUrl, networkPassphrase: this.config.networkPassphrase });
+  }
+  genForSigner(publicKey, runId) {
     if (!this.options.signTransaction) {
       throw new Error("PurseClient: signTransaction option is required for signing methods");
     }
@@ -48457,7 +48524,7 @@ var PurseClient = class {
       return { signedTxXdr: res.signedTxXdr };
     };
     return new Client2({
-      contractId: this.contractId,
+      contractId: this.contractFor(runId),
       rpcUrl: this.config.rpcUrl,
       networkPassphrase: this.config.networkPassphrase,
       publicKey,
@@ -48478,8 +48545,8 @@ var PurseClient = class {
    * certainly did not apply is rebuilt and sent again, up to three tries in all. An
    * unknown outcome (a timeout) is never sent again.
    */
-  async submit(publicKey, call) {
-    const gen = this.genForSigner(publicKey);
+  async submit(publicKey, call, runId) {
+    const gen = this.genForSigner(publicKey, runId);
     const tries = this.resendRejected ? 3 : 1;
     for (let attempt = 1; ; attempt++) {
       const tx = await retryRead(() => call(gen));
@@ -48500,7 +48567,7 @@ var PurseClient = class {
     return normalizeConfig(raw);
   }
   async getRun(runId) {
-    const raw = await this.read(() => this.gen.get_run({ run_id: BigInt(runId) }));
+    const raw = await this.read(() => this.reader(BigInt(runId)).get_run({ run_id: BigInt(runId) }));
     if (raw === void 0 || raw === null) return null;
     return normalizeRun(raw);
   }
@@ -48522,14 +48589,16 @@ var PurseClient = class {
       (gen) => gen.pay_run({
         run_id: BigInt(params.runId),
         entry_indices: params.entryIndices.map((i) => Number(i))
-      })
+      }),
+      BigInt(params.runId)
     );
     return { outcome: normalizePayOutcome(result), txHash };
   }
   async reclaim(params) {
     const { result, txHash } = await this.submit(
       params.organizer,
-      (gen) => gen.reclaim({ run_id: BigInt(params.runId), entry_index: Number(params.entryIndex) })
+      (gen) => gen.reclaim({ run_id: BigInt(params.runId), entry_index: Number(params.entryIndex) }),
+      BigInt(params.runId)
     );
     return { stroops: toBigInt(result, "reclaimed stroops"), txHash };
   }
@@ -48551,7 +48620,8 @@ var PurseClient = class {
         entry_index: Number(params.entryIndex),
         destination: params.destination,
         signature: Buffer5.from(signature)
-      })
+      }),
+      BigInt(params.runId)
     );
     return { stroops: toBigInt(result, "claimed stroops"), txHash };
   }
@@ -48580,7 +48650,8 @@ var PurseClient = class {
         entry_index: Number(params.entryIndex),
         destination,
         deadline: BigInt(deadline)
-      })
+      }),
+      BigInt(params.runId)
     );
     return { txHash };
   }
@@ -48599,10 +48670,13 @@ var PurseClient = class {
 };
 
 // src/deployment.ts
-var deployment = testnet_default;
+var deployment2 = testnet_default;
 function deployedContractId() {
-  const id = deployment.contractId;
+  const id = deployment2.contractId;
   return typeof id === "string" && /^C[A-Z2-7]{55}$/.test(id) ? id : null;
+}
+function isRecordedRun(runId) {
+  return deployment2.txs !== void 0 && !Array.isArray(deployment2.txs) && String(runId) in deployment2.txs;
 }
 
 // src/lib/claim.ts
@@ -50017,9 +50091,9 @@ function createDemoOps(secret) {
   const organizer = keypair.publicKey();
   const client = new PurseClient({
     contractId,
-    rpcUrl: deployment.rpcUrl,
-    networkPassphrase: deployment.networkPassphrase,
-    horizonUrl: deployment.horizonUrl,
+    rpcUrl: deployment2.rpcUrl,
+    networkPassphrase: deployment2.networkPassphrase,
+    horizonUrl: deployment2.horizonUrl,
     publicKey: organizer,
     resendRejected: true,
     signTransaction: (xdr2, opts) => {
@@ -50036,14 +50110,14 @@ function createDemoOps(secret) {
     reclaim: (runId, entryIndex) => inTurn(() => client.reclaim({ organizer, runId, entryIndex })),
     setDestination: (runId, entryIndex, destination) => inTurn(() => client.setDestination({ organizer, runId, entryIndex, destination })),
     canFundRun: async () => {
-      const res = await fetch(`${deployment.horizonUrl}/accounts/${organizer}`);
+      const res = await fetch(`${deployment2.horizonUrl}/accounts/${organizer}`);
       if (!res.ok) return true;
       const account = await res.json();
       const xlm = account.balances?.find((b) => b.asset_type === "native")?.balance ?? "0";
       return BigInt(xlm.split(".")[0]) >= MIN_DEMO_BALANCE_XLM;
     },
     check: async (destination, entry) => {
-      const run = () => checkDestination({ destination, label: entry.label, deadline: entry.deadline }, { horizonUrl: deployment.horizonUrl });
+      const run = () => checkDestination({ destination, label: entry.label, deadline: entry.deadline }, { horizonUrl: deployment2.horizonUrl });
       const first = await run();
       if (first.status !== "error") return first;
       console.warn("[demo] address check failed, retrying once");
@@ -50069,7 +50143,7 @@ function parseIndices(value) {
   return out;
 }
 async function createAction(ops) {
-  const w = deployment.sampleWinners;
+  const w = deployment2.sampleWinners;
   if (!w) return json(503, { error: "demo_unavailable" });
   let muxed;
   try {
@@ -50157,9 +50231,6 @@ async function fixAction(ops, body) {
   if (next.status !== "ready") return json(422, { error: "address_not_ready" });
   const { txHash } = await ops.setDestination(runId, idx, parsed.destination);
   return json(200, { txHash });
-}
-function isRecordedRun(runId) {
-  return [deployment.demoRunId, deployment.refusalRunId].some((id) => id != null && BigInt(id) === runId);
 }
 async function reclaimAction(ops, body) {
   const runId = parseRunId(body.runId);

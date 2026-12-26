@@ -4,8 +4,47 @@ A receipt has two parts, and they are kept in different places.
 
 | Part | Where it is kept | How long |
 | --- | --- | --- |
-| Winners, dollars, XLM, both prices, their ages and limits, refusals, who claimed and when | In the contract's storage | Until testnet is reset. Storage that is not extended is archived after about 7 days, but the RPC restores it for every read (checked on five testnet contracts archived for a year) |
+| Winners, dollars, XLM, both prices, their ages and limits, refusals, who claimed and when | In the contract's storage | 180 days after the last change to the run, then archived. An archived run can still be read (checked on five testnet contracts archived for a year). A testnet reset ends it sooner |
 | Which transaction did each step | Not in the contract | Looked up when the page opens, as below |
+
+## Storage
+
+The contract owns two kinds of entry, and every write extends what it touches to 180 days, the network's maximum (3,110,400 ledgers of 5 seconds).
+
+| Entry | Holds | Extended by |
+| --- | --- | --- |
+| `Run(id)` | Everything about one run: winners, payments, refusals, claims | `create_run`, `set_destination`, `pay_run` (paid or refused), `claim`, `reclaim` |
+| Contract instance | Oracle addresses, limits, next run number | The same calls, `set_limits` and the constructor |
+| Contract code | The program | The deployer pays for 180 days once. After that each write adds what is missing, up to 7 days |
+
+An entry is topped up at most once a day, so a run always has at least 179 days left after a write. The code is capped because it costs about 50 XLM for 180 days: without a cap, whoever paid a prize after a quiet spell would get that bill. The cap has a price: after months without a write, the code can have less than 180 days left. The deployer can extend it at any time, and `npm run smoke` fails when it drops below 90 days, the longest claim deadline the app sets. If it were archived, Stellar restores it in the next call, which pays for that; Purse has not tested this.
+
+One entry is not ours to extend: the XLM balance of Purse belongs to the XLM contract, which keeps it 30 days from the last transfer. If it is archived, Stellar restores it in the next payment or claim, for a small fee. Purse has not tested that either.
+
+`contracts/purse/src/test.rs` checks every write at testnet's settings. The same tests fail on the first contract's logic (6 days left after `create_run`). `npm run smoke` reads the real lifetimes from the network.
+
+### What it costs
+
+Fees charged on testnet, in XLM, on 26 December 2026.
+
+| Call | First contract (7 days) | This contract (180 days) |
+| --- | --- | --- |
+| Create, 4 winners | 0.019 | 0.445 to 0.456 |
+| Pay, 3 winners | 0.013 | 0.273 to 0.283 |
+| Fix an address | 0.0006 | 0.0006 |
+| Pay, 1 winner | 0.009 | 0.198 |
+| Claim, paid by the relayer | 0.031 | 0.012 to 0.041 |
+| Create, 40 winners | 0.141 | 3.504 |
+| Pay, 20 winners | 0.045 | 0.926 |
+| First 180 days of code, paid once by the deployer | extended by hand, 50.2 | 48.2 |
+
+So a four-winner run costs about 1 XLM in fees and a 40-winner run about 5.4. The first write of a day also tops up the code, about 0.29 XLM for each day missing and 2 at most. The relayer was tested with that maximum: a claim that cost 2.07 XLM went through.
+
+**On mainnet** the bill would be about the same. Mainnet charges the same rent today, 1,000 stroops per KB per 1,215 ledgers, which is the floor; it rises as the network's stored state grows. Mainnet also starts every new entry at 120 days instead of 7, so most of this rent is paid there whatever the contract does. At 0.116 USD per XLM that is about $0.11 for a four-winner run, $0.62 for 40 winners, and $12 a year to keep the code. Whoever runs the relayer pays for claims.
+
+## Replacing the contract
+
+Run numbers are never reused. A new contract starts numbering above the old one's (`first_run_id`), and `deployments/testnet.json` lists earlier contracts under `previousContracts`. The client sends every read, payment and claim to the contract that holds the run, so `/r/4` and its claim links keep meaning what they did.
 
 ## Finding the transactions
 
@@ -23,6 +62,7 @@ With the event window made to look expired, in a fresh browser, runs with no sav
 
 - A testnet reset removes everything, receipts included. None is announced as of December 2026; notice is at least two weeks.
 - Horizon allows 3,600 requests an hour per address by default. An old receipt needs 3 to 9, one or two more for each claimed prize.
+- A transaction can emit 16,384 bytes of events, which is about 30 winners. The app pays 20 at a time.
 - An organizer with more than 1,200 operations after creating a run may lose the links of its later steps. The hosted demo makes about four per run.
 - How far back Horizon goes is its operator's choice. The public mainnet one keeps a year; testnet's has not been cut.
 - Replaced addresses and returned prizes have no stored time. They are found among the organizer's transactions, so they share that limit.

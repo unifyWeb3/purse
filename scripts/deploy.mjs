@@ -148,18 +148,16 @@ async function carryOver(existing) {
 }
 
 /**
- * Keep the contract and its code for 180 days from the start. Every write after this tops
- * them up, but the first 180 days of code cost about 50 XLM, so the deployer pays that.
+ * Keep the code for 180 days from the start. Every write tops it up by a few days, but the
+ * first 180 cost about 50 XLM, so the deployer pays that. The constructor does the rest.
  */
-function keepFor180Days(contractId, wasmHash) {
-  for (const target of [["--id", contractId], ["--wasm-hash", wasmHash]]) {
-    const { stdout, stderr } = runCli(
-      "stellar",
-      ["contract", "extend", ...target, "--ledgers-to-extend", "3110000", "--durability", "persistent", "--network", NETWORK, "--source", "purse-admin"],
-      { timeoutMs: 120_000 },
-    );
-    console.log(`Extended ${target.join(" ")}: ${`${stdout} ${stderr}`.replace(/\s+/g, " ").trim()}`);
-  }
+function keepCodeFor180Days(wasmHash) {
+  runCli(
+    "stellar",
+    ["contract", "extend", "--wasm-hash", wasmHash, "--ledgers-to-extend", "3110000", "--durability", "persistent", "--network", NETWORK, "--source", "purse-admin"],
+    { timeoutMs: 120_000 },
+  );
+  console.log("Extended the contract's code to 180 days");
 }
 
 async function main() {
@@ -252,7 +250,7 @@ async function main() {
     );
   }
   writeDeployment(deployment);
-  keepFor180Days(contractId, wasmHash);
+  keepCodeFor180Days(wasmHash);
 
   // Generate typed bindings for the freshly deployed contract, then verify via the facade.
   generateBindings({ contractId });
