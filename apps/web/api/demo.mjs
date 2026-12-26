@@ -48385,13 +48385,15 @@ function wasNotApplied(error) {
   if (error instanceof TransactionFailedError) return true;
   return error instanceof SentTransaction.Errors.SendFailed && !error.message.includes("DUPLICATE");
 }
-async function retryOnce(step, delayMs = 600) {
-  try {
-    return await step();
-  } catch {
-    await new Promise((resolve) => setTimeout(resolve, delayMs));
-    return step();
+async function retryRead(step, delaysMs = [400, 1e3, 2500]) {
+  for (const delay of delaysMs) {
+    try {
+      return await step();
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
   }
+  return step();
 }
 var PurseClient = class {
   contractId;
@@ -48445,7 +48447,7 @@ var PurseClient = class {
     });
   }
   async read(call) {
-    const tx = await retryOnce(call);
+    const tx = await retryRead(call);
     if (tx && tx.result !== void 0) return tx.result;
     if (tx && typeof tx.simulate === "function") {
       const res = await tx.simulate();
@@ -48462,7 +48464,7 @@ var PurseClient = class {
     const gen = this.genForSigner(publicKey);
     const tries = this.resendRejected ? 3 : 1;
     for (let attempt = 1; ; attempt++) {
-      const tx = await retryOnce(() => call(gen));
+      const tx = await retryRead(() => call(gen));
       try {
         const sent = await tx.signAndSend();
         const txHash = txHashOf(sent);

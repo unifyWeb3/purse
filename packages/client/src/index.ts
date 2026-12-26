@@ -460,14 +460,20 @@ export function wasNotApplied(error: unknown): boolean {
   return error instanceof SentTransaction.Errors.SendFailed && !error.message.includes("DUPLICATE");
 }
 
-/** Repeat a side-effect-free network step once after a short pause. */
-export async function retryOnce<T>(step: () => Promise<T>, delayMs = 600): Promise<T> {
-  try {
-    return await step();
-  } catch {
-    await new Promise((resolve) => setTimeout(resolve, delayMs));
-    return step();
+/**
+ * Repeat a network step that changes nothing, waiting longer each time. Note that the
+ * Stellar SDK reports any failed account lookup, including a dropped connection, as
+ * "Account not found".
+ */
+export async function retryRead<T>(step: () => Promise<T>, delaysMs: readonly number[] = [400, 1_000, 2_500]): Promise<T> {
+  for (const delay of delaysMs) {
+    try {
+      return await step();
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
   }
+  return step();
 }
 
 export class PurseClient {
@@ -529,7 +535,7 @@ export class PurseClient {
   }
 
   private async read<T>(call: () => Promise<any>): Promise<T> {
-    const tx = await retryOnce(call);
+    const tx = await retryRead(call);
     if (tx && tx.result !== undefined) return tx.result as T;
     if (tx && typeof tx.simulate === "function") {
       const res = await tx.simulate();
@@ -551,7 +557,7 @@ export class PurseClient {
     const tries = this.resendRejected ? 3 : 1;
     for (let attempt = 1; ; attempt++) {
       // Building only loads the account and simulates, so it is always safe to repeat.
-      const tx = await retryOnce(() => call(gen));
+      const tx = await retryRead(() => call(gen));
       try {
         const sent = await tx.signAndSend();
         const txHash = txHashOf(sent);

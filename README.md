@@ -60,6 +60,7 @@ Contract [`CAP3W4US6GHLZHCJBU3FP4GJMTKDCGARX7DJWLVEDXCIGMFJEMPNCI43`](https://st
 | Run 2: refused payment | [`7f318199…1189`](https://stellar.expert/explorer/testnet/tx/7f3181995e965c1b2219ab5555d4bc66c9d8cb6c3e1bf26b06fee8e169ba1189) | RedStone limit was set to 1 second ([`eb28b420…9f3c`](https://stellar.expert/explorer/testnet/tx/eb28b4203c7b06c731c9356630b7cbb5b60191e8284198e5f72101aad1829f3c)), so the contract refused; nothing moved; limits restored ([`2fe0c167…3d30`](https://stellar.expert/explorer/testnet/tx/2fe0c167d9d827cf232d561d2442ddcb826396c6592aa9c728f10e321da43d30)) |
 | Run 4: passkey account | [`0a1ad7dd…ee7a`](https://stellar.expert/explorer/testnet/tx/0a1ad7dd990594ecac7ff7065f043585c345ae3ceeb6c108598de9b4aed8ee7a) | Smart account created for a winner with no wallet |
 | Run 4: claim | [`252ef970…e645`](https://stellar.expert/explorer/testnet/tx/252ef970d71586e3638a5f90e0629a6f87580b7e4cc3edfa61f510915feae645) | The winner's prize moves to that account |
+| Run 18: 40 winners | [`11b87166…ee7c`](https://stellar.expert/explorer/testnet/tx/11b87166c73775b519cc066374d043ed9222feef739fa9b8290cf0dc42f2ee7c), [`ca65b3b4…dedf`](https://stellar.expert/explorer/testnet/tx/ca65b3b431f89e3af6d3ff2e909f30ebc074ec159c57d4899ab0a51cfa85dedf) | Two rounds of 20 pay all 40. One round of 40 is too big for the network and fails without moving anything ([`4d7aaab4…576a`](https://stellar.expert/explorer/testnet/tx/4d7aaab4a5241d84fa922ce1be32059251b885998e81519d2d702088b642576a)), so the app pays 20 at a time |
 
 ## Limits
 

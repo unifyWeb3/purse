@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Keypair } from "@stellar/stellar-sdk";
 import { SentTransaction } from "@stellar/stellar-sdk/contract";
-import { PurseClient, TransactionFailedError, encodeDestination, normalizeRun, retryOnce, wasNotApplied } from "../src/index";
+import { PurseClient, TransactionFailedError, encodeDestination, normalizeRun, retryRead, wasNotApplied } from "../src/index";
 
 const rate = {
   reflector: "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63",
@@ -136,13 +136,13 @@ test("setDestination rejects invalid deadline/destination combinations before se
   assert.equal(calls.length, 0);
 });
 
-test("retryOnce repeats a failed step once, then gives up", async () => {
+test("retryRead rides out a few failures, then gives up with the last error", async () => {
   let calls = 0;
-  assert.equal(await retryOnce(async () => { if (++calls === 1) throw new Error("blip"); return "ok"; }, 0), "ok");
-  assert.equal(calls, 2);
+  assert.equal(await retryRead(async () => { if (++calls < 4) throw new Error("blip"); return "ok"; }, [0, 0, 0]), "ok");
+  assert.equal(calls, 4);
   calls = 0;
-  await assert.rejects(retryOnce(async () => { calls++; throw new Error("down"); }, 0), /down/);
-  assert.equal(calls, 2);
+  await assert.rejects(retryRead(async () => { calls++; throw new Error("down"); }, [0, 0, 0]), /down/);
+  assert.equal(calls, 4);
 });
 
 test("only transactions that certainly had no effect may be sent again", () => {

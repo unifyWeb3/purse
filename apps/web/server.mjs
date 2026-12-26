@@ -1,5 +1,6 @@
 // Local production server: serves ./dist, /api/send and /api/demo, with SPA fallback.
 // Run with: node --import tsx server.mjs   (after `npm run build`)
+import net from "node:net";
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
@@ -8,6 +9,10 @@ import { loadDotEnv } from "./server/env.ts";
 import { handleSend } from "./server/send.ts";
 import { handleDemo, DEMO_RATE_LIMIT } from "./server/demo.ts";
 import { createRateLimiter } from "./server/rateLimit.ts";
+
+// Node gives each connection attempt 250 ms by default, which fails at random on slow or
+// distant networks (measured: 10 of 40 calls from Lagos, 0 of 40 with this setting).
+net.setDefaultAutoSelectFamilyAttemptTimeout(2_000);
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 loadDotEnv(path.resolve(here, "../../.env"));
