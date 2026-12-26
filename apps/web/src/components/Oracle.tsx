@@ -10,7 +10,7 @@ export function OracleStrip({ load, reading, onRefresh }: { load: Load<RateQuote
   if (load.state === "loading") {
     return (
       <div className="strip" role="status" aria-label="Reading live prices">
-        {["Reflector", "RedStone", "Median"].map((l) => (
+        {["Reflector", "RedStone", "Midpoint"].map((l) => (
           <div key={l}>
             <div className="label">{l}</div>
             <Skeleton height={24} width={120} />
@@ -24,7 +24,7 @@ export function OracleStrip({ load, reading, onRefresh }: { load: Load<RateQuote
     const undeployed = load.state === "undeployed";
     return (
       <div className="strip">
-        {["Reflector", "RedStone", "Median"].map((l) => (
+        {["Reflector", "RedStone", "Midpoint"].map((l) => (
           <div key={l}>
             <div className="label">{l}</div>
             <div className="value muted">unavailable</div>
@@ -58,13 +58,13 @@ export function OracleStrip({ load, reading, onRefresh }: { load: Load<RateQuote
           <div className="meta">updated {formatAge(p.observedAt, p.redstoneTs)}</div>
         </div>
         <div>
-          <div className="label">Median · XLM/USD</div>
+          <div className="label">Midpoint · XLM/USD</div>
           <div className="value num">{formatRate(p.medianPrice)}</div>
           <div className="meta">$1 = {formatXlmPerUsd(p.medianPrice)} XLM</div>
         </div>
         <div>
-          <div className="label">Limits (age / age / gap)</div>
-          <div className="value" style={{ fontSize: 16 }}>{limitsText(p)}</div>
+          <div className="label">Payment stops if prices are</div>
+          <div className="value" style={{ fontSize: 14 }}>{limitDuration(p.reflectorMaxAge)} / {limitDuration(p.redstoneMaxAge)} old, or {limitPercent(p.maxDivergenceBps)} apart</div>
           <div className="meta">
             gap now {formatBps(p.divergenceBps)} ·{" "}
             <button type="button" className="btn link" onClick={onRefresh} disabled={reading}>
@@ -91,7 +91,7 @@ export function OracleStrip({ load, reading, onRefresh }: { load: Load<RateQuote
           <div className="meta">{r.redstoneTs > 0 ? `updated ${formatAge(r.observedAt, r.redstoneTs)}` : "unavailable"}</div>
         </div>
         <div>
-          <div className="label">Median · XLM/USD</div>
+          <div className="label">Midpoint · XLM/USD</div>
           <div className="value muted">unavailable</div>
           <div className="meta">not used while prices are refused</div>
         </div>
@@ -130,7 +130,7 @@ export function RateProofTable({ proof, caption }: { proof: RateProof; caption?:
               <th>Contract</th>
               <th className="num">XLM/USD</th>
               <th>Updated (UTC)</th>
-              <th className="num">Age at pay</th>
+              <th className="num">Age</th>
               <th>Limit</th>
             </tr>
           </thead>
@@ -155,7 +155,7 @@ export function RateProofTable({ proof, caption }: { proof: RateProof; caption?:
         </table>
       </div>
       <p>
-        Median <strong className="num">{formatRate(proof.medianPrice)}</strong> XLM/USD · limits: age {limitDuration(proof.reflectorMaxAge)} / {limitDuration(proof.redstoneMaxAge)}, gap {limitPercent(proof.maxDivergenceBps)} · observed gap {formatBps(proof.divergenceBps)}
+        Midpoint <strong className="num">{formatRate(proof.medianPrice)}</strong> XLM/USD · limits: age {limitDuration(proof.reflectorMaxAge)} / {limitDuration(proof.redstoneMaxAge)}, gap {limitPercent(proof.maxDivergenceBps)} · observed gap {formatBps(proof.divergenceBps)}
       </p>
     </div>
   );

@@ -40,7 +40,7 @@ export function TxLink({ hash, label = "view ↗" }: { hash: string | null | und
   const url = txExplorerUrl(hash);
   if (!url) return <span className="muted">unavailable</span>;
   return (
-    <a href={url} target="_blank" rel="noreferrer noopener" title={hash ?? undefined}>
+    <a href={url} target="_blank" rel="noreferrer noopener" title={hash ?? undefined} style={{ whiteSpace: "nowrap" }}>
       {label}
     </a>
   );

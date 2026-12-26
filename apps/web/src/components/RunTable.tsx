@@ -2,34 +2,16 @@ import type { Run } from "@purse/client";
 import { destinationKindShort, destinationText, entryStatus } from "../lib/entryView";
 import { formatCentsPlain } from "../lib/format";
 import { Chip } from "./ui";
-import type { CheckResult } from "../lib/readiness";
-
-export function checkChip(result: CheckResult | undefined, paidOrNot: boolean) {
-  if (paidOrNot) return <span className="muted">—</span>;
-  if (!result) return <span className="muted">not checked</span>;
-  switch (result.status) {
-    case "checking":
-      return <Chip tone="muted" busy>Checking…</Chip>;
-    case "ready":
-      return <Chip tone={result.code === "claim_link" ? "accent" : "ok"}>{result.code === "claim_link" ? "Claim link" : "Ready"}</Chip>;
-    case "blocked":
-      return <Chip tone="bad">Blocked</Chip>;
-    case "error":
-      return <Chip tone="warn">Could not check</Chip>;
-  }
-}
 
 /** Summary table of a run's winners (landing). */
 export function RunTable({
   run,
   selected,
   onSelect,
-  checks,
 }: {
   run: Run;
   selected: number | null;
   onSelect?: (index: number) => void;
-  checks?: Record<number, CheckResult>;
 }) {
   const paid = run.receipts.length > 0;
   return (
@@ -40,7 +22,6 @@ export function RunTable({
             <th>Winner</th>
             <th className="num">USD</th>
             <th>Destination</th>
-            <th>Check</th>
             <th>Status</th>
           </tr>
         </thead>
@@ -67,7 +48,6 @@ export function RunTable({
                 <td>
                   <span className="mono">{destinationText(e)}</span> <span className="muted small">{destinationKindShort(e)}</span>
                 </td>
-                <td>{checkChip(checks?.[e.index], e.status !== "pending")}</td>
                 <td><Chip tone={st.tone}>{st.label}</Chip></td>
               </tr>
             );

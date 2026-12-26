@@ -16,7 +16,7 @@ describe("ConservationLine", () => {
     const out = html([receipt(1_000_000n), receipt(500_000n)], [entry(0, "paid", 1_000_000n), entry(1, "held", 300_000n), entry(2, "reclaimed", 200_000n)]);
     expect(out).toContain('data-state="balanced"');
     expect(out).toContain("✓");
-    expect(out).toContain("Funded 0.1500000 XLM = paid 0.1000000 + held for claims 0.0300000 + returned 0.0200000");
+    expect(out).toContain("Sent 0.1500000 XLM = paid 0.1000000 + held for claims 0.0300000 + returned 0.0200000");
   });
 
   it("says nothing funded yet — and invents no numbers — before the first payment", () => {
@@ -24,7 +24,7 @@ describe("ConservationLine", () => {
     expect(out).toContain('data-state="empty"');
     expect(out).toContain("Nothing funded yet");
     expect(out).not.toContain("✓");
-    expect(out).not.toContain("Funded ");
+    expect(out).not.toContain("Sent ");
   });
 
   it("shows an explicit 'Does not add up' error and no check mark on a mismatch", () => {

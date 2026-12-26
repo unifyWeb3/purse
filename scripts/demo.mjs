@@ -73,18 +73,19 @@ async function addressCheck(entries, blocklist) {
           index: i,
           label: e.label,
           destination: d,
-          status: acc ? "ready" : "blocked",
-          reason: acc ? "account exists" : "account not found on testnet",
+          status: acc && acc.data?.["config.memo_required"] !== "MQ==" ? "ready" : "blocked",
+          reason: !acc ? "account not found on testnet" : acc.data?.["config.memo_required"] === "MQ==" ? "account asks for a memo" : "account exists",
         });
       }
     } else if (d.kind === "muxed") {
-      const blocked = blocklist.addresses.has(d.address);
+      const listed = blocklist.addresses.has(d.address);
+      const blocked = listed || !(await horizonAccount(d.address));
       rows.push({
         index: i,
         label: e.label,
         destination: d,
         status: blocked ? "blocked" : "ready",
-        reason: blocked ? "underlying account is on memo-required list" : "muxed address accepted; the payout carries its id",
+        reason: listed ? "underlying account is on memo-required list" : blocked ? "account not found on testnet" : "muxed address accepted; the payout carries its id",
       });
     } else {
       rows.push({ index: i, label: e.label, destination: d, status: "ready", reason: "claim link — held by contract until deadline" });

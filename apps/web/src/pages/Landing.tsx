@@ -22,8 +22,8 @@ export default function Landing() {
   return (
     <div className="stack-lg">
       <section className="hero stack">
-        <h1>Pay dollar-priced prizes in XLM.</h1>
-        <p>One public receipt shows how each dollar became XLM — two price sources, a median, and a refusal if either looks wrong.</p>
+        <h1>Pay hackathon winners in XLM, at a rate anyone can check.</h1>
+        <p>For organizers who promise prizes in dollars. Purse checks every address, converts at two live prices, pays everyone at once and publishes the receipt. Winners without a wallet claim from a link.</p>
       </section>
 
       <section aria-labelledby="oracle-h" className="stack">
@@ -101,13 +101,13 @@ export default function Landing() {
                       {sel.stroops > 0n ? (
                         <> · recorded {formatXlm(sel.stroops)} XLM</>
                       ) : median !== null ? (
-                        <> · at median {formatRate(median)} → {formatXlm(quoteStroops(sel.usdCents, median))} XLM</>
+                        <> · at midpoint {formatRate(median)} → {formatXlm(quoteStroops(sel.usdCents, median))} XLM</>
                       ) : (
                         <> · XLM amount unavailable (live price unavailable)</>
                       )}
                     </p>
                   ) : (
-                    <p className="muted">Select a winner to see their amount in XLM at the live median.</p>
+                    <p className="muted">Select a winner to see their amount in XLM at the live midpoint price.</p>
                   )}
                   <p className="muted small">
                     Any price older than its limit, or a gap over {limitPercent(deployment.limits.maxDivergenceBps)} between the two sources → nothing is paid.

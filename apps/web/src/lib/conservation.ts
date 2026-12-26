@@ -58,7 +58,7 @@ export function computeConservation(run: { receipts: Receipt[]; entries: Entry[]
 /** The plain-words conservation sentence (without the check mark). */
 export function conservationText(c: Conservation): string {
   if (c.state === "empty") return "Nothing funded yet.";
-  return `Funded ${formatXlm(c.fundedStroops)} XLM = paid ${formatXlm(c.paidStroops)} + held for claims ${formatXlm(c.heldStroops)} + returned ${formatXlm(c.returnedStroops)}`;
+  return `Sent ${formatXlm(c.fundedStroops)} XLM = paid ${formatXlm(c.paidStroops)} + held for claims ${formatXlm(c.heldStroops)} + returned ${formatXlm(c.returnedStroops)}`;
 }
 
 /** USD of a run by where the money is now, from live entry status (a claimed prize is paid, not held). */

@@ -27,7 +27,7 @@ export function destinationKindShort(entry: Pick<Entry, "destination">): string 
     case "wallet":
       return "wallet";
     case "muxed":
-      return "muxed";
+      return "address with ID";
     case "claim":
       return "claim link";
   }

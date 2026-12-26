@@ -40,7 +40,7 @@ function PrizeHeader({ run, entry }: { run: Run; entry: Entry }) {
         {formatUsdCents(entry.usdCents)} = {entry.stroops > 0n ? `${formatXlm(entry.stroops)} XLM` : <span className="muted">XLM amount unavailable</span>}
       </p>
       {proof ? (
-        <p className="muted">at ${formatRate(proof.medianPrice)} per XLM — the rate on {formatUtcDate(proof.observedAt)} (median of Reflector and RedStone)</p>
+        <p className="muted">at ${formatRate(proof.medianPrice)} per XLM — the rate on {formatUtcDate(proof.observedAt)} (midpoint of Reflector and RedStone)</p>
       ) : (
         <p className="muted">The XLM amount is fixed when the organizer pays the run.</p>
       )}
@@ -127,7 +127,7 @@ function ClaimView({ run, entry, secret, reload }: { run: Run; entry: Entry; sec
             {done || entry.claimTo ? <span style={{ display: "block" }}>Smart account: <ContractLink id={done?.account ?? entry.claimTo} /></span> : null}
             {entry.claimedAt > 0 ? <span style={{ display: "block" }}>Claimed on {formatUtcDateTime(entry.claimedAt)}</span> : null}
             {claimTx ? <span style={{ display: "block" }}>Transaction: <TxLink hash={claimTx} /></span> : null}
-            <span style={{ display: "block" }}>Keep this link; it can't be reused.</span>
+            <span style={{ display: "block" }}>This link is used up. The prize is in your account.</span>
           </span>
         </Notice>
       ) : entry.status === "reclaimed" ? (

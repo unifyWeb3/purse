@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Purse \u2014 parametric USD prize payouts in XLM on Stellar testnet with dual-oracle receipts",
+  "description": "Purse: dollar-priced prize payouts in XLM on Stellar testnet, with an on-chain rate receipt",
   "workspaces": [
     "apps/web",
     "packages/client"
@@ -33,5 +33,9 @@
     "tsx": "4.23.16",
     "typescript": "5.9.3",
     "typescript-eslint": "8.76.0"
-  }
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "license": "MIT"
 }

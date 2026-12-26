@@ -12,7 +12,7 @@ import { isReady, type CheckResult } from "../lib/readiness";
 import { formatCentsPlain, formatUsdCents, pluralize } from "../lib/format";
 import { destinationSummary } from "../lib/address";
 import { runOrigin } from "../lib/client";
-import { entryStatus } from "../lib/entryView";
+import { entryStatus, destinationText } from "../lib/entryView";
 import { paymentState, pendingEntries } from "../lib/rounds";
 
 function resultChip(r: CheckResult | undefined) {
@@ -105,7 +105,7 @@ function CheckView({ run, reload }: { run: Run; reload: () => void }) {
         <section className="panel" aria-labelledby="claim-h">
           <div className="panel-head"><h2 id="claim-h">Claim links</h2></div>
           <div className="panel-body stack">
-            <p className="muted small">These links are bearer secrets: whoever opens one can claim that prize. They exist only in this browser tab — copy them now; they can't be recovered after you leave.</p>
+            <p className="muted small">Anyone with this link can claim the prize. It exists only in this browser tab, so copy it before you close or reload the page.</p>
             {claimEntries.map((e) => (
               <div key={e.index} className="row between">
                 <span>{e.label} · {formatUsdCents(e.usdCents)}</span>
@@ -145,7 +145,7 @@ function FragmentRows({ run, entry, result, onRetry, onFixed }: { run: Run; entr
       <tr className="has-sub">
         <td>{entry.label}</td>
         <td className="num">{formatCentsPlain(entry.usdCents)}</td>
-        <td className="mono">{destinationSummary(entry.destination)}</td>
+        <td className="mono" title={destinationSummary(entry.destination)}>{destinationText(entry)}</td>
         <td>{done ? <Chip tone="muted">{`Already ${entryStatus(entry, true).label.toLowerCase()}`}</Chip> : resultChip(result)}</td>
       </tr>
       <tr className="sub">
@@ -162,7 +162,7 @@ function FragmentRows({ run, entry, result, onRetry, onFixed }: { run: Run; entr
               {result.status === "error" ? <> <button type="button" className="btn link" onClick={onRetry}>Retry</button></> : null}
             </>
           )}
-          {fixable ? <FixAddress run={run} entry={entry} onFixed={onFixed} /> : null}
+          {fixable ? <div style={{ marginTop: 8 }}><FixAddress run={run} entry={entry} onFixed={onFixed} /></div> : null}
         </td>
       </tr>
     </>

@@ -72,6 +72,7 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
       }
       reload();
       rate.refresh();
+      window.scrollTo({ top: 0 }); // the result and the claim link are at the top
     } catch (e) {
       if (e instanceof DemoApiError) setError(e.message);
       else if (isDeploymentUnavailable(e)) setError("Purse isn't live on testnet yet.");
@@ -91,7 +92,7 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
         <div className="row between"><BackLink to={`/run/${id}/check`}>Address check</BackLink><span className="tag">{origin.label}</span></div>
         <h1 className="big">Pay run</h1>
         <Notice tone="ok" title={`Run paid — ${formatUsdCents(totals.usdCents)} converted · ${formatXlm(totals.stroops)} XLM${run.receipts.length > 1 ? ` in ${run.receipts.length} rounds` : ""}`}>
-          Converted at the median of two price sources. {run.receipts.length > 1 ? "Each round's proof is below and recorded on-chain." : "The proof below is recorded on-chain."}
+          Converted at the midpoint of two live prices. {run.receipts.length > 1 ? "Each round's proof is below and recorded on-chain." : "The proof below is recorded on-chain."}
         </Notice>
         {run.receipts.map((receipt, i) => (
           <section key={i} className="stack">
@@ -119,7 +120,13 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
       {state === "part" ? (
         <Notice tone="accent" title={`Part paid — ${pluralize(run.receipts.length, "round")} done, ${pluralize(waiting.length, "winner")} still waiting`} action={<Link to={`/r/${id}`} className="btn">Open receipt</Link>}>
           {lastPaidTx ? <>The round you just paid: <TxLink hash={lastPaidTx} />. </> : null}
-          Winners already paid are not shown here and are not paid twice. Only winners still waiting can be paid now.
+          Winners already paid are not shown here and are not paid twice.
+          {run.entries.filter((e) => e.status === "held").map((e) => (
+            <span key={e.index} className="row" style={{ marginTop: 8 }}>
+              <span>{formatUsdCents(e.usdCents)} is waiting for {e.label}, who has no wallet.</span>
+              <ClaimLinkActions runId={run.id} entryIndex={e.index} label={e.label} />
+            </span>
+          ))}
         </Notice>
       ) : null}
 
@@ -166,7 +173,7 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
                   <tr key={e.index}>
                     <td>{e.label}<div className="mono muted small">{destinationText(e)}</div></td>
                     <td className="num">{formatCentsPlain(e.usdCents)}</td>
-                    <td className="num">{ready && fresh ? formatXlm(quoteStroops(e.usdCents, fresh.medianPrice)) : <span className="muted">{ready ? "unavailable" : "—"}</span>}</td>
+                    <td className="num">{ready && fresh ? formatXlm(quoteStroops(e.usdCents, fresh.medianPrice)) : <span className="muted">{!ready ? "—" : rate.load.state === "loading" ? "reading…" : "unavailable"}</span>}</td>
                     <td>
                       {!r || r.status === "checking" ? <Chip tone="muted" busy>Checking…</Chip> : ready ? <Chip tone="ok">Ready</Chip> : r.status === "blocked" ? <Chip tone="bad">Not paid (blocked)</Chip> : <Chip tone="warn">Could not check — not paid</Chip>}
                     </td>
@@ -180,7 +187,7 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
           {waiting.some((e) => results[e.index]?.status === "blocked") ? (
             <p className="muted small">A blocked winner is left out of this round and stays unpaid. <Link to={`/run/${id}/check`}>Fix the address</Link> and pay them in a later round.</p>
           ) : null}
-          {fresh ? <p className="muted small">Preview at median {formatRate(fresh.medianPrice)} XLM/USD. The exact amounts are fixed by the rate read when the payment is confirmed.</p> : null}
+          {fresh ? <p className="muted small">Preview at the midpoint, {formatRate(fresh.medianPrice)} XLM/USD. The exact amounts are fixed by the rate read when the payment is confirmed.</p> : null}
           {!isDemoOrganizer ? (
             wallet.address === null ? (
               <Notice tone="accent" title="Connect the organizer wallet to pay" action={<button type="button" className="btn" onClick={() => void wallet.connect()} disabled={wallet.busy}>{wallet.busy ? "Connecting…" : "Connect wallet"}</button>}>
@@ -196,9 +203,15 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
             <p>
               {sum.checking.length > 0 ? "Checking addresses…" : `${pluralize(sum.ready.length, "winner")} ready · ${sum.blocked.length} blocked${sum.errored.length ? ` · ${sum.errored.length} not checked` : ""}`}
             </p>
+            {sum.ready.length === 0 && sum.checking.length === 0 && sum.blocked.length > 0 ? (
+              <Link to={`/run/${id}/check`} className="btn primary">
+                {sum.blocked.length === 1 ? `Fix ${sum.blocked[0].label}'s address` : `Fix ${sum.blocked.length} addresses`}
+              </Link>
+            ) : (
             <button type="button" className="btn primary" disabled={!canPay} onClick={pay}>
               {paying ? "Waiting for confirmation…" : sum.checking.length > 0 ? "Checking addresses…" : `Pay ${sum.ready.length} ${sum.ready.length === 1 ? "winner" : "winners"} — ${formatUsdCents(sum.readyCents)}`}
             </button>
+            )}
           </div>
           {!canPay && !paying && fresh === null && rate.load.state !== "loading" ? <p className="muted small">Paying is disabled until both prices are inside the limits.</p> : null}
         </div>

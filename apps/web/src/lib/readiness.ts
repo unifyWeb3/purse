@@ -4,7 +4,10 @@ import { isMemoRequiredAddress, memoEntryFor } from "./memoList";
 import { underlyingAccount } from "./address";
 
 export const BLOCKED_EXCHANGE_DETAIL =
-  "Known exchange deposit address — contract payouts can't include the memo exchanges require. Use a claim link or a personal wallet.";
+  "This is an exchange deposit address. It needs a memo, which this payment can't carry, so the money could be lost. Ask for a personal wallet address.";
+/** The account itself asks for a memo (SEP-29 `config.memo_required` = "1"). */
+export const BLOCKED_MEMO_FLAG_DETAIL =
+  "This account says it needs a memo, which this payment can't carry. Ask for its M… address or a personal wallet address.";
 export const BLOCKED_NOT_FOUND_DETAIL =
   "This account doesn't exist yet. Ask them to fund it, or use a claim link.";
 export const MUXED_READY_DETAIL = "Muxed address accepted — the payout carries its ID.";
@@ -117,16 +120,7 @@ export async function checkDestination(
     };
   }
 
-  if (destination.kind === "muxed") {
-    return {
-      status: "ready",
-      code: "muxed_ok",
-      headline: MUXED_READY_DETAIL,
-      detail: `Pays account ${shortAddress(destination.address)} with ID ${destination.id.toString()} in the transfer, so the receiver can tell whose money it is.`,
-    };
-  }
-
-  // Plain wallet: ask Horizon whether the account exists.
+  // Ask Horizon whether the account exists: one missing account would fail the whole payment round.
   try {
     const res = await fetchImpl(
       `${opts.horizonUrl.replace(/\/+$/, "")}/accounts/${encodeURIComponent(destination.address)}`,
@@ -146,6 +140,24 @@ export async function checkDestination(
         code: "network",
         headline: CHECK_ERROR_HEADLINE,
         detail: `${CHECK_ERROR_DETAIL} The account service answered with status ${res.status}.`,
+      };
+    }
+    if (destination.kind === "muxed") {
+      // SEP-29 exempts muxed addresses: the ID already says who the money is for.
+      return {
+        status: "ready",
+        code: "muxed_ok",
+        headline: MUXED_READY_DETAIL,
+        detail: `Pays account ${shortAddress(destination.address)} with ID ${destination.id.toString()} in the transfer, so the receiver can tell whose money it is.`,
+      };
+    }
+    const account = (await res.json()) as { data?: Record<string, string> };
+    if (account.data?.["config.memo_required"] === "MQ==") {
+      return {
+        status: "blocked",
+        code: "exchange_memo",
+        headline: "Blocked",
+        detail: BLOCKED_MEMO_FLAG_DETAIL,
       };
     }
     return {

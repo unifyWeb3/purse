@@ -98,6 +98,7 @@ export function FixAddress({ run, entry, onFixed }: { run: Run; entry: Entry; on
         <span>New address for {entry.label} (starts with G or M)</span>
         <input
           id={inputId}
+          type="text"
           className="mono"
           value={value}
           onChange={(ev) => {
@@ -116,6 +117,13 @@ export function FixAddress({ run, entry, onFixed }: { run: Run; entry: Entry; on
           : "Your wallet signs this change on-chain. "}
         The address is checked first. Nothing is paid until you pay; this winner then joins the next payment.
       </p>
+      {isDemo && deployment.sampleWinners?.walletC && value === "" ? (
+        <div>
+          <button type="button" className="btn small" onClick={() => setValue(deployment.sampleWinners?.walletC ?? "")}>
+            Use a sample wallet
+          </button>
+        </div>
+      ) : null}
       {error ? <span className="err" role="alert">{error}</span> : null}
       <div className="row">
         <button type="submit" className="btn small" disabled={busy !== null || value.trim() === ""}>

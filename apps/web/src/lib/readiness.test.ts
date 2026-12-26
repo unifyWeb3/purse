@@ -21,7 +21,7 @@ describe("address check", () => {
     const r = await checkDestination(entry({ kind: "wallet", address: w.exchangeBlocked }), { ...opts(200), fetchImpl: (async () => { called = true; return new Response("{}"); }) as typeof fetch });
     expect(r.status).toBe("blocked");
     expect(r.status === "blocked" && r.code).toBe("exchange_memo");
-    expect(r.status === "blocked" && r.detail).toContain("Known exchange deposit address");
+    expect(r.status === "blocked" && r.detail).toContain("This is an exchange deposit address");
     expect(called).toBe(false);
   });
 
@@ -44,6 +44,18 @@ describe("address check", () => {
   it("muxed (not listed) is ready with the honest copy", async () => {
     const r = await checkDestination(entry({ kind: "muxed", address: w.walletB, id: 1n }), opts(200));
     expect(r.status === "ready" && r.headline).toBe("Muxed address accepted — the payout carries its ID.");
+  });
+
+  it("an account that sets Stellar's memo-required flag is blocked, unless paid through its muxed address", async () => {
+    const flagged = { ...opts(200), fetchImpl: (async () => new Response(JSON.stringify({ data: { "config.memo_required": "MQ==" } }))) as typeof fetch };
+    const g = await checkDestination(entry({ kind: "wallet", address: w.walletA }), flagged);
+    expect(g.status === "blocked" && g.code).toBe("exchange_memo");
+    expect((await checkDestination(entry({ kind: "muxed", address: w.walletA, id: 5n }), flagged)).status).toBe("ready");
+  });
+
+  it("a muxed address on a missing account is blocked, so it cannot fail the whole round", async () => {
+    const r = await checkDestination(entry({ kind: "muxed", address: w.walletB, id: 1n }), opts(404));
+    expect(r.status === "blocked" && r.code).toBe("account_not_found");
   });
 
   it("claim entries are ready until their deadline", async () => {

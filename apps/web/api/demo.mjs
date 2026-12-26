@@ -49779,7 +49779,8 @@ function memoEntryFor(address) {
 }
 
 // src/lib/readiness.ts
-var BLOCKED_EXCHANGE_DETAIL = "Known exchange deposit address \u2014 contract payouts can't include the memo exchanges require. Use a claim link or a personal wallet.";
+var BLOCKED_EXCHANGE_DETAIL = "This is an exchange deposit address. It needs a memo, which this payment can't carry, so the money could be lost. Ask for a personal wallet address.";
+var BLOCKED_MEMO_FLAG_DETAIL = "This account says it needs a memo, which this payment can't carry. Ask for its M\u2026 address or a personal wallet address.";
 var BLOCKED_NOT_FOUND_DETAIL = "This account doesn't exist yet. Ask them to fund it, or use a claim link.";
 var MUXED_READY_DETAIL = "Muxed address accepted \u2014 the payout carries its ID.";
 var CHECK_ERROR_HEADLINE = "Could not check \u2014 Retry";
@@ -49834,14 +49835,6 @@ async function checkDestination(entry, opts) {
       meta: listed?.name ? `Listed as ${listed.name} in the memo-required directory.` : "Listed in the memo-required directory."
     };
   }
-  if (destination.kind === "muxed") {
-    return {
-      status: "ready",
-      code: "muxed_ok",
-      headline: MUXED_READY_DETAIL,
-      detail: `Pays account ${shortAddress(destination.address)} with ID ${destination.id.toString()} in the transfer, so the receiver can tell whose money it is.`
-    };
-  }
   try {
     const res = await fetchImpl(
       `${opts.horizonUrl.replace(/\/+$/, "")}/accounts/${encodeURIComponent(destination.address)}`,
@@ -49861,6 +49854,23 @@ async function checkDestination(entry, opts) {
         code: "network",
         headline: CHECK_ERROR_HEADLINE,
         detail: `${CHECK_ERROR_DETAIL} The account service answered with status ${res.status}.`
+      };
+    }
+    if (destination.kind === "muxed") {
+      return {
+        status: "ready",
+        code: "muxed_ok",
+        headline: MUXED_READY_DETAIL,
+        detail: `Pays account ${shortAddress(destination.address)} with ID ${destination.id.toString()} in the transfer, so the receiver can tell whose money it is.`
+      };
+    }
+    const account = await res.json();
+    if (account.data?.["config.memo_required"] === "MQ==") {
+      return {
+        status: "blocked",
+        code: "exchange_memo",
+        headline: "Blocked",
+        detail: BLOCKED_MEMO_FLAG_DETAIL
       };
     }
     return {

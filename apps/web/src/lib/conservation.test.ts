@@ -63,7 +63,7 @@ describe("computeConservation", () => {
       ],
     });
     expect(c).toMatchObject({ state: "balanced", fundedStroops: 225n, paidStroops: 140n, heldStroops: 25n, returnedStroops: 60n });
-    expect(conservationText(c)).toBe("Funded 0.0000225 XLM = paid 0.0000140 + held for claims 0.0000025 + returned 0.0000060");
+    expect(conservationText(c)).toBe("Sent 0.0000225 XLM = paid 0.0000140 + held for claims 0.0000025 + returned 0.0000060");
   });
 
   it("reports a mismatch when funding and payouts disagree (never forces a check mark)", () => {

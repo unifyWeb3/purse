@@ -128,6 +128,9 @@ input[aria-invalid="true"] { border-color: var(--bad); }
 
 .big { font-size: 32px; font-weight: 600; line-height: 1.2; }
 .claim-amount { font-size: 32px; font-weight: 600; line-height: 1.2; }
+.claim-amount.num { text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.strip .value.num { text-align: left; }
+@media (max-width: 600px) { th, td { padding-left: var(--s1, 8px); padding-right: var(--s1, 8px); } .hide-narrow { display: none; } }
 .claim-wrap { max-width: 640px; margin: 0 auto; }
 
 .steps { display: flex; gap: var(--s3); flex-wrap: wrap; }

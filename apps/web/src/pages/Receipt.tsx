@@ -16,6 +16,7 @@ import { runOrigin } from "../lib/client";
 import { describeRefusal } from "../lib/refusal";
 import { getRunTxs, refusalTxHashes, type RunTxs } from "../lib/runTxs";
 import { deployedContractId, deployment } from "../deployment";
+import { limitDuration } from "../lib/limits";
 import { ClaimLinkActions } from "../components/ClaimLinkActions";
 import { usdByOutcome } from "../lib/conservation";
 
@@ -60,6 +61,7 @@ function Receipt({ run, reload }: { run: Run; reload: () => void }) {
   const contractUrl = contractExplorerUrl(deployedContractId());
   const totals = totalsAcrossRounds(receipts);
   const usd = usdByOutcome(run.entries);
+  const isRefusalExample = deployment.refusalRunId != null && run.id === BigInt(deployment.refusalRunId);
 
   const status =
     state === "full"
@@ -91,14 +93,18 @@ function Receipt({ run, reload }: { run: Run; reload: () => void }) {
         {rounds > 0 ? (
           <p>
             <strong className="num">{formatUsdCents(totals.usdCents)}</strong> converted · <strong className="num">{formatXlm(totals.stroops)} XLM</strong>
-            {rounds === 1 ? <> · median <span className="num">{formatRate(receipts[0].rate.medianPrice)}</span> XLM/USD</> : <> · {rounds} rounds, each at its own median</>}
+            {rounds === 1 ? <> · midpoint <span className="num">{formatRate(receipts[0].rate.medianPrice)}</span> XLM/USD</> : <> · {rounds} rounds, each at its own price</>}
             <span className="muted"> · {formatUsdCents(usd.paid)} paid out{usd.held > 0n ? `, ${formatUsdCents(usd.held)} held for claim links` : ""}{usd.returned > 0n ? `, ${formatUsdCents(usd.returned)} returned` : ""}</span>
           </p>
         ) : (
           <p className="muted">Run total {formatUsdCents(run.totalUsdCents)}.</p>
         )}
         <ConservationLine run={run} />
-        {state !== "full" ? (
+        {isRefusalExample ? (
+          <p className="muted">
+            A test on purpose: the RedStone age limit was set to 1 second to show the contract refusing. The normal limit is {limitDuration(deployment.limits.redstoneMaxAgeSec)}, and it was restored right after.
+          </p>
+        ) : state !== "full" ? (
           <p className="muted">
             {state === "part" ? `${waiting.length} ${waiting.length === 1 ? "winner is" : "winners are"} still waiting. ` : ""}
             <Link to={`/run/${run.id.toString()}/check`}>{state === "part" ? "Fix addresses and pay the rest" : "Check addresses and pay"}</Link>
@@ -134,12 +140,12 @@ function Receipt({ run, reload }: { run: Run; reload: () => void }) {
           <table aria-label="Payouts">
             <thead>
               <tr>
-                <th>Round</th>
                 <th>Winner</th>
-                <th className="num">USD</th>
-                <th className="num">XLM at median</th>
-                <th>Received at</th>
                 <th>Status</th>
+                <th className="num">USD</th>
+                <th className="num">XLM</th>
+                <th>Received at</th>
+                <th>Round</th>
                 <th>Tx</th>
               </tr>
             </thead>
@@ -153,8 +159,12 @@ function Receipt({ run, reload }: { run: Run; reload: () => void }) {
                 const expired = e.status === "held" && e.destination.kind === "claim" && now > e.deadline;
                 return (
                   <tr key={e.index}>
-                    <td>{round !== null ? roundLabel(round) : <span className="muted">—</span>}</td>
                     <td>{e.label}</td>
+                    <td>
+                      <Chip tone={st.tone}>{st.label}</Chip>
+                      {expired ? <div className="small muted">expired {formatUtcDeadline(e.deadline)}</div> : null}
+                      {e.status === "claimed" ? <div className="small muted">{formatUtcDateTime(e.claimedAt)}</div> : null}
+                    </td>
                     <td className="num">{formatCentsPlain(e.usdCents)}</td>
                     <td className="num">{hasXlm ? formatXlm(e.stroops) : <span className="muted">not paid</span>}</td>
                     <td>
@@ -169,11 +179,7 @@ function Receipt({ run, reload }: { run: Run; reload: () => void }) {
                         </div>
                       ) : null}
                     </td>
-                    <td>
-                      <Chip tone={st.tone}>{st.label}</Chip>
-                      {expired ? <div className="small muted">expired {formatUtcDeadline(e.deadline)}</div> : null}
-                      {e.status === "claimed" ? <div className="small muted">{formatUtcDateTime(e.claimedAt)}</div> : null}
-                    </td>
+                    <td style={{ whiteSpace: "nowrap" }}>{round !== null ? roundLabel(round) : <span className="muted">—</span>}</td>
                     <td>
                       {tx ? <TxLink hash={tx} /> : <span className="muted">—</span>}
                       {e.status === "held" && !expired ? (
