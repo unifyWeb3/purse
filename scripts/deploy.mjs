@@ -107,6 +107,7 @@ async function verifyDeployment(deployment, admin) {
   const client = new PurseClient({ contractId: deployment.contractId });
   const cfg = await client.getConfig();
   assert.equal(cfg.admin, admin, "config.admin mismatch");
+  assert.ok(cfg.nextRunId >= BigInt(deployment.firstRunId ?? 1), "config.next_run_id is below this contract's first run number");
   assert.equal(cfg.reflector, REFLECTOR, "config.reflector mismatch");
   assert.equal(cfg.redstone, REDSTONE, "config.redstone mismatch");
   assert.equal(cfg.xlmSac, XLM_SAC, "config.xlmSac mismatch");
@@ -115,6 +116,50 @@ async function verifyDeployment(deployment, admin) {
   assert.equal(cfg.maxDivergenceBps, DEFAULT_LIMITS.maxDivergenceBps, "max_divergence_bps mismatch");
   console.log("Verified deployed config:", toJson(cfg));
   return cfg;
+}
+
+/**
+ * What the replaced contract leaves behind. Its runs keep their numbers, links and prizes,
+ * so the app needs to know where they are.
+ */
+async function carryOver(existing) {
+  if (!existing.contractId) return { firstRunId: 1, previousContracts: [], txs: {} };
+  const { PurseClient } = await loadClientModule();
+  const { nextRunId } = await new PurseClient({ contractId: existing.contractId }).getConfig();
+  const { wasmUpload, ...txs } = existing.txs ?? {};
+  return {
+    // The next thousand, with room for runs still being made on the old contract.
+    firstRunId: Math.ceil((Number(nextRunId) + 100) / 1000) * 1000 + 1,
+    previousContracts: [
+      {
+        contractId: existing.contractId,
+        wasmHash: existing.wasmHash,
+        firstRunId: existing.firstRunId ?? 1,
+        demoRunId: existing.demoRunId,
+        refusalRunId: existing.refusalRunId,
+        deployedAt: existing.deployedAt,
+        deployTxHash: existing.deployTxHash,
+        wasmUploadTxHash: wasmUpload ?? null,
+      },
+      ...(existing.previousContracts ?? []),
+    ],
+    txs,
+  };
+}
+
+/**
+ * Keep the contract and its code for 180 days from the start. Every write after this tops
+ * them up, but the first 180 days of code cost about 50 XLM, so the deployer pays that.
+ */
+function keepFor180Days(contractId, wasmHash) {
+  for (const target of [["--id", contractId], ["--wasm-hash", wasmHash]]) {
+    const { stdout, stderr } = runCli(
+      "stellar",
+      ["contract", "extend", ...target, "--ledgers-to-extend", "3110000", "--durability", "persistent", "--network", NETWORK, "--source", "purse-admin"],
+      { timeoutMs: 120_000 },
+    );
+    console.log(`Extended ${target.join(" ")}: ${`${stdout} ${stderr}`.replace(/\s+/g, " ").trim()}`);
+  }
 }
 
 async function main() {
@@ -138,7 +183,8 @@ async function main() {
     return;
   }
 
-  console.log(`Deploying to ${NETWORK} from purse-admin…`);
+  const { firstRunId, previousContracts, txs } = await carryOver(existing);
+  console.log(`Deploying to ${NETWORK} from purse-admin, first run number ${firstRunId}…`);
   const deployRes = runCli(
     "stellar",
     [
@@ -159,6 +205,8 @@ async function main() {
       REDSTONE,
       "--xlm_sac",
       XLM_SAC,
+      "--first_run_id",
+      String(firstRunId),
     ],
     { timeoutMs: 300_000 },
   );
@@ -176,6 +224,8 @@ async function main() {
     friendbotUrl: "https://friendbot.stellar.org",
     contractId,
     wasmHash,
+    firstRunId,
+    previousContracts,
     admin,
     reflector: REFLECTOR,
     redstone: REDSTONE,
@@ -190,7 +240,7 @@ async function main() {
     sampleWinners: existing.sampleWinners ?? null,
     memoList: existing.memoList ?? null,
     refusalRun: null,
-    txs: wasmUploadTxHash ? { wasmUpload: wasmUploadTxHash } : {},
+    txs: wasmUploadTxHash ? { ...txs, wasmUpload: wasmUploadTxHash } : txs,
   };
   if (deployment.sampleWinners && !deployment.sampleWinners.walletC) {
     deployment.sampleWinners.walletC = await createFundedWallet();
@@ -202,6 +252,7 @@ async function main() {
     );
   }
   writeDeployment(deployment);
+  keepFor180Days(contractId, wasmHash);
 
   // Generate typed bindings for the freshly deployed contract, then verify via the facade.
   generateBindings({ contractId });

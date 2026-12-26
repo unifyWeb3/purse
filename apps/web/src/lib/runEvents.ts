@@ -1,5 +1,5 @@
 import { nativeToScVal, rpc, scValToNative } from "@stellar/stellar-sdk";
-import type { Run } from "@purse/client";
+import { contractForRun, type Run } from "@purse/client";
 import { deployment } from "../deployment";
 
 /** Transactions of a run, read from the contract's events. Lists are oldest first. */
@@ -49,7 +49,7 @@ export async function fetchRunTxs(run: Pick<Run, "id" | "createdAt">): Promise<C
   const startLedger = Math.max(health.oldestLedger + 1, estimate);
 
   const id = nativeToScVal(run.id, { type: "u64" }).toXdr("base64");
-  const filters: rpc.Api.EventFilter[] = [{ type: "contract", contractIds: [deployment.contractId!], topics: [["*", id], ["*", id, "*"]] }];
+  const filters: rpc.Api.EventFilter[] = [{ type: "contract", contractIds: [contractForRun(run.id).contractId], topics: [["*", id], ["*", id, "*"]] }];
   const events: RunEvent[] = [];
   let cursor: string | undefined;
   for (let page = 0; page < MAX_PAGES; page++) {

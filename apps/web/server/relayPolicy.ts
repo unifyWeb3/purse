@@ -1,5 +1,5 @@
 import { Address, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
-import { retryRead } from "@purse/client";
+import { purseContracts, retryRead } from "@purse/client";
 import { CLAIM_ACCOUNT_WASM_HASH } from "../src/constants";
 import { deployment } from "../src/deployment";
 
@@ -25,7 +25,7 @@ export const codeHashOnChain: CodeHashOf = (contractId) =>
 /**
  * The relayer key pays network fees, so it only sponsors what a winner needs:
  *   1. creating the passkey smart account,
- *   2. that account claiming a prize from this Purse contract,
+ *   2. that account claiming a prize from a Purse contract (this one or an earlier one),
  *   3. that account sending its XLM on.
  * For 2 and 3 the acting contract must run the passkey account's code, not just look
  * like one. Everything else is refused before it reaches the relayer.
@@ -50,7 +50,7 @@ function actingAccount(funcBase64: string): string | null {
     const contract = Address.fromScAddress(contractAddress).toString();
     const name = Buffer.from(functionName.bytes).toString("utf8");
     if (args.length !== 3) return null;
-    if (name === "execute" && scValToNative(args[0]) === deployment.contractId && scValToNative(args[1]) === "claim") return contract;
+    if (name === "execute" && purseContracts.some((c) => c.contractId === scValToNative(args[0])) && scValToNative(args[1]) === "claim") return contract;
     if (name === "transfer" && contract === deployment.xlmSac) {
       const from = String(scValToNative(args[0]));
       return from.startsWith("C") ? from : null;

@@ -1,6 +1,7 @@
 import { Buffer } from "buffer";
 import { SentTransaction } from "@stellar/stellar-sdk/contract";
 import deploymentJson from "../../../deployments/testnet.json";
+import { contractForRun, purseContracts } from "./contracts";
 import { Client as GeneratedClient } from "./generated/index";
 import {
   buildClaimMessage,
@@ -13,6 +14,7 @@ import {
 
 export { buildClaimMessage, encodeMuxedAddress, parseMuxedAddress, stroopsForUsdCents, bytesToHex, hexToBytes };
 export * as generated from "./generated/index";
+export { contractForRun, purseContracts, type PurseContract } from "./contracts";
 export { default as deployment } from "../../../deployments/testnet.json";
 
 // ---------------------------------------------------------------------------
@@ -508,7 +510,22 @@ export class PurseClient {
     this.gen = new GeneratedClient({ contractId, rpcUrl, networkPassphrase } as any);
   }
 
-  private genForSigner(publicKey: string): any {
+  /**
+   * Where a call about this run goes. A client for the app's own contract also reaches
+   * runs kept by earlier ones; a client given some other contract stays with it.
+   */
+  private contractFor(runId?: bigint): string {
+    if (runId === undefined || !purseContracts.some((c) => c.contractId === this.contractId)) return this.contractId;
+    return contractForRun(runId).contractId;
+  }
+
+  private reader(runId: bigint): any {
+    const contractId = this.contractFor(runId);
+    if (contractId === this.contractId) return this.gen;
+    return new GeneratedClient({ contractId, rpcUrl: this.config.rpcUrl, networkPassphrase: this.config.networkPassphrase } as any);
+  }
+
+  private genForSigner(publicKey: string, runId?: bigint): any {
     if (!this.options.signTransaction) {
       throw new Error("PurseClient: signTransaction option is required for signing methods");
     }
@@ -526,7 +543,7 @@ export class PurseClient {
       return { signedTxXdr: res.signedTxXdr };
     };
     return new GeneratedClient({
-      contractId: this.contractId,
+      contractId: this.contractFor(runId),
       rpcUrl: this.config.rpcUrl,
       networkPassphrase: this.config.networkPassphrase,
       publicKey,
@@ -552,8 +569,9 @@ export class PurseClient {
   private async submit<T>(
     publicKey: string,
     call: (gen: any) => Promise<any>,
+    runId?: bigint,
   ): Promise<{ result: T; txHash: string }> {
-    const gen = this.genForSigner(publicKey);
+    const gen = this.genForSigner(publicKey, runId);
     const tries = this.resendRejected ? 3 : 1;
     for (let attempt = 1; ; attempt++) {
       // Building only loads the account and simulates, so it is always safe to repeat.
@@ -577,7 +595,7 @@ export class PurseClient {
   }
 
   async getRun(runId: bigint): Promise<Run | null> {
-    const raw = await this.read<any>(() => this.gen.get_run({ run_id: BigInt(runId) }));
+    const raw = await this.read<any>(() => this.reader(BigInt(runId)).get_run({ run_id: BigInt(runId) }));
     if (raw === undefined || raw === null) return null;
     return normalizeRun(raw);
   }
@@ -609,6 +627,7 @@ export class PurseClient {
         run_id: BigInt(params.runId),
         entry_indices: params.entryIndices.map((i) => Number(i)),
       }),
+      BigInt(params.runId),
     );
     return { outcome: normalizePayOutcome(result), txHash };
   }
@@ -620,6 +639,7 @@ export class PurseClient {
   }): Promise<{ stroops: bigint; txHash: string }> {
     const { result, txHash } = await this.submit<any>(params.organizer, (gen) =>
       gen.reclaim({ run_id: BigInt(params.runId), entry_index: Number(params.entryIndex) }),
+      BigInt(params.runId),
     );
     return { stroops: toBigInt(result, "reclaimed stroops"), txHash };
   }
@@ -648,6 +668,7 @@ export class PurseClient {
         destination: params.destination,
         signature: Buffer.from(signature),
       }),
+      BigInt(params.runId),
     );
     return { stroops: toBigInt(result, "claimed stroops"), txHash };
   }
@@ -683,6 +704,7 @@ export class PurseClient {
         destination,
         deadline: BigInt(deadline),
       }),
+      BigInt(params.runId),
     );
     return { txHash };
   }

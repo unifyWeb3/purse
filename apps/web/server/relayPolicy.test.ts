@@ -27,6 +27,11 @@ describe("relay sponsorship policy", () => {
     expect(await isSponsoredCall(CREATE_ACCOUNT)).toBe(true);
     // The claim fixture targets the contract it was captured on; rebuild it for the current one.
     expect(await isSponsoredCall(invoke(ACCOUNT, "execute", [address(deployment.contractId!), symbol("claim"), none]))).toBe(true);
+    // Prizes held by an earlier contract stay claimable from their links.
+    for (const { contractId } of deployment.previousContracts ?? []) {
+      expect(await isSponsoredCall(invoke(ACCOUNT, "execute", [address(contractId), symbol("claim"), none]))).toBe(true);
+      expect(await isSponsoredCall(invoke(ACCOUNT, "execute", [address(contractId), symbol("create_run"), none]))).toBe(false);
+    }
     expect(xdr.HostFunction.fromXdr(CLAIM, "base64").type).toBe("hostFunctionTypeInvokeContract");
   });
 

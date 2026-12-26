@@ -1,5 +1,5 @@
 import { Link, useParams } from "react-router-dom";
-import type { Entry, Run } from "@purse/client";
+import { contractForRun, type Entry, type Run } from "@purse/client";
 import { RunGate } from "../components/RunGate";
 import { RateProofTable } from "../components/Oracle";
 import { ConservationLine } from "../components/Conservation";
@@ -16,7 +16,7 @@ import { runOrigin } from "../lib/client";
 import { describeRefusal } from "../lib/refusal";
 import { useRunTxs } from "../hooks/useRunTxs";
 import { refusalTxHashes, type RunTxs } from "../lib/runTxs";
-import { deployedContractId, deployment } from "../deployment";
+import { deployedContractId, deployment, isRecordedRun, isRefusalExample } from "../deployment";
 import { limitDuration } from "../lib/limits";
 import { LinkSource } from "../components/LinkSource";
 import { CheckReceipt } from "../components/CheckReceipt";
@@ -41,8 +41,6 @@ function Received({ entry }: { entry: Entry }) {
   return <span className="muted">claim link (not funded)</span>;
 }
 
-const recordedDemoRunId = deployment.demoRunId == null ? null : BigInt(deployment.demoRunId);
-
 function entryTx(entry: Entry, txs: RunTxs, round: number | null, totalRounds: number): string | undefined {
   if (entry.status === "claimed") return txs.claims[String(entry.index)];
   if (entry.status === "reclaimed") return txs.reclaims[String(entry.index)];
@@ -61,10 +59,11 @@ function Receipt({ run, reload }: { run: Run; reload: () => void }) {
   const now = Math.floor(Date.now() / 1000);
   const waiting = pendingEntries(run);
   const winnersPaid = run.entries.length - waiting.length;
-  const contractUrl = contractExplorerUrl(deployedContractId());
+  const contract = contractForRun(run.id).contractId;
+  const contractUrl = contractExplorerUrl(contract);
   const totals = totalsAcrossRounds(receipts);
   const usd = usdByOutcome(run.entries);
-  const isRefusalExample = deployment.refusalRunId != null && run.id === BigInt(deployment.refusalRunId);
+  const refusedOnPurpose = isRefusalExample(run.id);
 
   const status =
     state === "full"
@@ -103,7 +102,7 @@ function Receipt({ run, reload }: { run: Run; reload: () => void }) {
           <p className="muted">Run total {formatUsdCents(run.totalUsdCents)}.</p>
         )}
         <ConservationLine run={run} />
-        {isRefusalExample ? (
+        {refusedOnPurpose ? (
           <p className="muted">
             A test on purpose: the RedStone age limit was set to 1 second to show the contract refusing. The normal limit is {limitDuration(deployment.limits.redstoneMaxAgeSec)}, and it was restored right after.
           </p>
@@ -188,7 +187,7 @@ function Receipt({ run, reload }: { run: Run; reload: () => void }) {
                       {e.status === "held" && !expired ? (
                         <ClaimLinkActions runId={run.id} entry={e} />
                       ) : null}
-                      {expired && run.id !== recordedDemoRunId ? <ReclaimButton run={run} entry={e} onDone={reload} /> : null}
+                      {expired && !isRecordedRun(run.id) ? <ReclaimButton run={run} entry={e} onDone={reload} /> : null}
                     </td>
                   </tr>
                 );
@@ -199,7 +198,7 @@ function Receipt({ run, reload }: { run: Run; reload: () => void }) {
         {contractUrl ? (
           <div className="panel-body small muted" style={{ borderTop: "1px solid var(--border)" }}>
             {rounds > 0 || run.refusals.length > 0 ? <LinkSource source={txs.source} hasLinks={txs.pays.length > 0 || txs.refusalTxs.length > 0 || txs.pay !== undefined} /> : null}
-            Every payment and refusal is also an event on the <a href={contractUrl} target="_blank" rel="noreferrer noopener">Purse contract</a>.
+            Every payment and refusal is also an event on the <a href={contractUrl} target="_blank" rel="noreferrer noopener">{contract === deployedContractId() ? "Purse contract" : "earlier Purse contract that holds this run"}</a>.
           </div>
         ) : null}
       </section>

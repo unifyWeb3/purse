@@ -1,5 +1,5 @@
 import { scValToNative, xdr } from "@stellar/stellar-sdk";
-import type { Run } from "@purse/client";
+import { contractForRun, type Run } from "@purse/client";
 import { deployment } from "../deployment";
 import type { ChainRunTxs } from "./runEvents";
 
@@ -34,7 +34,7 @@ const toStroops = (amount: string) => {
 };
 
 export async function fetchRunHistory(run: HistoryRun, fetchImpl: Fetch = fetch): Promise<ChainRunTxs> {
-  const contract = deployment.contractId;
+  const contract = contractForRun(run.id).contractId;
   const get = async <T>(path: string): Promise<T> => {
     const res = await fetchImpl(`${deployment.horizonUrl}${path}`, { headers: { Accept: "application/json" } });
     if (!res.ok) throw new Error(`Horizon answered ${res.status}`);

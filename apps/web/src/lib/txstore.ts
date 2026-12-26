@@ -1,5 +1,5 @@
+import { contractForRun } from "@purse/client";
 import { TX_STORE_PREFIX } from "../constants";
-import { deployment } from "../deployment";
 import { isTxHash } from "./explorer";
 
 /**
@@ -29,7 +29,8 @@ export interface AddressFix {
   from: string;
 }
 
-const TX_STORE_KEY = `${TX_STORE_PREFIX}${deployment.contractId ?? "none"}`;
+/** One store per contract. Run numbers are never reused, but a copy of the app may point at another contract. */
+const storeKey = (runId: bigint | string | number) => `${TX_STORE_PREFIX}${contractForRun(runId).contractId}`;
 
 type TxStore = Record<string, RunTxRecord>;
 
@@ -41,10 +42,10 @@ function storageAvailable(): boolean {
   }
 }
 
-function readAll(): TxStore {
+function readAll(storageKey: string): TxStore {
   if (!storageAvailable()) return {};
   try {
-    const raw = window.localStorage.getItem(TX_STORE_KEY);
+    const raw = window.localStorage.getItem(storageKey);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as unknown;
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
@@ -54,17 +55,17 @@ function readAll(): TxStore {
   }
 }
 
-function writeAll(store: TxStore): void {
+function writeAll(storageKey: string, store: TxStore): void {
   if (!storageAvailable()) return;
   try {
-    window.localStorage.setItem(TX_STORE_KEY, JSON.stringify(store));
+    window.localStorage.setItem(storageKey, JSON.stringify(store));
   } catch {
     // Local storage can be full or disabled; explorer links are best-effort.
   }
 }
 
 export function getLocalRunTxs(runId: bigint | string | number): RunTxRecord {
-  const record = readAll()[String(runId)];
+  const record = readAll(storeKey(runId))[String(runId)];
   if (!record || typeof record !== "object") return {};
   return {
     create: isTxHash(record.create) ? record.create : undefined,
@@ -96,7 +97,7 @@ function filterHashMap(value: unknown): Record<string, string> {
 }
 
 function mutate(runId: bigint | string | number, fn: (record: RunTxRecord) => void): void {
-  const all = readAll();
+  const all = readAll(storeKey(runId));
   const key = String(runId);
   const existing = all[key] && typeof all[key] === "object" ? all[key] : {};
   const record: RunTxRecord = {
@@ -110,7 +111,7 @@ function mutate(runId: bigint | string | number, fn: (record: RunTxRecord) => vo
   };
   fn(record);
   all[key] = record;
-  writeAll(all);
+  writeAll(storeKey(runId), all);
 }
 
 export function recordRunTx(runId: bigint | string | number, hash: string): void {

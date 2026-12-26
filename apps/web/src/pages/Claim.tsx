@@ -1,11 +1,11 @@
 import { roundByEntry } from "../lib/rounds";
 import { useRef, useState } from "react";
 import { useLocation, useParams } from "react-router-dom";
-import type { Entry, Run } from "@purse/client";
+import { contractForRun, type Entry, type Run } from "@purse/client";
 import { RunGate, NoRun } from "../components/RunGate";
 import { ContractLink, Notice, TxLink } from "../components/ui";
 import { SendPrize } from "../components/SendPrize";
-import { deployment, deployedContractId } from "../deployment";
+import { deployment } from "../deployment";
 import { buildClaimArgs, claimSecretMatchesPubkey, parseClaimSecretFromHash, signClaimMessage } from "../lib/claim";
 import { browserSupportsPasskeys, classifyClaimError, CLAIM_ERROR_COPY, type ClaimErrorCopy } from "../lib/claimErrors";
 import { parseEntryIndexParam } from "../lib/client";
@@ -66,8 +66,8 @@ function ClaimView({ run, entry, secret, reload }: { run: Run; entry: Entry; sec
       setError({ kind: "unsupported", title: "Passkeys aren't available here", message: CLAIM_ERROR_COPY.unsupported, canRetry: false });
       return;
     }
-    const purse = deployedContractId();
-    if (!purse || !secret) return;
+    if (!secret) return;
+    const purse = contractForRun(run.id).contractId;
     try {
       if (!handle.current) {
         handle.current = { kit: await createPasskeyKit(), contractId: null };

@@ -6,7 +6,7 @@
  */
 import { Keypair, TransactionBuilder } from "@stellar/stellar-sdk";
 import { PurseClient, type Destination, type Run, type PayOutcome } from "@purse/client";
-import { deployment, deployedContractId } from "../src/deployment";
+import { deployment, deployedContractId, isRecordedRun } from "../src/deployment";
 import { claimPubkeyHexForSecret } from "../src/lib/claim";
 import { parseMuxedAddress } from "@purse/client/encoding";
 import { parseAddressInput } from "../src/lib/address";
@@ -256,10 +256,6 @@ async function fixAction(ops: DemoOps, body: Record<string, unknown>): Promise<R
 
   const { txHash } = await ops.setDestination(runId, idx, parsed.destination);
   return json(200, { txHash });
-}
-
-function isRecordedRun(runId: bigint): boolean {
-  return [deployment.demoRunId, deployment.refusalRunId].some((id) => id != null && BigInt(id) === runId);
 }
 
 async function reclaimAction(ops: DemoOps, body: Record<string, unknown>): Promise<Response> {

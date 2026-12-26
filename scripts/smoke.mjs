@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { Account, Address, Contract, Networks, TransactionBuilder, rpc, scValToNative } from "@stellar/stellar-sdk";
+import { Account, Address, Contract, Networks, TransactionBuilder, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import {
   ROOT,
   DEFAULT_LIMITS,
@@ -51,10 +51,10 @@ async function verifyTxSuccess(label, hash) {
   });
 }
 
-/** Native XLM (SAC) balance of the Purse contract in stroops, via a read-only simulation. */
-async function contractXlmBalance(dep) {
+/** Native XLM (SAC) balance of a Purse contract in stroops, via a read-only simulation. */
+async function contractXlmBalance(dep, contractId) {
   const server = new rpc.Server(dep.rpcUrl);
-  const op = new Contract(dep.xlmSac).call("balance", new Address(dep.contractId).toScVal());
+  const op = new Contract(dep.xlmSac).call("balance", new Address(contractId).toScVal());
   // Simulation needs any existing source account; use the admin.
   const account = await server.getAccount(dep.admin);
   const tx = new TransactionBuilder(new Account(dep.admin, account.sequenceNumber()), {
@@ -67,6 +67,43 @@ async function contractXlmBalance(dep) {
   const sim = await server.simulateTransaction(tx);
   if (rpc.Api.isSimulationError(sim)) throw new Error(`balance simulation failed: ${sim.error}`);
   return BigInt(scValToNative(sim.result.retval));
+}
+
+/** Days until the network archives a contract's settings, its code and the given runs. */
+async function daysStored(dep, contract, runIds) {
+  const server = new rpc.Server(dep.rpcUrl);
+  const entry = (key) =>
+    xdr.LedgerKey.contractData(
+      new xdr.LedgerKeyContractData({ contract: new Address(contract.contractId).toScAddress(), key, durability: xdr.ContractDataDurability.persistent }),
+    );
+  const keys = [
+    entry(xdr.ScVal.scvLedgerKeyContractInstance()),
+    xdr.LedgerKey.contractCode(new xdr.LedgerKeyContractCode({ hash: Buffer.from(contract.wasmHash, "hex") })),
+    ...runIds.map((id) => entry(xdr.ScVal.scvVec([nativeToScVal("Run", { type: "symbol" }), nativeToScVal(BigInt(id), { type: "u64" })]))),
+  ];
+  const { sequence } = await server.getLatestLedger();
+  const found = await Promise.all(keys.map(async (key) => (await server.getLedgerEntries(key)).entries[0]));
+  return found.map((e) => (e ? (e.liveUntilLedgerSeq - sequence) / 17_280 : 0));
+}
+
+/** Every run on a contract, and whether the XLM it holds is exactly the prizes still unclaimed. */
+async function heldMatchesBalance(client, dep, contractId, firstRunId) {
+  // Someone may be paying a run while we add them up, so look again before calling it wrong.
+  let held;
+  let balance;
+  let runs = [];
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const { nextRunId } = await client.getConfig();
+    const ids = Array.from({ length: Number(nextRunId) - firstRunId }, (_, i) => BigInt(firstRunId + i));
+    runs = [];
+    for (let i = 0; i < ids.length; i += 8) runs.push(...(await Promise.all(ids.slice(i, i + 8).map((id) => client.getRun(id)))));
+    held = runs.flatMap((run) => run?.entries ?? []).reduce((sum, e) => (e.status === "held" ? sum + e.stroops : sum), 0n);
+    balance = await contractXlmBalance(dep, contractId);
+    if (balance === held) break;
+  }
+  assert.ok(runs.every(Boolean), "a run number has no run");
+  assert.equal(balance, held, `contract balance ${balance} != held stroops ${held}`);
+  return `${runs.length} runs, contract holds ${balance} stroops = held claim entries`;
 }
 
 async function main() {
@@ -143,7 +180,6 @@ async function main() {
   await verifyTxSuccess("contract deploy tx confirmed on-chain", deployment.deployTxHash);
 
   // ---- Demo run (fully paid in two rounds) --------------------------------
-  const allDemoRuns = [];
   await verify("demoRunId is recorded and fully paid with two receipts", async () => {
     assert.ok(deployment.demoRunId !== null && deployment.demoRunId !== undefined, "demoRunId is null");
     assert.ok(Number.isInteger(deployment.demoRunId), "demoRunId must be a number");
@@ -263,33 +299,52 @@ async function main() {
     const readme = fs.readFileSync(path.join(ROOT, "README.md"), "utf8");
     const hashes = [...new Set([...readme.matchAll(/\/tx\/([0-9a-f]{64})/g)].map((m) => m[1]))];
     assert.ok(hashes.length > 0, "no transaction links found");
-    const tooBig = deployment.txs?.["18"]?.tooBig; // shown on purpose: 40 winners at once fails
+    // Shown on purpose: 40 winners at once fails.
+    const tooBig = Object.values(deployment.txs).flatMap((t) => (typeof t === "object" && t.tooBig ? [t.tooBig] : []));
     const wrong = [];
     for (const hash of hashes) {
       const { status } = await transactionStatus(hash);
-      if (status !== (hash === tooBig ? "FAILED" : "SUCCESS")) wrong.push(`${short(hash)} ${status}`);
+      if (status !== (tooBig.includes(hash) ? "FAILED" : "SUCCESS")) wrong.push(`${short(hash)} ${status}`);
     }
     assert.deepEqual(wrong, []);
-    return `${hashes.length} transactions${hashes.includes(tooBig) ? ", one of them a failure shown on purpose" : ""}`;
+    return `${hashes.length} transactions${hashes.some((h) => tooBig.includes(h)) ? ", one of them a failure shown on purpose" : ""}`;
   });
 
   // ---- Contract balance --------------------------------------------------
-  await verify("contract XLM balance equals the sum of held stroops across all runs", async () => {
-    // Someone may be paying a run while we add them up, so look again before calling it wrong.
-    let held;
-    let balance;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const { nextRunId } = await client.getConfig();
-      const ids = Array.from({ length: Number(nextRunId) - 1 }, (_, i) => BigInt(i + 1));
-      allDemoRuns.length = 0;
-      for (let i = 0; i < ids.length; i += 8) allDemoRuns.push(...(await Promise.all(ids.slice(i, i + 8).map((id) => client.getRun(id)))));
-      held = allDemoRuns.flatMap((run) => run?.entries ?? []).reduce((sum, e) => (e.status === "held" ? sum + e.stroops : sum), 0n);
-      balance = await contractXlmBalance(deployment);
-      if (balance === held) break;
-    }
-    assert.equal(balance, held, `contract balance ${balance} != held stroops ${held}`);
-    return `${allDemoRuns.length} runs, contract holds ${balance} stroops = held claim entries`;
+  await verify("contract XLM balance equals the sum of held stroops across all runs", () =>
+    heldMatchesBalance(client, deployment, deployment.contractId, deployment.firstRunId ?? 1),
+  );
+
+  // ---- Storage lifetime ---------------------------------------------------
+  await verify("storage: the contract, its code and the example runs are kept long enough", async () => {
+    const [instance, code, demo, refusal] = await daysStored(deployment, deployment, [deployment.demoRunId, deployment.refusalRunId]);
+    const text = `settings ${instance.toFixed(1)}, code ${code.toFixed(1)}, run #${deployment.demoRunId} ${demo.toFixed(1)}, run #${deployment.refusalRunId} ${refusal.toFixed(1)} days left`;
+    // The longest claim deadline is 90 days.
+    assert.ok(Math.min(instance, code) > 90, text);
+    assert.ok(Math.min(demo, refusal) > 0, text);
+    return text;
   });
+
+  // ---- Earlier contracts: their runs keep working ---------------------------
+  for (const old of deployment.previousContracts ?? []) {
+    const name = `earlier contract ${old.contractId.slice(0, 6)}…`;
+    await verify(`${name}: its example runs still open by number, on that contract`, async () => {
+      const direct = new PurseClient({ contractId: old.contractId });
+      const found = [];
+      const last = Number((await direct.getConfig()).nextRunId) - 1;
+      for (const id of Object.keys(deployment.txs).map(Number).filter((n) => n >= old.firstRunId && n <= last)) {
+        const run = await client.getRun(BigInt(id)); // the app's client, which picks the contract
+        assert.ok(run, `run ${id} does not exist`);
+        assert.deepEqual(run, await direct.getRun(BigInt(id)), `run ${id} was read from the wrong contract`);
+        found.push(id);
+      }
+      assert.ok(found.length > 0, "no recorded runs");
+      return `runs ${found.join(", ")}`;
+    });
+    await verify(`${name}: holds exactly its unclaimed prizes`, () =>
+      heldMatchesBalance(new PurseClient({ contractId: old.contractId }), deployment, old.contractId, old.firstRunId),
+    );
+  }
 
   // ---- Refusal run --------------------------------------------------------
   await verify("refusalRunId run exists as created with no receipt and redstone_stale refusal", async () => {

@@ -12,6 +12,9 @@ export interface PurseDeployment {
   horizonUrl: string;
   friendbotUrl?: string;
   contractId: string | null;
+  /** Runs from this number on belong to `contractId`; lower ones to a previous contract. */
+  firstRunId?: number;
+  previousContracts?: Array<{ contractId: string; wasmHash: string; firstRunId: number; demoRunId?: number; refusalRunId?: number }>;
   wasmHash: string | null;
   admin: string | null;
   reflector: string;
@@ -71,6 +74,16 @@ export function demoRunId(): bigint | null {
 
 export function refusalRunId(): bigint | null {
   return deploymentRunId(deployment.refusalRunId);
+}
+
+/** Deliberate refusals recorded as examples, on this contract and earlier ones. */
+export function isRefusalExample(runId: bigint): boolean {
+  return [deployment, ...(deployment.previousContracts ?? [])].some((d) => d.refusalRunId != null && BigInt(d.refusalRunId) === runId);
+}
+
+/** Runs whose transactions are recorded in the deployment file: public evidence, not to be changed. */
+export function isRecordedRun(runId: bigint): boolean {
+  return deployment.txs !== undefined && !Array.isArray(deployment.txs) && String(runId) in deployment.txs;
 }
 
 export function demoOrganizer(): string | null {
