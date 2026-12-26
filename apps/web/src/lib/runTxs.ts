@@ -1,3 +1,4 @@
+import type { Run } from "@purse/client";
 import { deployment } from "../deployment";
 import { getLocalRunTxs, type RunTxRecord } from "./txstore";
 import { isTxHash } from "./explorer";
@@ -143,17 +144,27 @@ export function refusalTxHashes(runId: bigint | number | string, txs: RunTxs, ha
   return out;
 }
 
-/** Prefer what the chain says; keep the known value where the chain no longer has events. */
-export function mergeChainTxs(known: RunTxs, chain: ChainRunTxs): RunTxs {
-  const fixes = { ...known.fixes };
-  for (const [entry, tx] of Object.entries(chain.fixes)) fixes[entry] = { tx, wasListedAs: known.fixes[entry]?.wasListedAs ?? null };
+/** Do these transactions account for everything the contract says happened to the run? */
+export function isComplete(run: Pick<Run, "receipts" | "refusals" | "entries">, txs: ChainRunTxs): boolean {
+  return (
+    txs.create !== undefined &&
+    txs.pays.length === run.receipts.length &&
+    txs.refusalTxs.length === run.refusals.length &&
+    run.entries.every((e) => (e.status !== "claimed" || !!txs.claims[e.index]) && (e.status !== "reclaimed" || !!txs.reclaims[e.index]))
+  );
+}
+
+/** What the network says wins; a saved link only fills a gap. */
+export function mergeChainTxs(saved: RunTxs, chain: ChainRunTxs): RunTxs {
+  const fixes = { ...saved.fixes };
+  for (const [entry, tx] of Object.entries(chain.fixes)) fixes[entry] = { tx, wasListedAs: saved.fixes[entry]?.wasListedAs ?? null };
   return {
-    create: chain.create ?? known.create,
-    pay: known.pay ?? chain.pays[0],
-    pays: chain.pays.length > known.pays.length ? chain.pays : known.pays,
-    refusalTxs: chain.refusalTxs.length > known.refusalTxs.length ? chain.refusalTxs : known.refusalTxs,
-    claims: { ...known.claims, ...chain.claims },
-    reclaims: { ...known.reclaims, ...chain.reclaims },
+    create: chain.create ?? saved.create,
+    pay: chain.pays[0] ?? saved.pay,
+    pays: chain.pays.length >= saved.pays.length ? chain.pays : saved.pays,
+    refusalTxs: chain.refusalTxs.length >= saved.refusalTxs.length ? chain.refusalTxs : saved.refusalTxs,
+    claims: { ...saved.claims, ...chain.claims },
+    reclaims: { ...saved.reclaims, ...chain.reclaims },
     fixes,
   };
 }

@@ -36,9 +36,9 @@ export function SkeletonRows({ rows = 4 }: { rows?: number }) {
   );
 }
 
-export function TxLink({ hash, label = "view ↗" }: { hash: string | null | undefined; label?: string }) {
+export function TxLink({ hash, label = "view ↗", looking = false }: { hash: string | null | undefined; label?: string; looking?: boolean }) {
   const url = txExplorerUrl(hash);
-  if (!url) return <span className="muted">unavailable</span>;
+  if (!url) return <span className="muted">{looking ? "looking up…" : "unavailable"}</span>;
   return (
     <a href={url} target="_blank" rel="noreferrer noopener" title={hash ?? undefined} style={{ whiteSpace: "nowrap" }}>
       {label}

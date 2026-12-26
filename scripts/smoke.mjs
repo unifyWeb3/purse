@@ -2,8 +2,11 @@
 // Read-only smoke check against the live testnet deployment. Requires no env
 // or secrets. Exits 0 only when every assertion passes.
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { Account, Address, Contract, Networks, TransactionBuilder, rpc, scValToNative } from "@stellar/stellar-sdk";
 import {
+  ROOT,
   DEFAULT_LIMITS,
   REDSTONE,
   REFLECTOR,
@@ -255,18 +258,35 @@ async function main() {
     await verifyTxSuccess("demo pay (round 2) tx confirmed on-chain", txs.pay2);
   }
 
+  // ---- README --------------------------------------------------------------
+  await verify("every transaction linked in README.md has the outcome it claims", async () => {
+    const readme = fs.readFileSync(path.join(ROOT, "README.md"), "utf8");
+    const hashes = [...new Set([...readme.matchAll(/\/tx\/([0-9a-f]{64})/g)].map((m) => m[1]))];
+    assert.ok(hashes.length > 0, "no transaction links found");
+    const tooBig = deployment.txs?.["18"]?.tooBig; // shown on purpose: 40 winners at once fails
+    const wrong = [];
+    for (const hash of hashes) {
+      const { status } = await transactionStatus(hash);
+      if (status !== (hash === tooBig ? "FAILED" : "SUCCESS")) wrong.push(`${short(hash)} ${status}`);
+    }
+    assert.deepEqual(wrong, []);
+    return `${hashes.length} transactions${hashes.includes(tooBig) ? ", one of them a failure shown on purpose" : ""}`;
+  });
+
   // ---- Contract balance --------------------------------------------------
   await verify("contract XLM balance equals the sum of held stroops across all runs", async () => {
-    const cfg = config ?? (await client.getConfig());
-    let held = 0n;
-    for (let id = 1n; id < cfg.nextRunId; id++) {
-      allDemoRuns.push(await client.getRun(id));
+    // Someone may be paying a run while we add them up, so look again before calling it wrong.
+    let held;
+    let balance;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const { nextRunId } = await client.getConfig();
+      const ids = Array.from({ length: Number(nextRunId) - 1 }, (_, i) => BigInt(i + 1));
+      allDemoRuns.length = 0;
+      for (let i = 0; i < ids.length; i += 8) allDemoRuns.push(...(await Promise.all(ids.slice(i, i + 8).map((id) => client.getRun(id)))));
+      held = allDemoRuns.flatMap((run) => run?.entries ?? []).reduce((sum, e) => (e.status === "held" ? sum + e.stroops : sum), 0n);
+      balance = await contractXlmBalance(deployment);
+      if (balance === held) break;
     }
-    for (const run of allDemoRuns) {
-      if (!run) continue;
-      for (const e of run.entries) if (e.status === "held") held += e.stroops;
-    }
-    const balance = await contractXlmBalance(deployment);
     assert.equal(balance, held, `contract balance ${balance} != held stroops ${held}`);
     return `${allDemoRuns.length} runs, contract holds ${balance} stroops = held claim entries`;
   });

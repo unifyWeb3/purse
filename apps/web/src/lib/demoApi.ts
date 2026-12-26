@@ -36,7 +36,7 @@ function friendlyDemoError(code: string, status: number, retryAfterSec?: number)
     case "run_over_cap":
       return "The demo only handles runs of $200.00 or less, so it won't act on this one.";
     case "demo_low_funds":
-      return "The demo wallet is being topped up. You can still read the existing receipts, or run npm run demo from the repo.";
+      return "The demo wallet is low on test XLM. You can still read the existing receipts. On your own copy, restart the server to get a fresh wallet.";
     case "entry_not_pending":
       return "One of those winners isn't waiting to be paid anymore. Reload the run.";
     case "entry_not_blocked":

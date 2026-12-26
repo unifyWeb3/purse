@@ -1,4 +1,5 @@
-import { TX_STORE_KEY } from "../constants";
+import { TX_STORE_PREFIX } from "../constants";
+import { deployment } from "../deployment";
 import { isTxHash } from "./explorer";
 
 /**
@@ -27,6 +28,8 @@ export interface AddressFix {
   tx: string;
   from: string;
 }
+
+const TX_STORE_KEY = `${TX_STORE_PREFIX}${deployment.contractId ?? "none"}`;
 
 type TxStore = Record<string, RunTxRecord>;
 

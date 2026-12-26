@@ -3,8 +3,8 @@
 // must be inlined. Output is committed; re-run via `npm run build:api`.
 import { build } from "esbuild";
 import fs from "node:fs";
-import path from "node:path";
 import process from "node:process";
+import { licenseNotices, packageDir } from "./licenses.mjs";
 
 const packages = new Set();
 for (const name of ["send", "demo"]) {
@@ -20,22 +20,14 @@ for (const name of ["send", "demo"]) {
     logLevel: "warning",
   });
   for (const input of Object.keys(metafile.inputs)) {
-    const match = /^(.*node_modules\/(?:@[^/]+\/)?[^/]+)\//.exec(input);
-    if (match) packages.add(match[1]);
+    const dir = packageDir(input);
+    if (dir) packages.add(dir);
   }
 }
 
-// The bundles contain other people's code, so ship their licence texts next to them.
-const notices = [...packages]
-  .map((dir) => ({ dir, ...JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")) }))
-  .sort((a, b) => (a.name < b.name ? -1 : 1))
-  .map(({ dir, name, version, license }) => {
-    const texts = fs.readdirSync(dir).filter((f) => /^(licen[cs]e|notice)/i.test(f)).sort();
-    if (texts.length === 0) throw new Error(`${name} has no licence file; check it before bundling`);
-    return `${"=".repeat(80)}\n${name} ${version} (${license})\n${"=".repeat(80)}\n\n${texts.map((f) => fs.readFileSync(path.join(dir, f), "utf8").trim()).join("\n\n")}\n`;
-  });
+// The committed bundles contain other people's code, so their licence texts ship with them.
 fs.writeFileSync(
   "THIRD_PARTY_LICENSES.txt",
-  `Third-party code included in api/send.mjs and api/demo.mjs.\nWritten by scripts-build-api.mjs. Do not edit.\n\n${notices.join("\n")}`,
+  licenseNotices(packages, "Third-party code included in api/send.mjs and api/demo.mjs.\nWritten by scripts-build-api.mjs. Do not edit."),
 );
 process.stdout.write("api bundles built\n");

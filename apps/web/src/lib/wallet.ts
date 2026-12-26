@@ -1,41 +1,35 @@
 import type { SignTransaction } from "@purse/client";
 
 type WalletKitModule = typeof import("@creit.tech/stellar-wallets-kit");
-type UtilsModule = typeof import("@creit.tech/stellar-wallets-kit/modules/utils");
 
-let kitModulePromise: Promise<{ kit: WalletKitModule; utils: UtilsModule }> | null = null;
-let initialized = false;
+let kitPromise: Promise<WalletKitModule> | null = null;
 
 /**
- * Lazily load Stellar Wallets Kit so its browser bundle only loads when an
- * organizer connects a wallet (never on the judge's wallet-free path).
+ * Load Stellar Wallets Kit only when an organizer connects a wallet. Wallet modules are
+ * named one by one: the kit's "all wallets" list includes a GPL-3.0 package, which can't
+ * be shipped in an MIT app.
  */
-async function loadKit(): Promise<{ kit: WalletKitModule; utils: UtilsModule }> {
-  if (!kitModulePromise) {
-    kitModulePromise = Promise.all([
+function loadKit(): Promise<WalletKitModule> {
+  kitPromise ??= (async () => {
+    const [kit, varial, albedo, hana, rabet] = await Promise.all([
       import("@creit.tech/stellar-wallets-kit"),
-      import("@creit.tech/stellar-wallets-kit/modules/utils"),
-    ]).then(([kit, utils]) => ({ kit, utils }));
-  }
-  return kitModulePromise;
-}
-
-async function initKit(): Promise<{ kit: WalletKitModule; utils: UtilsModule }> {
-  const loaded = await loadKit();
-  if (!initialized) {
-    const { StellarWalletsKit, Networks } = loaded.kit;
-    StellarWalletsKit.init({
-      modules: loaded.utils.defaultModules(),
-      network: Networks.TESTNET,
+      import("@creit.tech/stellar-wallets-kit/modules/varial"),
+      import("@creit.tech/stellar-wallets-kit/modules/albedo"),
+      import("@creit.tech/stellar-wallets-kit/modules/hana"),
+      import("@creit.tech/stellar-wallets-kit/modules/rabet"),
+    ]);
+    kit.StellarWalletsKit.init({
+      modules: [new varial.VarialModule(), new albedo.AlbedoModule(), new hana.HanaModule(), new rabet.RabetModule()],
+      network: kit.Networks.TESTNET,
     });
-    initialized = true;
-  }
-  return loaded;
+    return kit;
+  })();
+  return kitPromise;
 }
 
 /** Open the Stellar Wallets Kit modal and return the connected testnet address. */
 export async function connectWallet(): Promise<{ address: string }> {
-  const { kit } = await initKit();
+  const kit = await loadKit();
   const result = await kit.StellarWalletsKit.authModal();
   const address = typeof result?.address === "string" ? result.address.trim() : "";
   if (!address) throw new Error("The wallet didn't return an address.");
@@ -47,7 +41,7 @@ export async function connectWallet(): Promise<{ address: string }> {
  * wallet the organizer connected through Stellar Wallets Kit.
  */
 export async function createWalletSigner(address: string): Promise<SignTransaction> {
-  const { kit } = await initKit();
+  const kit = await loadKit();
   return async (xdr: string, opts: { address: string; networkPassphrase: string }) => {
     const { signedTxXdr } = await kit.StellarWalletsKit.signTransaction(xdr, {
       networkPassphrase: opts.networkPassphrase,

@@ -14,8 +14,8 @@ export const EXPLORER_BASE = "https://stellar.expert/explorer/testnet";
 /** Smart-account kit relayer proxy route (same-origin server function). */
 export const RELAYER_PROXY_URL = "/api/send";
 
-/** Local-storage key for the last known transaction hashes (never claim secrets). */
-export const TX_STORE_KEY = "purse.tx-hashes.v1";
+/** Local-storage key prefix for known transaction hashes (never claim secrets). One store per contract. */
+export const TX_STORE_PREFIX = "purse.tx-hashes.v2.";
 
 /** Winners paid in one transaction. Keeps the receipt event well inside the network's size limit. */
 export const MAX_WINNERS_PER_ROUND = 20;

@@ -63,7 +63,7 @@ export function Layout({ children }: { children: ReactNode }) {
       </main>
       <footer className="footer">
         <div className="wrap">
-          <span>Testnet only · no real money</span>
+          <span>Testnet only · no real money · <a href="/licenses.txt">Licences</a></span>
           <span>
             Contract:{" "}
             {contract && url ? (

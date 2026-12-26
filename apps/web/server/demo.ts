@@ -40,7 +40,7 @@ export const CLAIM_ENTRY_INDEX = 2;
 export const CLAIM_DEADLINE_SEC = 90 * 24 * 3600;
 export const DEMO_RATE_LIMIT = { limit: 10, windowMs: 10 * 60 * 1000 };
 /** A full demo run costs about 1,050 XLM; below this the demo stops taking new runs. */
-export const MIN_DEMO_BALANCE_XLM = 2_500;
+export const MIN_DEMO_BALANCE_XLM = 2_500n;
 /** Hard per-run cap: pay / fix / reclaim refuse any run worth more than this ($200.00). */
 export const DEMO_RUN_CAP_USD_CENTS = 20_000n;
 /** The one run `create` ever builds is worth exactly this ($120.00). */
@@ -110,7 +110,7 @@ export function createDemoOps(secret: string): DemoOps | null {
       if (!res.ok) return true; // Unknown: let the payment itself decide.
       const account = (await res.json()) as { balances?: Array<{ asset_type: string; balance: string }> };
       const xlm = account.balances?.find((b) => b.asset_type === "native")?.balance ?? "0";
-      return Number(xlm) >= MIN_DEMO_BALANCE_XLM;
+      return BigInt(xlm.split(".")[0]) >= MIN_DEMO_BALANCE_XLM;
     },
     check: async (destination, entry) => {
       const run = () =>

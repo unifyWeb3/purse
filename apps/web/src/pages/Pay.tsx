@@ -6,7 +6,7 @@ import { RunGate } from "../components/RunGate";
 import { RateProofTable, RefusalPanel } from "../components/Oracle";
 import { NotLive } from "../components/Layout";
 import { BackLink, Chip, CopyButton, Notice, Skeleton, TxLink } from "../components/ui";
-import { getClaimLink } from "../lib/claimLinks";
+import { ClaimLinkRow } from "../components/ClaimLinkRow";
 import { isDemoRun } from "../lib/demoRuns";
 import { useRate } from "../hooks/data";
 import { useChecks } from "../hooks/useChecks";
@@ -104,7 +104,7 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
         </Notice>
         {run.receipts.map((receipt, i) => (
           <section key={i} className="stack">
-            <h2 className="eyebrow">{roundLabel(i + 1)} · payment transaction {roundTx(txs, i + 1, run.receipts.length) ? <TxLink hash={roundTx(txs, i + 1, run.receipts.length)} /> : <span className="muted">unavailable in this browser</span>}</h2>
+            <h2 className="eyebrow">{roundLabel(i + 1)} · payment transaction {roundTx(txs, i + 1, run.receipts.length) ? <TxLink hash={roundTx(txs, i + 1, run.receipts.length)} /> : <span className="muted">{txs.source === "looking" ? "looking up…" : "link unavailable"}</span>}</h2>
             <RateProofTable proof={receipt.rate} caption={`${roundLabel(i + 1)} rate proof`} />
           </section>
         ))}
@@ -212,10 +212,7 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
           {claimsToFund.length > 0 ? (
             <Notice tone="warn" title={claimsToFund.length === 1 ? "Save the claim link before you pay" : "Save the claim links before you pay"}>
               {claimsToFund.map((e) => (
-                <span key={e.index} className="row" style={{ marginTop: 8 }}>
-                  <span>{e.label}</span>
-                  {getClaimLink(run.id, e.index) ? <CopyButton text={() => getClaimLink(run.id, e.index) ?? ""} label="Copy claim link" /> : <span className="muted small">Shown once, when you created the run.</span>}
-                </span>
+                <ClaimLinkRow key={e.index} run={run} entry={e} onReplaced={() => { setLinksSaved(false); reload(); }} />
               ))}
               <label className="row" style={{ marginTop: 8 }}>
                 <input type="checkbox" checked={linksSaved} onChange={(ev) => setLinksSaved(ev.target.checked)} />
@@ -266,7 +263,7 @@ function PayoutRows({ run }: { run: Run }) {
                 <td className="num">{e.stroops > 0n ? formatXlm(e.stroops) : <span className="muted">not paid</span>}</td>
                 <td><Chip tone={st.tone}>{st.label}</Chip></td>
                 <td>
-                  {e.status === "paid" ? <TxLink hash={tx} /> : null}
+                  {e.status === "paid" ? <TxLink hash={tx} looking={txs.source === "looking"} /> : null}
                   {e.status === "held" ? <ClaimLinkActions runId={run.id} entryIndex={e.index} label={e.label} /> : null}
                   {e.status === "pending" ? <span className="muted">—</span> : null}
                 </td>

@@ -1,10 +1,11 @@
+import { ClaimLinkRow } from "../components/ClaimLinkRow";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import type { Entry, Run } from "@purse/client";
 import { RunGate } from "../components/RunGate";
 import { MemoAttribution } from "../components/Memo";
 import { FixAddress } from "../components/FixAddress";
-import { Chip, CopyButton, Notice, TxLink } from "../components/ui";
+import { Chip, Notice, TxLink } from "../components/ui";
 import { BackLink } from "../components/ui";
 import { useChecks } from "../hooks/useChecks";
 import { getClaimLink } from "../lib/claimLinks";
@@ -40,7 +41,7 @@ function CheckView({ run, reload }: { run: Run; reload: () => void }) {
   const id = run.id.toString();
   const [fixed, setFixed] = useState<{ label: string; txHash: string } | null>(null);
 
-  const claimEntries = run.entries.filter((e) => e.destination.kind === "claim" && getClaimLink(run.id, e.index));
+  const claimEntries = run.entries.filter((e) => e.destination.kind === "claim" && (e.status === "pending" || getClaimLink(run.id, e.index)));
 
   return (
     <div className="stack-lg">
@@ -105,12 +106,9 @@ function CheckView({ run, reload }: { run: Run; reload: () => void }) {
         <section className="panel" aria-labelledby="claim-h">
           <div className="panel-head"><h2 id="claim-h">Claim links</h2></div>
           <div className="panel-body stack">
-            <p className="muted small">Anyone with this link can claim the prize. It exists only in this browser tab, so copy it before you close or reload the page.</p>
+            <p className="muted small">Anyone with this link can claim the prize. It exists only in this browser tab, so save it before you close or reload the page.</p>
             {claimEntries.map((e) => (
-              <div key={e.index} className="row between">
-                <span>{e.label} · {formatUsdCents(e.usdCents)}</span>
-                <CopyButton text={() => getClaimLink(run.id, e.index) ?? ""} label="Copy claim link" />
-              </div>
+              <ClaimLinkRow key={e.index} run={run} entry={e} onReplaced={reload} />
             ))}
           </div>
         </section>

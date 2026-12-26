@@ -48022,10 +48022,16 @@ var testnet_default = {
       setDestination: "7fc15408286fc309f81c8f140f3749addd8be622f7651605b3f8e9e31adcb476",
       pay2: "62bc7f0692056bd27f31065ef39a5052cf59db19936298483d812b4af51cb41d"
     },
+    "10": {
+      create: "0cb651be1e81c1fb5a94fbfe9d5929e0320fbcbe64cf7524b72256dc067d086b",
+      pay: "594fab5755b4e79b910b7bec3929dcbf301c97f76dae6a163bcb18858fe3adba",
+      claim2: "0a499ae9d98538f56b213c1af8d08211862761f6f6309181719ab2ecdbba708a"
+    },
     "18": {
       create: "08cd73538f71ba8977717703a8d4b169672e088ff1686b80f6603144a784aa51",
       pay: "11b87166c73775b519cc066374d043ed9222feef739fa9b8290cf0dc42f2ee7c",
-      pay2: "ca65b3b431f89e3af6d3ff2e909f30ebc074ec159c57d4899ab0a51cfa85dedf"
+      pay2: "ca65b3b431f89e3af6d3ff2e909f30ebc074ec159c57d4899ab0a51cfa85dedf",
+      tooBig: "4d7aaab4a5241d84fa922ce1be32059251b885998e81519d2d702088b642576a"
     },
     wasmUpload: "8286497ec53caece9a9fa4bad9bcf38a930b5c9b707d085c289f896ab3e71f22"
   }
@@ -49978,7 +49984,7 @@ var DEMO_RUN_NAME = "Stellar Hacks: Full Orbit \u2014 demo payout";
 var CLAIM_ENTRY_INDEX = 2;
 var CLAIM_DEADLINE_SEC = 90 * 24 * 3600;
 var DEMO_RATE_LIMIT = { limit: 10, windowMs: 10 * 60 * 1e3 };
-var MIN_DEMO_BALANCE_XLM = 2500;
+var MIN_DEMO_BALANCE_XLM = 2500n;
 var DEMO_RUN_CAP_USD_CENTS = 20000n;
 var DEMO_RUN_TOTAL_USD_CENTS = 12000n;
 var DEMO_CREATE_CAP = { limit: 30, windowMs: 60 * 60 * 1e3 };
@@ -50034,7 +50040,7 @@ function createDemoOps(secret) {
       if (!res.ok) return true;
       const account = await res.json();
       const xlm = account.balances?.find((b) => b.asset_type === "native")?.balance ?? "0";
-      return Number(xlm) >= MIN_DEMO_BALANCE_XLM;
+      return BigInt(xlm.split(".")[0]) >= MIN_DEMO_BALANCE_XLM;
     },
     check: async (destination, entry) => {
       const run = () => checkDestination({ destination, label: entry.label, deadline: entry.deadline }, { horizonUrl: deployment.horizonUrl });

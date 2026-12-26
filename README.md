@@ -4,7 +4,7 @@
 
 A hackathon promises "$400, paid in XLM". Someone then picks a rate off a website, converts by hand, and hopes no winner pasted an exchange address that needs a memo. This event's own rules (section 6) describe that job: prizes are "valued in U.S. dollars and paid in XLM" at "a publicly available market rate … on the day the prize is sent". Nothing records which rate was used.
 
-**Who it is for:** people who run hackathons, grants and bounties, and the winners they pay, including winners with no wallet. It starts with events that already pay in XLM, like this one. Slow, unclear payouts are a known problem: in February 2024 the person running Safe's hackathon prizes [wrote](https://forum.safe.global/t/revisiting-the-prize-distribution-process-of-hackathon-a-call-for-simplification-and-transparency/4721) that only half the winners of an October 2023 event had been paid.
+**Who it is for:** people who run hackathons, grants and bounties, and the winners they pay, including winners with no wallet. It starts with events that already pay in XLM, like this one.
 
 **Live app:** https://purse-lime.vercel.app (Stellar testnet, no login, no wallet needed)
 
@@ -30,7 +30,7 @@ npm run demo     # one command: makes a throwaway testnet organizer, creates a r
 
 | Command | What it does |
 | --- | --- |
-| `npm run smoke` | 23 read-only checks of the live contract: code hash, limits, receipt maths, conservation, the refusal, every transaction below |
+| `npm run smoke` | Read-only checks of the live contract: code hash, limits, receipt maths, conservation, the refusal, and every transaction linked on this page |
 | `npm run build && npm start` | The whole app at http://localhost:3000, with its own throwaway demo organizer |
 | `npm run relayer-key` | Optional, once: gets a free testnet relayer key so passkey claims work on your copy too |
 | `npm run check` | Lint, types, all tests, build, contract tests, clippy. Needs Rust stable |
@@ -40,7 +40,7 @@ npm run demo     # one command: makes a throwaway testnet organizer, creates a r
 
 - **Two-oracle rate, enforced on-chain.** `pay_run` reads Reflector and RedStone in the same transaction as the payment. It refuses if Reflector is older than 15 minutes, RedStone is older than 6 hours, or they differ by more than 2%. A refusal pays nobody and is recorded.
 - **A receipt anyone can check.** Both prices, their ages, the limits, the midpoint and each winner's XLM are stored in the contract, with a line showing that funded = paid + held + returned.
-- **Check it yourself.** Every paid receipt links its transactions and has a "Check this receipt" panel, which recomputes the numbers in your browser and shows an altered copy failing.
+- **Check it yourself.** Every paid receipt links its transactions, and still finds them after the network's seven days of recent events are gone ([how](docs/receipts.md)). Its "Check this receipt" panel recomputes the numbers in your browser and shows an altered copy failing.
 - **Fix and pay later.** A blocked winner stays unpaid until the organizer fixes the address, then is paid in a new round at a fresh rate.
 - **Muxed addresses keep their ID.** Paying an `M…` address sends its ID in the transfer, so a service can tell whose money it is.
 - **Claims without a wallet.** The contract holds the prize for a one-time key. A passkey opens an account, claims the prize and can send it on, with fees sponsored. A signed claim names its destination, so it can't be redirected.
@@ -70,10 +70,10 @@ Contract [`CAP3W4US6GHLZHCJBU3FP4GJMTKDCGARX7DJWLVEDXCIGMFJEMPNCI43`](https://st
 - The exchange block runs in the app and its server, not in the contract. It uses a dated StellarExpert list (2026-12-21), so it can miss addresses.
 - Paying your own run with a wallet (`/new`) is built but has not been tested with a real wallet extension yet.
 - Passkey claims were tested in a browser with a virtual authenticator, not yet on a phone.
-- A claim link works like cash: whoever opens it first can claim, and the organizer has seen it. The shared demo runs are open to any visitor.
+- A claim link works like cash: whoever opens it first can claim, and the organizer has seen it. Claims made more than a week after payment are untested. The shared demo runs are open to any visitor.
 
 ## Layout
 
 `contracts/purse` Soroban contract · `packages/client` typed client · `apps/web` React app and its two server routes · `scripts` deploy, demo, refusal, smoke · `deployments/testnet.json` every ID and hash in one place · [`AGENTS.md`](AGENTS.md) for coding agents
 
-MIT licensed. Exchange list: [StellarExpert Open Directory](https://stellar.expert/explorer/directory?tag[]=memo-required), MIT, © 2022 StellarExpert. The committed server bundles include other packages; their licences are in [`apps/web/THIRD_PARTY_LICENSES.txt`](apps/web/THIRD_PARTY_LICENSES.txt).
+MIT licensed. Exchange list: [StellarExpert Open Directory](https://stellar.expert/explorer/directory?tag[]=memo-required), MIT, © 2022 StellarExpert. The committed server bundles include other packages; their licences are in [`apps/web/THIRD_PARTY_LICENSES.txt`](apps/web/THIRD_PARTY_LICENSES.txt), and the site lists its own at [/licenses.txt](https://purse-lime.vercel.app/licenses.txt).
