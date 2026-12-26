@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Purse — parametric USD prize payouts in XLM on Stellar testnet with dual-oracle receipts",
+  "description": "Purse \u2014 parametric USD prize payouts in XLM on Stellar testnet with dual-oracle receipts",
   "workspaces": [
     "apps/web",
     "packages/client"
@@ -20,7 +20,8 @@
     "seed-refusal": "node scripts/seed-refusal.mjs",
     "lint": "eslint .",
     "check:contract": "cargo test --manifest-path contracts/purse/Cargo.toml && cargo clippy --manifest-path contracts/purse/Cargo.toml --all-targets -- -D warnings",
-    "check": "npm run lint && npm run typecheck && npm test && npm run build && npm run check:contract"
+    "check": "npm run lint && npm run typecheck && npm test && npm run build && npm run check:contract",
+    "start": "npm start --workspace apps/web"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

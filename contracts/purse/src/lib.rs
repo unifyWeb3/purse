@@ -5,7 +5,7 @@ extern crate std;
 
 use soroban_sdk::{
     contract, contractevent, contractimpl, contracttype, token, vec, Address, Bytes, BytesN, Env,
-    Error, IntoVal, String, Symbol, U256, Vec,
+    Error, IntoVal, MuxedAddress, String, Symbol, Vec, U256,
 };
 
 const REFLECTOR_MAX_AGE: u64 = 900;
@@ -295,12 +295,7 @@ impl Purse {
         save_config(&env, &config);
     }
 
-    pub fn create_run(
-        env: Env,
-        organizer: Address,
-        name: String,
-        entries: Vec<NewEntry>,
-    ) -> u64 {
+    pub fn create_run(env: Env, organizer: Address, name: String, entries: Vec<NewEntry>) -> u64 {
         organizer.require_auth();
         let now = env.ledger().timestamp();
         assert!(!name.is_empty(), "name required");
@@ -316,8 +311,12 @@ impl Purse {
                 EntryDestination::Claim(_) => {
                     assert!(new_entry.deadline > now, "claim deadline must be future");
                 }
-                EntryDestination::Wallet(_) | EntryDestination::Muxed(_, _) => {
+                EntryDestination::Wallet(_) => {
                     assert!(new_entry.deadline == 0, "wallet deadline must be zero");
+                }
+                EntryDestination::Muxed(base, id) => {
+                    assert!(new_entry.deadline == 0, "wallet deadline must be zero");
+                    muxed_address(&env, base, *id);
                 }
             }
             total_usd_cents = total_usd_cents
@@ -337,10 +336,7 @@ impl Purse {
 
         let mut config = load_config(&env);
         let id = config.next_run_id;
-        config.next_run_id = config
-            .next_run_id
-            .checked_add(1)
-            .expect("run id overflow");
+        config.next_run_id = config.next_run_id.checked_add(1).expect("run id overflow");
         save_config(&env, &config);
 
         let run = Run {
@@ -405,9 +401,7 @@ impl Purse {
             let idx = entry_indices.get(i).expect("index");
             let entry = run.entries.get(idx).expect("entry");
             let stroops = usd_cents_to_stroops(entry.usd_cents, rate.median_price);
-            total_stroops = total_stroops
-                .checked_add(stroops)
-                .expect("total overflow");
+            total_stroops = total_stroops.checked_add(stroops).expect("total overflow");
         }
 
         let contract = env.current_contract_address();
@@ -426,8 +420,9 @@ impl Purse {
                     token_client.transfer(&contract, address, &stroops);
                     EntryStatus::Paid
                 }
-                EntryDestination::Muxed(base, _) => {
-                    token_client.transfer(&contract, base, &stroops);
+                EntryDestination::Muxed(base, id) => {
+                    // Carry the id: it tells the receiving service whose money this is.
+                    token_client.transfer(&contract, muxed_address(&env, base, *id), &stroops);
                     EntryStatus::Paid
                 }
                 EntryDestination::Claim(_) => EntryStatus::Held,
@@ -480,8 +475,12 @@ impl Purse {
             EntryDestination::Claim(_) => {
                 assert!(deadline > now, "claim deadline must be future");
             }
-            EntryDestination::Wallet(_) | EntryDestination::Muxed(_, _) => {
+            EntryDestination::Wallet(_) => {
                 assert!(deadline == 0, "wallet deadline must be zero");
+            }
+            EntryDestination::Muxed(base, id) => {
+                assert!(deadline == 0, "wallet deadline must be zero");
+                muxed_address(&env, base, *id);
             }
         }
         entry.destination = destination.clone();
@@ -737,20 +736,10 @@ fn evaluate_rate(env: &Env, config: &Config) -> Result<RateProof, Refusal> {
     };
 
     if reflector.is_none() {
-        return Err(readings.refusal(
-            config,
-            RefusalReason::ReflectorUnavailable,
-            0,
-            now,
-        ));
+        return Err(readings.refusal(config, RefusalReason::ReflectorUnavailable, 0, now));
     }
     if redstone.is_none() {
-        return Err(readings.refusal(
-            config,
-            RefusalReason::RedstoneUnavailable,
-            0,
-            now,
-        ));
+        return Err(readings.refusal(config, RefusalReason::RedstoneUnavailable, 0, now));
     }
     if readings.reflector_ts > now {
         let divergence = observed_divergence(readings.reflector_price, readings.redstone_price);
@@ -769,7 +758,10 @@ fn evaluate_rate(env: &Env, config: &Config) -> Result<RateProof, Refusal> {
         return Err(readings.refusal(config, RefusalReason::RedstoneStale, divergence, now));
     }
 
-    let median = match readings.reflector_price.checked_add(readings.redstone_price) {
+    let median = match readings
+        .reflector_price
+        .checked_add(readings.redstone_price)
+    {
         Some(sum) => sum / 2,
         None => 0,
     };
@@ -871,6 +863,78 @@ pub(crate) fn claim_message(
         .copy_into_slice(&mut destination_bytes);
     message.extend_from_slice(&destination_bytes);
     message
+}
+
+const BASE32: &[u8; 32] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+
+/// Rebuild the muxed address for `base` + `id`. The SDK only constructs one from
+/// a strkey, so this re-encodes the base strkey (SEP-23): version || key || id BE
+/// || CRC16 LE, in base32. The host re-validates the strkey, and the result must
+/// round-trip to the same base and id, so a mistake here panics and pays nothing.
+pub(crate) fn muxed_address(env: &Env, base: &Address, id: u64) -> MuxedAddress {
+    let mut strkey = [0u8; 56];
+    base.to_string().copy_into_slice(&mut strkey);
+    let version: u8 = match strkey[0] {
+        b'G' => 12 << 3, // M...
+        b'C' => 22 << 3, // W...
+        _ => panic!("unsupported muxed base"),
+    };
+
+    // 56 base32 characters -> 35 bytes: version, 32-byte key, checksum.
+    let mut decoded = [0u8; 35];
+    let (mut acc, mut bits, mut n) = (0u32, 0u32, 0usize);
+    for c in strkey {
+        let value = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'2'..=b'7' => c - b'2' + 26,
+            _ => panic!("bad strkey"),
+        };
+        acc = ((acc << 5) | u32::from(value)) & 0xffff;
+        bits += 5;
+        if bits >= 8 {
+            bits -= 8;
+            decoded[n] = (acc >> bits) as u8;
+            n += 1;
+        }
+    }
+
+    let mut raw = [0u8; 43];
+    raw[0] = version;
+    raw[1..33].copy_from_slice(&decoded[1..33]);
+    raw[33..41].copy_from_slice(&id.to_be_bytes());
+    let mut crc = 0u16;
+    for byte in &raw[..41] {
+        crc ^= u16::from(*byte) << 8;
+        for _ in 0..8 {
+            crc = if crc & 0x8000 != 0 {
+                (crc << 1) ^ 0x1021
+            } else {
+                crc << 1
+            };
+        }
+    }
+    raw[41..].copy_from_slice(&crc.to_le_bytes());
+
+    // 43 bytes -> 69 base32 characters, no padding.
+    let mut encoded = [0u8; 69];
+    let (mut acc, mut bits, mut n) = (0u32, 0u32, 0usize);
+    for byte in raw {
+        acc = ((acc << 8) | u32::from(byte)) & 0xfff;
+        bits += 8;
+        while bits >= 5 {
+            bits -= 5;
+            encoded[n] = BASE32[((acc >> bits) & 31) as usize];
+            n += 1;
+        }
+    }
+    encoded[n] = BASE32[((acc << (5 - bits)) & 31) as usize];
+
+    let muxed = MuxedAddress::from_string_bytes(&Bytes::from_slice(env, &encoded));
+    assert!(
+        muxed.address() == *base && muxed.id() == Some(id),
+        "muxed address mismatch"
+    );
+    muxed
 }
 
 #[cfg(test)]

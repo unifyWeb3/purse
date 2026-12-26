@@ -9,7 +9,7 @@ import {
   REFLECTOR,
   XLM_SAC,
   loadClientModule,
-  rpcGetTransaction,
+  transactionStatus,
   readDeployment,
   sha256Hex,
 } from "./lib.mjs";
@@ -42,10 +42,9 @@ async function verifyTxSuccess(label, hash) {
   await verify(label, async () => {
     assert.ok(hash, "tx hash not recorded in deployments/testnet.json");
     assert.match(hash, hex64, `invalid tx hash ${hash}`);
-    const tx = await rpcGetTransaction(hash);
-    assert.ok(tx, `RPC returned no transaction for ${hash}`);
-    assert.equal(tx.status, "SUCCESS", `tx ${hash} status=${tx.status}`);
-    return `tx ${hash} SUCCESS`;
+    const { status, source } = await transactionStatus(hash);
+    assert.equal(status, "SUCCESS", `tx ${hash} status=${status}`);
+    return `tx ${hash} SUCCESS (${source})`;
   });
 }
 

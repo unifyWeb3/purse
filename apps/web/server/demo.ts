@@ -35,7 +35,7 @@ export interface DemoOps {
 
 export const DEMO_RUN_NAME = "Stellar Hacks: Full Orbit — demo payout";
 export const CLAIM_ENTRY_INDEX = 2;
-export const CLAIM_DEADLINE_SEC = 7 * 24 * 3600;
+export const CLAIM_DEADLINE_SEC = 90 * 24 * 3600;
 export const DEMO_RATE_LIMIT = { limit: 10, windowMs: 10 * 60 * 1000 };
 /** Hard per-run cap: pay / fix / reclaim refuse any run worth more than this ($200.00). */
 export const DEMO_RUN_CAP_USD_CENTS = 20_000n;
@@ -176,6 +176,17 @@ async function payAction(ops: DemoOps, body: Record<string, unknown>): Promise<R
       return json(409, { error: "entry_expired" });
     }
   }
+  // The browser runs the same check first; repeat it here so a direct call cannot
+  // pay an exchange address. The contract itself does not know the memo list.
+  const checks = await Promise.all(
+    indices.map((i) => {
+      const entry = run.entries[i];
+      return ops.check(entry.destination, { label: entry.label, deadline: entry.deadline });
+    }),
+  );
+  if (checks.some((c) => c.status === "error")) return json(502, { error: "upstream_error" });
+  if (checks.some((c) => c.status !== "ready")) return json(422, { error: "address_not_ready" });
+
   const { outcome, txHash } = await ops.payRun(runId, indices);
   return json(200, { txHash, outcome: outcome.status });
 }
@@ -221,6 +232,10 @@ async function fixAction(ops: DemoOps, body: Record<string, unknown>): Promise<R
   return json(200, { txHash });
 }
 
+function isRecordedRun(runId: bigint): boolean {
+  return [deployment.demoRunId, deployment.refusalRunId].some((id) => id != null && BigInt(id) === runId);
+}
+
 async function reclaimAction(ops: DemoOps, body: Record<string, unknown>): Promise<Response> {
   const runId = parseRunId(body.runId);
   const idx = body.entryIndex;
@@ -233,6 +248,8 @@ async function reclaimAction(ops: DemoOps, body: Record<string, unknown>): Promi
   if (!entry || entry.destination.kind !== "claim" || entry.status !== "held") {
     return json(409, { error: "entry_not_pending" });
   }
+  // The recorded runs are public evidence; nobody may change them through the demo API.
+  if (isRecordedRun(runId)) return json(403, { error: "recorded_run" });
   if (ops.now() <= entry.deadline) return json(409, { error: "claim_not_expired" });
   const { stroops, txHash } = await ops.reclaim(runId, idx);
   return json(200, { txHash, stroops: stroops.toString() });

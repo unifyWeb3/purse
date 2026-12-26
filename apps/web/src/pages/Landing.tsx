@@ -111,6 +111,7 @@ export default function Landing() {
                   )}
                   <p className="muted small">
                     Any price older than its limit, or a gap over {limitPercent(deployment.limits.maxDivergenceBps)} between the two sources → nothing is paid.
+                    {deployment.refusalRunId != null ? <> <Link to={`/r/${deployment.refusalRunId}`}>See a payment the contract refused</Link>.</> : null}
                     {rate.load.state === "ready" && rate.load.data.status === "fresh" ? ` Current gap ${formatBps(rate.load.data.proof.divergenceBps)}.` : ""}
                   </p>
                 </div>

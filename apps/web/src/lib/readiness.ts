@@ -7,7 +7,7 @@ export const BLOCKED_EXCHANGE_DETAIL =
   "Known exchange deposit address — contract payouts can't include the memo exchanges require. Use a claim link or a personal wallet.";
 export const BLOCKED_NOT_FOUND_DETAIL =
   "This account doesn't exist yet. Ask them to fund it, or use a claim link.";
-export const MUXED_READY_DETAIL = "Muxed address accepted — pays the underlying account.";
+export const MUXED_READY_DETAIL = "Muxed address accepted — the payout carries its ID.";
 export const CHECK_ERROR_HEADLINE = "Could not check — Retry";
 export const CHECK_ERROR_DETAIL =
   "The testnet account service didn't answer, so this winner was not marked ready.";
@@ -58,7 +58,7 @@ function nowSeconds(opts?: { now?: number }): number {
  * Decide whether a run entry can be paid. Wallet accounts are checked against
  * the bundled memo-required snapshot first and then Horizon (existence only).
  * Muxed destinations only look at the underlying account against the snapshot
- * — the contract pays the underlying G account and cannot carry a memo.
+ * — the transfer carries the muxed ID, but listed exchanges ask for a memo, which it cannot carry.
  * Claim entries are ready while their deadline is in the future.
  */
 export async function checkDestination(
@@ -122,7 +122,7 @@ export async function checkDestination(
       status: "ready",
       code: "muxed_ok",
       headline: MUXED_READY_DETAIL,
-      detail: `Payout goes to the underlying account ${shortAddress(destination.address)}; no memo is needed.`,
+      detail: `Pays account ${shortAddress(destination.address)} with ID ${destination.id.toString()} in the transfer, so the receiver can tell whose money it is.`,
     };
   }
 

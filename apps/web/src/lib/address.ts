@@ -20,7 +20,7 @@ export function isValidMuxedAddress(value: string): boolean {
 /**
  * Parse a G… wallet or M… muxed address typed by an organizer. An M address
  * becomes `{ kind: "muxed", address: underlyingG, id }` because the contract
- * pays the underlying account and stores the muxed id for display only.
+ * rebuilds the M address from those two parts and pays it, ID included.
  */
 export function parseAddressInput(input: string): ParsedAddress {
   const value = (input ?? "").trim();

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Create and pay a fresh demo run on the deployed Purse contract using the
-// server-only demo organizer key from .env. Prints a JSON summary (never writes
+// Create and pay a fresh demo run on the deployed Purse contract. Uses the demo
+// organizer key from .env if set, otherwise a throwaway friendbot account. Prints a JSON summary (never writes
 // secrets to disk; the claim link secret appears only on stdout).
 //
 //   node scripts/demo.mjs          fresh 3-of-4 run for the judge flow (pays the 3 ready entries; the
@@ -84,7 +84,7 @@ async function addressCheck(entries, blocklist) {
         label: e.label,
         destination: d,
         status: blocked ? "blocked" : "ready",
-        reason: blocked ? "underlying account is on memo-required list" : "muxed address accepted; pays underlying account",
+        reason: blocked ? "underlying account is on memo-required list" : "muxed address accepted; the payout carries its id",
       });
     } else {
       rows.push({ index: i, label: e.label, destination: d, status: "ready", reason: "claim link — held by contract until deadline" });
@@ -98,10 +98,17 @@ async function main() {
   const deployment = readDeployment();
   if (!deployment.contractId) throw new Error("deployments/testnet.json has no contractId; run `npm run deploy` first");
   const secret = process.env.DEMO_ORGANIZER_SECRET;
-  if (!secret) throw new Error("DEMO_ORGANIZER_SECRET is not set; copy .env.example to .env and fill it in");
-  const organizerKey = Keypair.fromSecret(secret);
+  if (seed && !secret) throw new Error("--seed needs DEMO_ORGANIZER_SECRET (the demoOrganizer key) in .env");
+  // Anyone can organize a run, so without a key we make a throwaway friendbot account.
+  const organizerKey = secret ? Keypair.fromSecret(secret) : Keypair.random();
   const organizer = organizerKey.publicKey();
-  assert.equal(organizer, deployment.demoOrganizer, "DEMO_ORGANIZER_SECRET does not match deployments.testnet.json demoOrganizer");
+  if (secret) {
+    assert.equal(organizer, deployment.demoOrganizer, "DEMO_ORGANIZER_SECRET does not match deployments.testnet.json demoOrganizer");
+  } else {
+    console.log(`No key in .env: funding a throwaway testnet organizer ${organizer} with friendbot...`);
+    const res = await fetch(`https://friendbot.stellar.org/?addr=${organizer}`, { signal: AbortSignal.timeout(60_000) });
+    if (!res.ok) throw new Error(`friendbot HTTP ${res.status}; try again in a minute`);
+  }
 
   const { PurseClient } = await loadClientModule();
   const client = new PurseClient({
@@ -114,7 +121,7 @@ async function main() {
   assert.ok(w?.walletA && w?.walletB && w?.muxed && w?.exchangeBlocked, "deployments.testnet.json sampleWinners missing");
   const claimKey = Keypair.random();
   const claimPubkeyHex = Buffer.from(StrKey.decodeEd25519PublicKey(claimKey.publicKey())).toString("hex");
-  const deadline = Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60;
+  const deadline = Math.floor(Date.now() / 1000) + 90 * 24 * 60 * 60;
 
   const entries = [
     { ...DEMO_ENTRIES[0], destination: { kind: "wallet", address: w.walletA } },
@@ -186,7 +193,7 @@ async function main() {
   }
   const receipt = run.receipts[0];
 
-  const baseUrl = (process.env.PUBLIC_APP_URL || "http://localhost:3000").replace(/\/+$/, "");
+  const baseUrl = (process.env.PUBLIC_APP_URL || "https://purse-lime.vercel.app").replace(/\/+$/, "");
   const receiptUrl = `${baseUrl}/r/${runId}`;
   const claimUrl = `${baseUrl}/c/${runId}/2#${claimKey.secret()}`;
 

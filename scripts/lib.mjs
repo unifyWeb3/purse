@@ -119,6 +119,19 @@ export async function rpcGetTransaction(hash) {
   return json.result;
 }
 
+/**
+ * Did this transaction succeed? RPC first; it only keeps about 7 days, so older
+ * hashes fall back to Horizon, which keeps the full testnet history.
+ */
+export async function transactionStatus(hash) {
+  const rpc = await rpcGetTransaction(hash).catch(() => null);
+  if (rpc && rpc.status !== "NOT_FOUND") return { status: rpc.status, source: "RPC" };
+  const res = await fetch(`${HORIZON_URL}/transactions/${hash}`, { signal: AbortSignal.timeout(20_000) });
+  if (res.status === 404) return { status: "NOT_FOUND", source: "RPC and Horizon" };
+  if (!res.ok) throw new Error(`Horizon transaction ${hash}: HTTP ${res.status}`);
+  return { status: (await res.json()).successful ? "SUCCESS" : "FAILED", source: "Horizon" };
+}
+
 export async function horizonAccount(address) {
   const res = await fetch(`${HORIZON_URL}/accounts/${address}`, { signal: AbortSignal.timeout(20_000) });
   if (res.status === 404) return null;

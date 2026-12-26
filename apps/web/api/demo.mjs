@@ -47944,8 +47944,8 @@ var testnet_default = {
   rpcUrl: "https://soroban-testnet.stellar.org",
   horizonUrl: "https://horizon-testnet.stellar.org",
   friendbotUrl: "https://friendbot.stellar.org",
-  contractId: "CAFUQ3LAMPWRTBTBEUS47QTWEX2LS75DF2EH6IKGOVRHCNAWA7YQKGVO",
-  wasmHash: "675b44be2c1aaa912cb61e5aa17b48a7f32c8650acc534f309bf55a695aa2476",
+  contractId: "CAP3W4US6GHLZHCJBU3FP4GJMTKDCGARX7DJWLVEDXCIGMFJEMPNCI43",
+  wasmHash: "b0ef3300cfcba2d2e5a629695973bf84e4f6778e337f2661c576be0dd1cfae78",
   admin: "GC6TK7OG2PG4I2EJSERK3EXHM4ZFFIAEHMVNMDZVRSZAHSXQK5JJENBC",
   reflector: "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63",
   redstone: "CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3",
@@ -47956,13 +47956,13 @@ var testnet_default = {
     maxDivergenceBps: 200
   },
   contracts: {
-    purse: "CAFUQ3LAMPWRTBTBEUS47QTWEX2LS75DF2EH6IKGOVRHCNAWA7YQKGVO",
+    purse: "CAP3W4US6GHLZHCJBU3FP4GJMTKDCGARX7DJWLVEDXCIGMFJEMPNCI43",
     reflector: "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63",
     redstone: "CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3",
     xlmSac: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
   },
-  deployedAt: "2026-12-21T10:00:32.195Z",
-  deployTxHash: "2d142e377ee333af9e175224ef6f82ffef5908ab0f74a299fa5a5abcbaf5c0ae",
+  deployedAt: "2026-12-26T06:17:50.302Z",
+  deployTxHash: "8982484c46110e92054bd97ddb9ee85491bce64ad34c07a7c4f860cc0f00f7bc",
   demoRunId: 1,
   refusalRunId: 2,
   demoOrganizer: "GAXUTJXDPOIGIC3UKUQ2VZHH43VMBAOTJ6YKTFITWEI3AR3VYQVGUVKG",
@@ -47988,33 +47988,33 @@ var testnet_default = {
     redstoneMaxAgeSec: 1,
     reflectorMaxAgeSec: 900,
     maxDivergenceBps: 200,
-    armTxHash: "132e9c223dfc5339c02f94885f560f10cc9f31d3687b696190018774b8a00edb",
-    payTxHash: "27fcc740191c42173ac8cf41e8192b33377eb02ba4d398e7537fd20c0ade3069",
-    restoreTxHash: "381eca4e38764b0f050b2f93e4232aba511afd585f736d709d22b8a6251b00e3",
+    armTxHash: "eb28b4203c7b06c731c9356630b7cbb5b60191e8284198e5f72101aad1829f3c",
+    payTxHash: "7f3181995e965c1b2219ab5555d4bc66c9d8cb6c3e1bf26b06fee8e169ba1189",
+    restoreTxHash: "2fe0c167d9d827cf232d561d2442ddcb826396c6592aa9c728f10e321da43d30",
     refusal: {
-      reflectorPrice: "11215274395971",
-      redstonePrice: "11247650000000",
-      reflectorTs: 1797847200,
-      redstoneTs: 1797841680,
-      divergenceBps: 28,
-      observedAt: 1797847321
+      reflectorPrice: "11534948990786",
+      redstonePrice: "11547370000000",
+      reflectorTs: 1798265700,
+      redstoneTs: 1798259440,
+      divergenceBps: 10,
+      observedAt: 1798265915
     },
-    recordedAt: "2026-12-21T10:02:07.693Z"
+    recordedAt: "2026-12-26T06:18:41.511Z"
   },
   txs: {
     "1": {
-      create: "72909ad43c08f54b0c38dd62489d5cc8727bd5a8942c05d5624d10fbb5288052",
-      pay: "2f0f3223d25ed9cc944abc78f5825c3748ec13bc1f58f9b478d790a1ed27b870",
-      setDestination: "4369b43483d1d535bd4373c35a1291b7465ce9f53316beaa77a62f02ba991966",
-      pay2: "813dc8b3d9095d54ad4fb0e068750b478530b53cf965d99537f91678b4d002d4"
+      create: "61e7b2433c1ca81eff3e74fc94b2f0c79b25a258ea53a87c0a2b4e33e2c2d3e2",
+      pay: "d17763891380a2bc31afd2e3ff679d99caa4291b65c02c1233cb5381757a2894",
+      setDestination: "3f72a903d1d0d130ad2f310be7765b206ecaec349b8880643dbb8fbcb9aed3bb",
+      pay2: "a11bf8409582e5d310360e78b0ab95ffc02f0f27dc23d6310936180fbe97f2a7"
     },
     "2": {
-      arm: "132e9c223dfc5339c02f94885f560f10cc9f31d3687b696190018774b8a00edb",
-      create: "13969891870c57c107ecd58a4d40b14aed12af80c63da97aa363f9f764931429",
-      pay: "27fcc740191c42173ac8cf41e8192b33377eb02ba4d398e7537fd20c0ade3069",
-      restore: "381eca4e38764b0f050b2f93e4232aba511afd585f736d709d22b8a6251b00e3"
+      arm: "eb28b4203c7b06c731c9356630b7cbb5b60191e8284198e5f72101aad1829f3c",
+      create: "a030f54d705113a2ccdc120461d73ba8015a9dc8962f253230e8cb253ed2e068",
+      pay: "7f3181995e965c1b2219ab5555d4bc66c9d8cb6c3e1bf26b06fee8e169ba1189",
+      restore: "2fe0c167d9d827cf232d561d2442ddcb826396c6592aa9c728f10e321da43d30"
     },
-    wasmUpload: "f32caee05e856dd4f07eea09770fde44abcd89411b309b8f242448e9ae38253c"
+    wasmUpload: "8286497ec53caece9a9fa4bad9bcf38a930b5c9b707d085c289f896ab3e71f22"
   }
 };
 
@@ -49781,7 +49781,7 @@ function memoEntryFor(address) {
 // src/lib/readiness.ts
 var BLOCKED_EXCHANGE_DETAIL = "Known exchange deposit address \u2014 contract payouts can't include the memo exchanges require. Use a claim link or a personal wallet.";
 var BLOCKED_NOT_FOUND_DETAIL = "This account doesn't exist yet. Ask them to fund it, or use a claim link.";
-var MUXED_READY_DETAIL = "Muxed address accepted \u2014 pays the underlying account.";
+var MUXED_READY_DETAIL = "Muxed address accepted \u2014 the payout carries its ID.";
 var CHECK_ERROR_HEADLINE = "Could not check \u2014 Retry";
 var CHECK_ERROR_DETAIL = "The testnet account service didn't answer, so this winner was not marked ready.";
 function nowSeconds(opts) {
@@ -49839,7 +49839,7 @@ async function checkDestination(entry, opts) {
       status: "ready",
       code: "muxed_ok",
       headline: MUXED_READY_DETAIL,
-      detail: `Payout goes to the underlying account ${shortAddress(destination.address)}; no memo is needed.`
+      detail: `Pays account ${shortAddress(destination.address)} with ID ${destination.id.toString()} in the transfer, so the receiver can tell whose money it is.`
     };
   }
   try {
@@ -49923,7 +49923,7 @@ function clientIp(headers, socketAddress) {
 // server/demo.ts
 var DEMO_RUN_NAME = "Stellar Hacks: Full Orbit \u2014 demo payout";
 var CLAIM_ENTRY_INDEX = 2;
-var CLAIM_DEADLINE_SEC = 7 * 24 * 3600;
+var CLAIM_DEADLINE_SEC = 90 * 24 * 3600;
 var DEMO_RATE_LIMIT = { limit: 10, windowMs: 10 * 60 * 1e3 };
 var DEMO_RUN_CAP_USD_CENTS = 20000n;
 var DEMO_RUN_TOTAL_USD_CENTS = 12000n;
@@ -50049,6 +50049,14 @@ async function payAction(ops, body) {
       return json(409, { error: "entry_expired" });
     }
   }
+  const checks = await Promise.all(
+    indices.map((i) => {
+      const entry = run.entries[i];
+      return ops.check(entry.destination, { label: entry.label, deadline: entry.deadline });
+    })
+  );
+  if (checks.some((c) => c.status === "error")) return json(502, { error: "upstream_error" });
+  if (checks.some((c) => c.status !== "ready")) return json(422, { error: "address_not_ready" });
   const { outcome, txHash } = await ops.payRun(runId, indices);
   return json(200, { txHash, outcome: outcome.status });
 }
@@ -50075,6 +50083,9 @@ async function fixAction(ops, body) {
   const { txHash } = await ops.setDestination(runId, idx, parsed.destination);
   return json(200, { txHash });
 }
+function isRecordedRun(runId) {
+  return [deployment.demoRunId, deployment.refusalRunId].some((id) => id != null && BigInt(id) === runId);
+}
 async function reclaimAction(ops, body) {
   const runId = parseRunId(body.runId);
   const idx = body.entryIndex;
@@ -50087,6 +50098,7 @@ async function reclaimAction(ops, body) {
   if (!entry || entry.destination.kind !== "claim" || entry.status !== "held") {
     return json(409, { error: "entry_not_pending" });
   }
+  if (isRecordedRun(runId)) return json(403, { error: "recorded_run" });
   if (ops.now() <= entry.deadline) return json(409, { error: "claim_not_expired" });
   const { stroops, txHash } = await ops.reclaim(runId, idx);
   return json(200, { txHash, stroops: stroops.toString() });

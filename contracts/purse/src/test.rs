@@ -6,10 +6,8 @@ use crate::{
 use ed25519_dalek::{Signer, SigningKey};
 use soroban_sdk::{
     contract, contracterror, contractimpl, symbol_short,
-    testutils::{
-        Address as _, Events, Ledger, MockAuth, MockAuthInvoke,
-    },
-    token, vec, Address, Bytes, BytesN, Env, IntoVal, String, Symbol, U256, Val, Vec,
+    testutils::{Address as _, Events, Ledger, MockAuth, MockAuthInvoke},
+    token, vec, Address, Bytes, BytesN, Env, IntoVal, String, Symbol, Val, Vec, U256,
 };
 
 const NOW: u64 = 1_700_000_000;
@@ -276,11 +274,8 @@ fn create_wallet_run(ctx: &Ctx, cents: i128) -> u64 {
         &ctx.env,
         wallet_entry(&ctx.env, "Alice", cents, &ctx.wallet_a),
     ];
-    ctx.purse().create_run(
-        &ctx.organizer,
-        &String::from_str(&ctx.env, "Run"),
-        &entries,
-    )
+    ctx.purse()
+        .create_run(&ctx.organizer, &String::from_str(&ctx.env, "Run"), &entries)
 }
 
 fn create_claim_run(ctx: &Ctx, cents: i128, deadline: u64) -> u64 {
@@ -452,7 +447,10 @@ fn test_create_run_stores_entries_and_emits_event() {
     assert_eq!(second.label, String::from_str(&ctx.env, "Bob"));
     assert_eq!(second.usd_cents, 3000);
     assert_eq!(second.deadline, NOW + 100);
-    assert_eq!(second.destination, EntryDestination::Claim(ctx.claim_pub.clone()));
+    assert_eq!(
+        second.destination,
+        EntryDestination::Claim(ctx.claim_pub.clone())
+    );
     assert_eq!(ctx.purse().get_config().next_run_id, 2);
 
     let expected = vec![
@@ -493,28 +491,19 @@ fn test_create_run_validation() {
         .try_create_run(&ctx.organizer, &name, &Vec::new(&ctx.env))
         .is_err());
 
-    let empty_label = vec![
-        &ctx.env,
-        wallet_entry(&ctx.env, "", 100, &ctx.wallet_a),
-    ];
+    let empty_label = vec![&ctx.env, wallet_entry(&ctx.env, "", 100, &ctx.wallet_a)];
     assert!(ctx
         .purse()
         .try_create_run(&ctx.organizer, &name, &empty_label)
         .is_err());
 
-    let zero = vec![
-        &ctx.env,
-        wallet_entry(&ctx.env, "Alice", 0, &ctx.wallet_a),
-    ];
+    let zero = vec![&ctx.env, wallet_entry(&ctx.env, "Alice", 0, &ctx.wallet_a)];
     assert!(ctx
         .purse()
         .try_create_run(&ctx.organizer, &name, &zero)
         .is_err());
 
-    let negative = vec![
-        &ctx.env,
-        wallet_entry(&ctx.env, "Alice", -1, &ctx.wallet_a),
-    ];
+    let negative = vec![&ctx.env, wallet_entry(&ctx.env, "Alice", -1, &ctx.wallet_a)];
     assert!(ctx
         .purse()
         .try_create_run(&ctx.organizer, &name, &negative)
@@ -859,7 +848,10 @@ fn test_golden_redstone_30h_old_refuses() {
     assert_eq!(run.status, RunStatus::Created);
     assert!(run.receipt.is_empty());
     assert_eq!(run.refusals.len(), 1);
-    assert_eq!(run.entries.get(0).expect("entry").status, EntryStatus::Pending);
+    assert_eq!(
+        run.entries.get(0).expect("entry").status,
+        EntryStatus::Pending
+    );
     assert_eq!(run.entries.get(0).expect("entry").stroops, 0);
 }
 
@@ -996,9 +988,11 @@ fn test_pay_run_preserves_selected_order() {
         wallet_entry(&ctx.env, "A", 100, &ctx.wallet_a),
         wallet_entry(&ctx.env, "B", 200, &ctx.wallet_b),
     ];
-    let run_id = ctx
-        .purse()
-        .create_run(&ctx.organizer, &String::from_str(&ctx.env, "Order"), &entries);
+    let run_id = ctx.purse().create_run(
+        &ctx.organizer,
+        &String::from_str(&ctx.env, "Order"),
+        &entries,
+    );
     match ctx.purse().pay_run(&run_id, &vec![&ctx.env, 1u32, 0u32]) {
         PayOutcome::Paid(receipt) => {
             assert_eq!(receipt.payouts.get(0).expect("p0").entry_index, 1);
@@ -1119,9 +1113,7 @@ fn test_claim_valid_succeeds() {
 
     let destination = Address::from_str(&ctx.env, FIXED_DESTINATION);
     let signature = sign_claim(&ctx.env, run_id, 0, &destination);
-    let returned = ctx
-        .purse()
-        .claim(&run_id, &0u32, &destination, &signature);
+    let returned = ctx.purse().claim(&run_id, &0u32, &destination, &signature);
     let ev = capture_events(&ctx);
     assert_eq!(returned, 300_000_000);
 
@@ -1237,9 +1229,7 @@ fn test_claim_deadline_inclusive() {
     let destination = Address::from_str(&ctx.env, FIXED_DESTINATION);
     let signature = sign_claim(&ctx.env, run_id, 0, &destination);
     ctx.advance_to(deadline);
-    let returned = ctx
-        .purse()
-        .claim(&run_id, &0u32, &destination, &signature);
+    let returned = ctx.purse().claim(&run_id, &0u32, &destination, &signature);
     assert_eq!(returned, 300_000_000);
     let entry = ctx.purse().get_entry(&run_id, &0).expect("entry");
     assert_eq!(entry.status, EntryStatus::Claimed);
@@ -1375,8 +1365,7 @@ fn test_reclaim_after_claim_fails() {
     pay_claim_run(&ctx, run_id);
     let destination = Address::from_str(&ctx.env, FIXED_DESTINATION);
     let signature = sign_claim(&ctx.env, run_id, 0, &destination);
-    ctx.purse()
-        .claim(&run_id, &0u32, &destination, &signature);
+    ctx.purse().claim(&run_id, &0u32, &destination, &signature);
     ctx.advance_to(deadline + 1);
     assert!(ctx.purse().try_reclaim(&run_id, &0u32).is_err());
     let entry = ctx.purse().get_entry(&run_id, &0).expect("entry");
@@ -1488,10 +1477,7 @@ fn test_auth_required_for_mutations_and_views_open() {
         .purse()
         .try_pay_run(&run_id, &vec![&ctx.env, 0u32])
         .is_err());
-    assert!(ctx
-        .purse()
-        .try_set_limits(&600, &7200, &150)
-        .is_err());
+    assert!(ctx.purse().try_set_limits(&600, &7200, &150).is_err());
     // Views need no auth.
     let config = ctx.purse().get_config();
     assert_eq!(config.reflector_max_age, 900);
@@ -1599,10 +1585,7 @@ fn test_conversion_specific_values() {
     assert_eq!(usd_cents_to_stroops(3, 2), 15_000_000_000_000_000_000);
     assert_eq!(usd_cents_to_stroops(5000, 100_000_000_000_000), 500_000_000);
     assert_eq!(usd_cents_to_stroops(3000, 100_000_000_000_000), 300_000_000);
-    assert_eq!(
-        usd_cents_to_stroops(100, 11_485_394_608_893),
-        87_067_099
-    );
+    assert_eq!(usd_cents_to_stroops(100, 11_485_394_608_893), 87_067_099);
 }
 
 // ---------------------------------------------------------------------------
@@ -1615,7 +1598,10 @@ fn test_entry_and_run_are_reachable() {
     let run_id = create_wallet_run(&ctx, 100);
     let run: Run = ctx.purse().get_run(&run_id).expect("run");
     let entry: Entry = run.entries.get(0).expect("entry");
-    assert_eq!(entry.destination, EntryDestination::Wallet(ctx.wallet_a.clone()));
+    assert_eq!(
+        entry.destination,
+        EntryDestination::Wallet(ctx.wallet_a.clone())
+    );
     let receipt: Receipt = match pay_one(&ctx, run_id) {
         PayOutcome::Paid(receipt) => receipt,
         PayOutcome::Refused(_) => panic!("expected paid"),
@@ -1715,17 +1701,11 @@ fn test_fix_destination_then_pay_second_round_at_new_price() {
     assert_eq!(receipt2.payouts.len(), 1);
     assert_eq!(receipt2.payouts.get(0).expect("p").entry_index, 2);
     assert_ne!(receipt1.rate, receipt2.rate);
-    assert_ne!(
-        receipt1.rate.median_price,
-        receipt2.rate.median_price
-    );
+    assert_ne!(receipt1.rate.median_price, receipt2.rate.median_price);
 
     // Balances and conservation.
     let debit = FUNDING - ctx.balance(&ctx.organizer);
-    assert_eq!(
-        debit,
-        receipt1.paid_stroops + receipt2.paid_stroops
-    );
+    assert_eq!(debit, receipt1.paid_stroops + receipt2.paid_stroops);
     assert_eq!(debit, 850_000_000);
     assert_eq!(ctx.balance(&ctx.wallet_a), 500_000_000);
     assert_eq!(ctx.balance(&ctx.wallet_b), 200_000_000);
@@ -1838,10 +1818,15 @@ fn test_set_destination_rejected_on_non_pending_entries() {
         claim_entry(&ctx.env, "Reclaimed", 100, &ctx.claim_pub, deadline),
         claim_entry(&ctx.env, "Claimed", 100, &ctx.claim_pub, deadline),
     ];
-    let run_id = ctx
-        .purse()
-        .create_run(&ctx.organizer, &String::from_str(&ctx.env, "States"), &entries);
-    paid(ctx.purse().pay_run(&run_id, &vec![&ctx.env, 0u32, 1u32, 2u32, 3u32]));
+    let run_id = ctx.purse().create_run(
+        &ctx.organizer,
+        &String::from_str(&ctx.env, "States"),
+        &entries,
+    );
+    paid(
+        ctx.purse()
+            .pay_run(&run_id, &vec![&ctx.env, 0u32, 1u32, 2u32, 3u32]),
+    );
 
     // Entry 3 claimed, entry 2 reclaimed after the deadline passes for... claim first.
     let destination = Address::from_str(&ctx.env, FIXED_DESTINATION);
@@ -1857,7 +1842,10 @@ fn test_set_destination_rejected_on_non_pending_entries() {
             .purse()
             .try_set_destination(&run_id, &index, &target, &0u64)
             .is_err());
-        assert_eq!(ctx.purse().get_entry(&run_id, &index).expect("entry"), before);
+        assert_eq!(
+            ctx.purse().get_entry(&run_id, &index).expect("entry"),
+            before
+        );
     }
     assert_eq!(
         ctx.purse().get_entry(&run_id, &0).expect("e0").status,
@@ -1985,7 +1973,10 @@ fn test_fixed_destination_to_claim_is_held_and_claimable_in_second_round() {
         &deadline,
     );
     let receipt2 = paid(ctx.purse().pay_run(&run_id, &vec![&ctx.env, 2u32]));
-    assert_eq!(receipt2.payouts.get(0).expect("p").status, EntryStatus::Held);
+    assert_eq!(
+        receipt2.payouts.get(0).expect("p").status,
+        EntryStatus::Held
+    );
     assert_eq!(ctx.balance(&ctx.purse), 300_000_000);
     assert_eq!(ctx.balance(&ctx.organizer), FUNDING - 1_000_000_000);
 
@@ -2062,4 +2053,51 @@ fn test_refusal_on_second_round_keeps_earlier_payments() {
     assert_eq!(receipt2.paid_stroops, 300_000_000);
     assert_eq!(ctx.purse().get_run(&run_id).expect("run").receipt.len(), 2);
     assert_eq!(ctx.balance(&good), 300_000_000);
+}
+
+#[test]
+fn test_muxed_address_matches_the_sdk_strkey() {
+    let env = Env::default();
+    // Same vector as sampleWinners.walletB / muxed in deployments/testnet.json.
+    let base = Address::from_str(
+        &env,
+        "GC4RGY6VW3IZ7MXVXWEZU5VD23LKNRFSNCYHL4KARBKKVCZ2FOC3Y7XJ",
+    );
+    assert_eq!(
+        crate::muxed_address(&env, &base, 1).to_strkey(),
+        String::from_str(
+            &env,
+            "MC4RGY6VW3IZ7MXVXWEZU5VD23LKNRFSNCYHL4KARBKKVCZ2FOC3YAAAAAAAAAAAAE7U2"
+        )
+    );
+    // Round trip for the id extremes, on account and contract bases.
+    let contract_base = Address::generate(&env);
+    for id in [0, 1, 0x0102_0304_0506_0708, u64::MAX] {
+        for b in [&base, &contract_base] {
+            let muxed = crate::muxed_address(&env, b, id);
+            assert_eq!(muxed.address(), b.clone());
+            assert_eq!(muxed.id(), Some(id));
+        }
+    }
+}
+
+#[test]
+fn test_muxed_payout_carries_the_id_in_the_transfer_event() {
+    let ctx = setup();
+    let entries = vec![
+        &ctx.env,
+        muxed_entry(&ctx.env, "Tomi", 2000, &ctx.muxed_base, 987_654_321),
+    ];
+    let run_id = ctx.purse().create_run(
+        &ctx.organizer,
+        &String::from_str(&ctx.env, "Muxed"),
+        &entries,
+    );
+    ctx.purse().pay_run(&run_id, &vec![&ctx.env, 0u32]);
+
+    let events = std::format!("{:?}", ctx.env.events().all().filter_by_contract(&ctx.sac));
+    assert!(events.contains("to_muxed_id"), "{events}");
+    assert!(events.contains("987654321"), "{events}");
+    let entry = ctx.purse().get_entry(&run_id, &0).unwrap();
+    assert_eq!(ctx.balance(&ctx.muxed_base), entry.stroops);
 }

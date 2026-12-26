@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Entry, EntryStatus, Receipt } from "@purse/client";
-import { computeConservation, conservationText } from "./conservation";
+import { computeConservation, conservationText, usdByOutcome } from "./conservation";
 import { entriesByRound, paymentState, roundByEntry, roundTx, totalsAcrossRounds } from "./rounds";
 
 function entry(index: number, status: EntryStatus, stroops: bigint, kind: "wallet" | "claim" = "wallet"): Entry {
@@ -114,5 +114,13 @@ describe("rounds", () => {
     expect(roundTx({ pay: "p", pays: [] }, 1, 1)).toBe("p");
     expect(roundTx({ pay: "p", pays: ["b"] }, 1, 2)).toBeUndefined();
     expect(roundTx({ pay: "p", pays: [] }, 2, 2)).toBeUndefined();
+  });
+});
+
+describe("usdByOutcome", () => {
+  it("counts a claimed prize as paid, not held", () => {
+    const e = (status: string, usdCents: bigint) => ({ status, usdCents }) as unknown as Entry;
+    expect(usdByOutcome([e("paid", 7000n), e("claimed", 3000n), e("held", 500n), e("reclaimed", 20n), e("pending", 2000n)]))
+      .toEqual({ paid: 10000n, held: 500n, returned: 20n });
   });
 });

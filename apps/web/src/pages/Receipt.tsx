@@ -15,7 +15,8 @@ import { muxedString } from "../lib/address";
 import { runOrigin } from "../lib/client";
 import { describeRefusal } from "../lib/refusal";
 import { getRunTxs, refusalTxHashes, type RunTxs } from "../lib/runTxs";
-import { deployedContractId } from "../deployment";
+import { deployedContractId, deployment } from "../deployment";
+import { usdByOutcome } from "../lib/conservation";
 
 function Received({ entry }: { entry: Entry }) {
   const d = entry.destination;
@@ -35,9 +36,7 @@ function Received({ entry }: { entry: Entry }) {
   return <span className="muted">claim link (not funded)</span>;
 }
 
-function sumUsd(payouts: Array<{ usdCents: bigint; status: string }>, status: "paid" | "held"): bigint {
-  return payouts.filter((p) => p.status === status).reduce((a, p) => a + p.usdCents, 0n);
-}
+const recordedDemoRunId = deployment.demoRunId == null ? null : BigInt(deployment.demoRunId);
 
 function entryTx(entry: Entry, txs: RunTxs, round: number | null, totalRounds: number): string | undefined {
   if (entry.status === "claimed") return txs.claims[String(entry.index)];
@@ -59,8 +58,7 @@ function Receipt({ run, reload }: { run: Run; reload: () => void }) {
   const winnersPaid = run.entries.length - waiting.length;
   const contractUrl = contractExplorerUrl(deployedContractId());
   const totals = totalsAcrossRounds(receipts);
-  const heldUsd = receipts.reduce((a, r) => a + sumUsd(r.payouts, "held"), 0n);
-  const paidOutUsd = receipts.reduce((a, r) => a + sumUsd(r.payouts, "paid"), 0n);
+  const usd = usdByOutcome(run.entries);
 
   const status =
     state === "full"
@@ -93,7 +91,7 @@ function Receipt({ run, reload }: { run: Run; reload: () => void }) {
           <p>
             <strong className="num">{formatUsdCents(totals.usdCents)}</strong> converted · <strong className="num">{formatXlm(totals.stroops)} XLM</strong>
             {rounds === 1 ? <> · median <span className="num">{formatRate(receipts[0].rate.medianPrice)}</span> XLM/USD</> : <> · {rounds} rounds, each at its own median</>}
-            <span className="muted"> · {formatUsdCents(paidOutUsd)} paid out{heldUsd > 0n ? `, ${formatUsdCents(heldUsd)} held for claim links` : ""}</span>
+            <span className="muted"> · {formatUsdCents(usd.paid)} paid out{usd.held > 0n ? `, ${formatUsdCents(usd.held)} held for claim links` : ""}{usd.returned > 0n ? `, ${formatUsdCents(usd.returned)} returned` : ""}</span>
           </p>
         ) : (
           <p className="muted">Run total {formatUsdCents(run.totalUsdCents)}.</p>
@@ -174,7 +172,7 @@ function Receipt({ run, reload }: { run: Run; reload: () => void }) {
                       {e.status === "held" && !expired ? (
                         <div className="small"><Link to={`/c/${run.id.toString()}/${e.index}`}>claim page</Link></div>
                       ) : null}
-                      {expired ? <ReclaimButton run={run} entry={e} onDone={reload} /> : null}
+                      {expired && run.id !== recordedDemoRunId ? <ReclaimButton run={run} entry={e} onDone={reload} /> : null}
                     </td>
                   </tr>
                 );

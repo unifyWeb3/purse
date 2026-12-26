@@ -43,7 +43,7 @@ describe("address check", () => {
 
   it("muxed (not listed) is ready with the honest copy", async () => {
     const r = await checkDestination(entry({ kind: "muxed", address: w.walletB, id: 1n }), opts(200));
-    expect(r.status === "ready" && r.headline).toBe("Muxed address accepted — pays the underlying account.");
+    expect(r.status === "ready" && r.headline).toBe("Muxed address accepted — the payout carries its ID.");
   });
 
   it("claim entries are ready until their deadline", async () => {

@@ -60,3 +60,14 @@ export function conservationText(c: Conservation): string {
   if (c.state === "empty") return "Nothing funded yet.";
   return `Funded ${formatXlm(c.fundedStroops)} XLM = paid ${formatXlm(c.paidStroops)} + held for claims ${formatXlm(c.heldStroops)} + returned ${formatXlm(c.returnedStroops)}`;
 }
+
+/** USD of a run by where the money is now, from live entry status (a claimed prize is paid, not held). */
+export function usdByOutcome(entries: Entry[]): { paid: bigint; held: bigint; returned: bigint } {
+  const out = { paid: 0n, held: 0n, returned: 0n };
+  for (const e of entries) {
+    if (e.status === "paid" || e.status === "claimed") out.paid += e.usdCents;
+    else if (e.status === "held") out.held += e.usdCents;
+    else if (e.status === "reclaimed") out.returned += e.usdCents;
+  }
+  return out;
+}

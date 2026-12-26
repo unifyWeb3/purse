@@ -42,7 +42,9 @@ function friendlyDemoError(code: string, status: number, retryAfterSec?: number)
     case "bad_address":
       return "Enter a Stellar address that starts with G or M.";
     case "address_not_ready":
-      return "That address didn't pass the check, so nothing was changed.";
+      return "That address didn't pass the check, so nothing was changed or paid.";
+    case "recorded_run":
+      return "This is the recorded example run, so the demo won't change it.";
     case "claim_not_expired":
       return "That claim hasn't reached its deadline yet.";
     case "entry_expired":
