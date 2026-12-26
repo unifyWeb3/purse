@@ -1,3 +1,5 @@
+import { rememberDemoOrganizer } from "./demoRuns";
+
 export const DEMO_BUSY_MESSAGE = "The demo is busy — try again in a few minutes, or read the existing receipts";
 export const DEMO_ERROR_FALLBACK = "The demo request didn't go through. Try again.";
 
@@ -130,6 +132,7 @@ export async function createDemoRun(): Promise<DemoCreateResult> {
       code: "malformed",
     });
   }
+  if (typeof data.organizer === "string") rememberDemoOrganizer(data.organizer);
   return {
     runId: BigInt(runIdText),
     claimIndex,

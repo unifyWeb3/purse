@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { nativeToScVal, Address, xdr } from "@stellar/stellar-sdk";
+import { CLAIM_ACCOUNT_WASM_HASH } from "../src/constants";
 import { deployment } from "../src/deployment";
 import { createRateLimiter } from "./rateLimit";
 import { buildRelayerParams, handleSend, DEFAULT_CHANNELS_URL, MAX_SEND_BODY_BYTES } from "./send";
@@ -11,8 +12,9 @@ const claimCall = xdr.HostFunction.hostFunctionTypeInvokeContract(
     args: [new Address(deployment.contractId!).toScVal(), nativeToScVal("claim", { type: "symbol" }), xdr.ScVal.scvVec([])],
   }),
 ).toXdr("base64");
+const codeHashOf = async () => CLAIM_ACCOUNT_WASM_HASH;
 const valid = { func: claimCall, auth: ["B"] };
-const deps = (fetchImpl?: unknown) => ({ limiter: createRateLimiter({ limit: 100, windowMs: 60_000 }), fetchImpl: fetchImpl as typeof fetch });
+const deps = (fetchImpl?: unknown) => ({ limiter: createRateLimiter({ limit: 100, windowMs: 60_000 }), fetchImpl: fetchImpl as typeof fetch, codeHashOf });
 
 const post = (body: unknown) => new Request("http://localhost/api/send", { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body) });
 
@@ -30,7 +32,7 @@ describe("/api/send relayer proxy", () => {
     expect((await handleSend(post({ func: "AAAA", auth: [] }), env, deps(upstream))).status).toBe(403);
     expect((await handleSend(post("x".repeat(MAX_SEND_BODY_BYTES + 1)), env, deps(upstream))).status).toBe(413);
     expect(upstream).not.toHaveBeenCalled();
-    const limited = { limiter: createRateLimiter({ limit: 1, windowMs: 60_000 }), fetchImpl: upstream as unknown as typeof fetch };
+    const limited = { limiter: createRateLimiter({ limit: 1, windowMs: 60_000 }), fetchImpl: upstream as unknown as typeof fetch, codeHashOf };
     expect((await handleSend(post(valid), env, limited)).status).toBe(200);
     expect((await handleSend(post(valid), env, limited)).status).toBe(429);
   });

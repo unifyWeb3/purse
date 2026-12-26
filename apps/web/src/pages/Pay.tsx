@@ -6,7 +6,8 @@ import { RunGate } from "../components/RunGate";
 import { RateProofTable, RefusalPanel } from "../components/Oracle";
 import { NotLive } from "../components/Layout";
 import { BackLink, Chip, CopyButton, Notice, Skeleton, TxLink } from "../components/ui";
-import { demoOrganizer } from "../deployment";
+import { getClaimLink } from "../lib/claimLinks";
+import { isDemoRun } from "../lib/demoRuns";
 import { useRate } from "../hooks/data";
 import { useChecks } from "../hooks/useChecks";
 import { useWallet } from "../hooks/useWallet";
@@ -15,7 +16,7 @@ import { DemoApiError, payDemoRun } from "../lib/demoApi";
 import { ClaimLinkActions } from "../components/ClaimLinkActions";
 import { createWalletSigner, describeWalletError } from "../lib/wallet";
 import { recordPayTx, recordRefusalTx } from "../lib/txstore";
-import { getRunTxs } from "../lib/runTxs";
+import { useRunTxs } from "../hooks/useRunTxs";
 import { formatCentsPlain, formatRate, formatUsdCents, formatXlm, pluralize, quoteStroops } from "../lib/format";
 import { destinationText, entryStatus } from "../lib/entryView";
 import { entriesByRound, paymentState, pendingEntries, roundLabel, roundTx, totalsAcrossRounds } from "../lib/rounds";
@@ -29,7 +30,7 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
   const id = run.id.toString();
   const origin = runOrigin(run);
   const waiting = pendingEntries(run);
-  const isDemoOrganizer = demoOrganizer() !== null && run.organizer === demoOrganizer();
+  const isDemoOrganizer = isDemoRun(run);
   const wallet = useWallet();
   const rate = useRate();
   const { results, running } = useChecks(done ? null : run);
@@ -38,6 +39,7 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastRefusalTx, setLastRefusalTx] = useState<string | null>(null);
+  const [linksSaved, setLinksSaved] = useState(false);
   const [lastPaidTx, setLastPaidTx] = useState<string | null>(null);
 
   const quote = rate.load.state === "ready" ? rate.load.data : null;
@@ -46,7 +48,9 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
   // A Stellar transaction has a size limit, so long prize lists are paid in batches.
   const thisRound = sum.ready.slice(0, MAX_WINNERS_PER_ROUND);
   const thisRoundCents = thisRound.reduce((a, e) => a + e.usdCents, 0n);
-  const canPay = !done && !paying && fresh !== null && sum.ready.length > 0 && !running && sum.checking.length === 0 && walletOk;
+  // Paying locks a claim prize until its deadline, and the link exists only in this tab.
+  const claimsToFund = isDemoOrganizer ? [] : thisRound.filter((e) => e.destination.kind === "claim");
+  const canPay = !done && !paying && fresh !== null && sum.ready.length > 0 && !running && sum.checking.length === 0 && walletOk && (claimsToFund.length === 0 || linksSaved);
 
   async function pay() {
     setPaying(true);
@@ -86,7 +90,7 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
     }
   }
 
-  const txs = getRunTxs(run.id);
+  const txs = useRunTxs(run);
   const lastRefusal = run.refusals.length > 0 ? run.refusals[run.refusals.length - 1] : null;
 
   if (done) {
@@ -205,6 +209,20 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
               <Notice tone="warn" title="This wallet didn't create the run">Connect the wallet that created this run to pay it.</Notice>
             ) : null
           ) : null}
+          {claimsToFund.length > 0 ? (
+            <Notice tone="warn" title={claimsToFund.length === 1 ? "Save the claim link before you pay" : "Save the claim links before you pay"}>
+              {claimsToFund.map((e) => (
+                <span key={e.index} className="row" style={{ marginTop: 8 }}>
+                  <span>{e.label}</span>
+                  {getClaimLink(run.id, e.index) ? <CopyButton text={() => getClaimLink(run.id, e.index) ?? ""} label="Copy claim link" /> : <span className="muted small">Shown once, when you created the run.</span>}
+                </span>
+              ))}
+              <label className="row" style={{ marginTop: 8 }}>
+                <input type="checkbox" checked={linksSaved} onChange={(ev) => setLinksSaved(ev.target.checked)} />
+                <span>I've saved {claimsToFund.length === 1 ? "it" : "them"}. Without the link, the prize stays locked until its deadline.</span>
+              </label>
+            </Notice>
+          ) : null}
           {error ? <Notice tone="bad" title="Payment didn't go through">{error}</Notice> : null}
           <div className="row between" aria-live="polite">
             <p>
@@ -228,7 +246,7 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
 }
 
 function PayoutRows({ run }: { run: Run }) {
-  const txs = getRunTxs(run.id);
+  const txs = useRunTxs(run);
   const total = run.receipts.length;
   return (
     <div className="panel table-wrap">

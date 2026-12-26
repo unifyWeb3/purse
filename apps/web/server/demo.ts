@@ -173,6 +173,7 @@ async function createAction(ops: DemoOps): Promise<Response> {
   return json(200, {
     runId: runId.toString(),
     claimIndex: CLAIM_ENTRY_INDEX,
+    organizer: ops.organizer,
     claimLink: `/c/${runId.toString()}/${CLAIM_ENTRY_INDEX}#${secret}`,
     createTxHash: txHash,
   });
@@ -327,9 +328,6 @@ export async function handleDemo(request: Request, deps: DemoDeps): Promise<Resp
   if (!deps.ops && !deployedContractId()) return json(503, { error: "not_deployed" });
   const ops = deps.ops ?? createDemoOps(secret);
   if (!ops) return json(503, { error: "demo_unavailable" });
-  if (deployment.demoOrganizer && ops.organizer !== deployment.demoOrganizer) {
-    return json(503, { error: "demo_unavailable" });
-  }
 
   try {
     if (action === "create") {
@@ -343,7 +341,8 @@ export async function handleDemo(request: Request, deps: DemoDeps): Promise<Resp
     return await reclaimAction(ops, body);
   } catch (e) {
     // The response stays generic; the server log gets the error with any key redacted.
-    console.error(`[demo] ${action} failed: ${describeError(e)}`);
+    const requestId = request.headers.get("x-vercel-id") ?? "local";
+    console.error(`[demo] ${new Date().toISOString()} ${action} failed (request ${requestId}): ${describeError(e)}`);
     return json(502, { error: "upstream_error" });
   }
 }

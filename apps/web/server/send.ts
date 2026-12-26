@@ -1,4 +1,4 @@
-import { isSponsoredCall } from "./relayPolicy";
+import { isSponsoredCall, type CodeHashOf } from "./relayPolicy";
 import { clientIp, createRateLimiter, type RateLimiter } from "./rateLimit";
 
 /**
@@ -39,9 +39,16 @@ export interface SendDeps {
   limiter?: RateLimiter;
   socketAddress?: string | null;
   fetchImpl?: typeof fetch;
+  codeHashOf?: CodeHashOf;
 }
 
 let shared: RateLimiter | null = null;
+
+/** Enough to trace a failure with Vercel or the relayer; never the key or the body. */
+function log(request: Request, message: string): void {
+  console.warn(`[send] ${new Date().toISOString()} ${message} (request ${request.headers.get("x-vercel-id") ?? "local"})`);
+}
+const upstreamId = (res: Response) => res.headers.get("x-request-id") ?? res.headers.get("cf-ray") ?? "none";
 
 export async function handleSend(
   request: Request,
@@ -71,7 +78,14 @@ export async function handleSend(
   }
   const built = buildRelayerParams(body);
   if ("error" in built) return json(400, { success: false, error: built.error });
-  if (!isSponsoredCall(built.params.func)) return json(403, { success: false, error: "This relayer only sponsors Purse claims." });
+  let sponsored: boolean;
+  try {
+    sponsored = await isSponsoredCall(built.params.func, deps.codeHashOf);
+  } catch {
+    log(request, "could not look up the account");
+    return json(502, { success: false, error: "Could not check this request. Try again." });
+  }
+  if (!sponsored) return json(403, { success: false, error: "This relayer only sponsors Purse claims." });
 
   const upstreamUrl = (env.CHANNELS_BASE_URL ?? "").trim() || DEFAULT_CHANNELS_URL;
   // One retry on a network failure or an upstream 502/503/504. A repeated
@@ -87,17 +101,17 @@ export async function handleSend(
       const upstream = await fetchImpl(upstreamUrl, init);
       lastStatus = upstream.status;
       if ([502, 503, 504].includes(upstream.status) && attempt === 1) {
-        console.warn(`[send] upstream status ${upstream.status}, retrying`);
+        log(request, `upstream status ${upstream.status}, id ${upstreamId(upstream)}, retrying`);
         continue;
       }
-      if (upstream.status >= 400) console.warn(`[send] upstream status ${upstream.status} (attempt ${attempt})`);
+      if (upstream.status >= 400) log(request, `upstream status ${upstream.status}, id ${upstreamId(upstream)} (attempt ${attempt})`);
       const text = await upstream.text();
       return new Response(text, {
         status: upstream.status,
         headers: { "content-type": upstream.headers.get("content-type") ?? "application/json", "cache-control": "no-store" },
       });
     } catch (e) {
-      console.warn(`[send] upstream fetch failed (attempt ${attempt}): ${e instanceof Error ? e.name : "error"}`);
+      log(request, `upstream fetch failed (attempt ${attempt}): ${e instanceof Error ? e.name : "error"}`);
       if (attempt === 2) return json(502, { success: false, error: "upstream fetch failed" });
     }
   }

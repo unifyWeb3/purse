@@ -45,7 +45,7 @@ jobs:
         run: npm run build
 
       - name: Committed API bundles match their source
-        run: git diff --exit-code apps/web/api
+        run: git diff --exit-code apps/web/api apps/web/THIRD_PARTY_LICENSES.txt
 
       - name: Contract tests and clippy
         run: npm run check:contract

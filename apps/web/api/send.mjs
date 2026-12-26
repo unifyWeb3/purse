@@ -1119,6 +1119,20 @@ function areUint8ArraysEqual(a, b) {
   }
   return true;
 }
+function compareUint8Arrays(a, b) {
+  assertUint8ArrayOrArrayBuffer(a);
+  assertUint8ArrayOrArrayBuffer(b);
+  a = toUint8ArrayIfArrayBuffer(a);
+  b = toUint8ArrayIfArrayBuffer(b);
+  const length = Math.min(a.length, b.length);
+  for (let index = 0; index < length; index++) {
+    const diff = a[index] - b[index];
+    if (diff !== 0) {
+      return Math.sign(diff);
+    }
+  }
+  return Math.sign(a.length - b.length);
+}
 function uint8ArrayToString(array2, encoding = "utf8") {
   assertUint8ArrayOrArrayBuffer(array2);
   cachedDecoders[encoding] ??= new globalThis.TextDecoder(encoding);
@@ -6253,8 +6267,8 @@ var init_memo = __esm({
       static memoId(id) {
         return new MemoId(id);
       }
-      static memoHash(hash) {
-        return new MemoHash(hash);
+      static memoHash(hash2) {
+        return new MemoHash(hash2);
       }
       static memoReturn(retHash) {
         return new MemoReturn(retHash);
@@ -6331,9 +6345,9 @@ var init_memo = __esm({
     MemoHash = class extends MemoBase {
       type = "memoHash";
       hash;
-      constructor(hash) {
+      constructor(hash2) {
         super();
-        this.hash = hash instanceof Hash ? hash : new Hash(hash);
+        this.hash = hash2 instanceof Hash ? hash2 : new Hash(hash2);
       }
       get value() {
         return this.hash;
@@ -38225,7 +38239,6169 @@ var init_xdr = __esm({
   }
 });
 
+// ../../node_modules/@noble/hashes/_u64.js
+function setU64FromNum(view, byteOffset, n, isLE2) {
+  const h = fromNumH(n);
+  const l = fromNumL(n);
+  view.setUint32(byteOffset, isLE2 ? l : h, isLE2);
+  view.setUint32(byteOffset + 4, isLE2 ? h : l, isLE2);
+}
+var fromNumH, fromNumL;
+var init_u64 = __esm({
+  "../../node_modules/@noble/hashes/_u64.js"() {
+    fromNumH = (n) => n / 2 ** 32 | 0;
+    fromNumL = (n) => n >>> 0;
+  }
+});
+
+// ../../node_modules/@noble/hashes/utils.js
+function isBytes(a) {
+  return a instanceof Uint8Array || ArrayBuffer.isView(a) && a.constructor.name === "Uint8Array" && "BYTES_PER_ELEMENT" in a && a.BYTES_PER_ELEMENT === 1;
+}
+function anumber(n, title = "") {
+  if (typeof n !== "number")
+    throw new TypeError(atitle(title) + "expected number, got " + typeof n);
+  if (!Number.isSafeInteger(n) || n < 0)
+    throw new RangeError(atitle(title) + "expected integer >= 0, got " + n);
+  return n;
+}
+function abool(value, title = "") {
+  if (typeof value !== "boolean")
+    throw new TypeError(atitle(title) + "expected boolean, got type=" + typeof value);
+  return value;
+}
+function abytes(value, length, title = "") {
+  if (isBytes(value) && (length === void 0 || value.length === length))
+    return value;
+  if (length !== void 0)
+    anumber(length, "length");
+  const bytes = isBytes(value);
+  const ofLen = length !== void 0 ? ` of length ${length}` : "";
+  const got = bytes ? `length=${value.length}` : `type=${typeof value}`;
+  const message = atitle(title) + "expected Uint8Array" + ofLen + ", got " + got;
+  if (!bytes)
+    throw new TypeError(message);
+  throw new RangeError(message);
+}
+function aexists(instance, checkFinished = true) {
+  if (checkFinished !== true && checkFinished !== false)
+    throw new TypeError('"checkFinished" expected boolean, got type=' + typeof checkFinished);
+  if (instance.destroyed)
+    throw new Error("hash was destroyed");
+  if (checkFinished && instance.finished)
+    throw new Error("digest() was already called");
+}
+function aoutput(out, instance) {
+  abytes(out, void 0, "output");
+  const min = instance.outputLen;
+  if (!(out.length >= min)) {
+    throw new RangeError('"output" expected length >= ' + min);
+  }
+}
+function clean(...arrays) {
+  for (let i = 0; i < arrays.length; i++) {
+    arrays[i].fill(0);
+  }
+}
+function createView(arr) {
+  return new DataView(arr.buffer, arr.byteOffset, arr.byteLength);
+}
+function _wrapShortHash(stateful, maxLen, direct, onlyDefaultOpts = false) {
+  const U8_PROTOTYPE = Uint8Array.prototype;
+  const GET_PROTOTYPE = Object.getPrototypeOf;
+  const IS_VIEW = ArrayBuffer.isView;
+  const HAS_OWN = Object.prototype.hasOwnProperty;
+  const GET_TAG = Object.getOwnPropertyDescriptor(GET_PROTOTYPE(U8_PROTOTYPE), Symbol.toStringTag).get;
+  const oneShot = (msg, opts) => (
+    // These intrinsic checks cannot invoke input-controlled code: Proxies fail isView before
+    // getPrototypeOf, while subclasses, Buffer, cross-realm views, and forged metadata stay on the
+    // stateful path. Passing all checks guarantees a plain Uint8Array, so abytes(msg) is skipped.
+    onlyDefaultOpts && opts !== void 0 || !IS_VIEW(msg) || GET_PROTOTYPE(msg) !== U8_PROTOTYPE || GET_TAG.call(msg) !== "Uint8Array" || HAS_OWN.call(msg, "length") || HAS_OWN.call(msg, "buffer") || HAS_OWN.call(msg, "byteOffset") || HAS_OWN.call(msg, "byteLength") || msg.length > maxLen ? stateful(msg, opts) : direct(msg, msg.length)
+  );
+  return Object.freeze(Object.assign(oneShot, stateful));
+}
+function _initHasher(hashC, hashCons, info) {
+  const tmp = hashCons(void 0);
+  hashC.outputLen = tmp.outputLen;
+  hashC.blockLen = tmp.blockLen;
+  hashC.canXOF = tmp.canXOF;
+  hashC.create = (opts) => hashCons(opts);
+  if (info)
+    Object.assign(hashC, info);
+  return Object.freeze(hashC);
+}
+function _createHasher(hashCons, info) {
+  const hashC = (msg, opts) => {
+    const h = hashCons(opts);
+    try {
+      return h.update(msg).digest();
+    } catch (error) {
+      h.destroy();
+      throw error;
+    }
+  };
+  return _initHasher(hashC, hashCons, info);
+}
+var atitle, oidNist;
+var init_utils2 = __esm({
+  "../../node_modules/@noble/hashes/utils.js"() {
+    atitle = (title) => title ? `"${title}" ` : "";
+    oidNist = (suffix) => ({
+      // Current NIST hashAlgs suffixes used here fit in one DER subidentifier octet.
+      // Larger suffix values would need base-128 OID encoding and a different length byte.
+      oid: Uint8Array.from([6, 9, 96, 134, 72, 1, 101, 3, 4, 2, suffix])
+    });
+  }
+});
+
+// ../../node_modules/@noble/hashes/_md.js
+function _primeRoots(out, fn, check) {
+  let h = 0;
+  for (let p = 2, i = 0; i < out.length; p++) {
+    let d = 2;
+    while (p % d)
+      d++;
+    if (d === p) {
+      const w = fn(p) % 1 * 2 ** 32 | 0;
+      out[i++] = w;
+      h = (h << 5) - h + w | 0;
+    }
+  }
+  if (h !== check)
+    throw new Error("invalid SHA2 constants");
+  return out;
+}
+var HashMD, SHA256_IV, SHA512_IV;
+var init_md = __esm({
+  "../../node_modules/@noble/hashes/_md.js"() {
+    init_u64();
+    init_utils2();
+    HashMD = class {
+      blockLen;
+      outputLen;
+      canXOF = false;
+      padOffset;
+      isLE;
+      // For partial updates less than block size
+      buffer;
+      view;
+      finished = false;
+      length = 0;
+      pos = 0;
+      destroyed = false;
+      constructor(blockLen, outputLen, padOffset, isLE2) {
+        anumber(blockLen, "blockLen");
+        anumber(outputLen, "outputLen");
+        anumber(padOffset, "padOffset");
+        abool(isLE2, "isLE");
+        this.blockLen = blockLen;
+        this.outputLen = outputLen;
+        this.padOffset = padOffset;
+        this.isLE = isLE2;
+        this.buffer = new Uint8Array(blockLen);
+        this.view = createView(this.buffer);
+      }
+      update(data) {
+        aexists(this);
+        abytes(data);
+        const { view, buffer, blockLen } = this;
+        const len = data.length;
+        let processed = false;
+        for (let pos = 0; pos < len; ) {
+          const take = Math.min(blockLen - this.pos, len - pos);
+          if (take === blockLen) {
+            if (len - pos < 2 * blockLen && data.byteLength - pos >= blockLen) {
+              buffer.set(len === blockLen ? data : data.subarray(pos, pos + blockLen));
+              this.process(view, 0);
+              buffer.fill(0);
+              pos += blockLen;
+              processed = true;
+              continue;
+            }
+            const dataView = createView(data);
+            for (; blockLen <= len - pos; pos += blockLen)
+              this.process(dataView, pos);
+            processed = true;
+            continue;
+          }
+          buffer.set(pos === 0 && take === len ? data : data.subarray(pos, pos + take), this.pos);
+          this.pos += take;
+          pos += take;
+          if (this.pos === blockLen) {
+            this.process(view, 0);
+            this.pos = 0;
+            processed = true;
+          }
+        }
+        this.length += data.length;
+        if (processed)
+          this.roundClean();
+        return this;
+      }
+      digestInto(out) {
+        aexists(this);
+        aoutput(out, this);
+        this.finished = true;
+        const { buffer, view, blockLen, isLE: isLE2 } = this;
+        let { pos } = this;
+        buffer[pos++] = 128;
+        buffer.fill(0, pos);
+        if (this.padOffset > blockLen - pos) {
+          this.process(view, 0);
+          buffer.fill(0);
+        }
+        setU64FromNum(view, blockLen - 8, this.length * 8, isLE2);
+        this.process(view, 0);
+        this.roundClean();
+        const len = this.outputLen;
+        const outLen = len / 4;
+        const state = this.get();
+        if (len % 4 || outLen > state.length)
+          throw new Error("invalid outputLen");
+        for (let i = 0, p = 0; i < outLen; i++, p += 4) {
+          const w = state[i];
+          if (isLE2) {
+            out[p] = w;
+            out[p + 1] = w >>> 8;
+            out[p + 2] = w >>> 16;
+            out[p + 3] = w >>> 24;
+          } else {
+            out[p] = w >>> 24;
+            out[p + 1] = w >>> 16;
+            out[p + 2] = w >>> 8;
+            out[p + 3] = w;
+          }
+        }
+      }
+      digest() {
+        const { buffer, outputLen } = this;
+        this.digestInto(buffer);
+        const res = buffer.slice(0, outputLen);
+        this.destroy();
+        return res;
+      }
+      _cloneIntoMeta(to) {
+        const { buffer, length, finished, destroyed, pos } = this;
+        to.destroyed = destroyed;
+        to.finished = finished;
+        to.length = length;
+        to.pos = pos;
+        if (pos)
+          to.buffer.set(buffer);
+        return to;
+      }
+      clone() {
+        return this._cloneInto();
+      }
+    };
+    SHA256_IV = /* @__PURE__ */ _primeRoots(
+      /* @__PURE__ */ new Uint32Array(8),
+      Math.sqrt,
+      -1516613119
+    );
+    SHA512_IV = /* @__PURE__ */ Uint32Array.from([
+      1779033703,
+      4089235720,
+      3144134277,
+      2227873595,
+      1013904242,
+      4271175723,
+      2773480762,
+      1595750129,
+      1359893119,
+      2917565137,
+      2600822924,
+      725511199,
+      528734635,
+      4215389547,
+      1541459225,
+      327033209
+    ]);
+  }
+});
+
+// ../../node_modules/@noble/hashes/sha2.js
+function setBig32(out, pos, word) {
+  out[pos] = word >>> 24;
+  out[pos + 1] = word >>> 16;
+  out[pos + 2] = word >>> 8;
+  out[pos + 3] = word;
+}
+function sha256Compress(S, W) {
+  let A = S[0], B = S[1], C = S[2], D = S[3], E = S[4], F = S[5], G2 = S[6], H = S[7];
+  let T1 = 0, T2 = 0;
+  for (let i = 0; i < 64; i += 2) {
+    const j = i & 15;
+    let w0 = W[j];
+    if (i >= 16) {
+      const W15 = W[j + 1 & 15], W2 = W[j + 14 & 15];
+      w0 = (w0 + ((W15 >>> 7 | W15 << 25) ^ (W15 >>> 18 | W15 << 14) ^ W15 >>> 3) | 0) + (W[j + 9 & 15] + ((W2 >>> 17 | W2 << 15) ^ (W2 >>> 19 | W2 << 13) ^ W2 >>> 10) | 0) | 0;
+      W[j] = w0;
+    }
+    T1 = ((H + SHA256_K[i] | 0) + w0 | 0) + (G2 ^ E & (F ^ G2)) | 0;
+    T1 = T1 + ((E >>> 6 | E << 26) ^ (E >>> 11 | E << 21) ^ (E >>> 25 | E << 7)) | 0;
+    T2 = ((A >>> 2 | A << 30) ^ (A >>> 13 | A << 19) ^ (A >>> 22 | A << 10)) + (A & B ^ C & (A ^ B)) | 0;
+    H = G2;
+    G2 = F;
+    F = E;
+    E = D + T1 | 0;
+    D = C;
+    C = B;
+    B = A;
+    A = T1 + T2 | 0;
+    const j1 = i + 1 & 15;
+    let w1 = W[j1];
+    if (i >= 16) {
+      const W15 = W[j1 + 1 & 15], W2 = W[j1 + 14 & 15];
+      w1 = (w1 + ((W15 >>> 7 | W15 << 25) ^ (W15 >>> 18 | W15 << 14) ^ W15 >>> 3) | 0) + (W[j1 + 9 & 15] + ((W2 >>> 17 | W2 << 15) ^ (W2 >>> 19 | W2 << 13) ^ W2 >>> 10) | 0) | 0;
+      W[j1] = w1;
+    }
+    T1 = ((H + SHA256_K[i + 1] | 0) + w1 | 0) + (G2 ^ E & (F ^ G2)) | 0;
+    T1 = T1 + ((E >>> 6 | E << 26) ^ (E >>> 11 | E << 21) ^ (E >>> 25 | E << 7)) | 0;
+    T2 = ((A >>> 2 | A << 30) ^ (A >>> 13 | A << 19) ^ (A >>> 22 | A << 10)) + (A & B ^ C & (A ^ B)) | 0;
+    H = G2;
+    G2 = F;
+    F = E;
+    E = D + T1 | 0;
+    D = C;
+    C = B;
+    B = A;
+    A = T1 + T2 | 0;
+  }
+  S[0] = A + S[0] | 0;
+  S[1] = B + S[1] | 0;
+  S[2] = C + S[2] | 0;
+  S[3] = D + S[3] | 0;
+  S[4] = E + S[4] | 0;
+  S[5] = F + S[5] | 0;
+  S[6] = G2 + S[6] | 0;
+  S[7] = H + S[7] | 0;
+}
+function sha256OneShotCore(input, len, IV, outputLen, W, S) {
+  S.set(IV);
+  for (let start = 0; ; start += 64) {
+    const blockLen = Math.min(64, Math.max(0, len - start));
+    let pos = 0;
+    for (; pos + 4 <= blockLen; pos += 4) {
+      const offset = start + pos;
+      W[pos >>> 2] = input[offset] << 24 | input[offset + 1] << 16 | input[offset + 2] << 8 | input[offset + 3];
+    }
+    for (let i = pos >>> 2; i < 16; i++)
+      W[i] = 0;
+    let word = 0;
+    let shift = 24;
+    for (; pos < blockLen; pos++, shift -= 8)
+      word |= input[start + pos] << shift;
+    if (len >= start && blockLen < 64)
+      W[pos >>> 2] = word | 128 << shift;
+    const last = len - start < 56;
+    if (last)
+      W[15] = len * 8;
+    sha256Compress(S, W);
+    if (last)
+      break;
+  }
+  const out = new Uint8Array(outputLen);
+  for (let pos = 0; pos < outputLen; pos += 4)
+    setBig32(out, pos, S[pos >>> 2]);
+  return out;
+}
+function sha256HashOneShot(input, len, IV, outputLen) {
+  const shared2 = !sha256OneShotBusy;
+  const W = shared2 ? SHA256_W : new Int32Array(16);
+  const S = shared2 ? SHA256_S : new Int32Array(8);
+  if (shared2)
+    sha256OneShotBusy = true;
+  try {
+    return sha256OneShotCore(input, len, IV, outputLen, W, S);
+  } finally {
+    for (let i = 0; i < 16; i++)
+      W[i] = 0;
+    for (let i = 0; i < 8; i++)
+      S[i] = 0;
+    if (shared2)
+      sha256OneShotBusy = false;
+  }
+}
+function sha256Wrap(stateful, IV) {
+  const outputLen = stateful.outputLen;
+  return _wrapShortHash(stateful, 119, (input, len) => sha256HashOneShot(input, len, IV, outputLen));
+}
+function sha512Compress(S, Wh, Wl) {
+  let Ah = S[0] | 0;
+  let Al = S[1] | 0;
+  let Bh = S[2] | 0;
+  let Bl = S[3] | 0;
+  let Ch = S[4] | 0;
+  let Cl = S[5] | 0;
+  let Dh = S[6] | 0;
+  let Dl = S[7] | 0;
+  let Eh = S[8] | 0;
+  let El = S[9] | 0;
+  let Fh = S[10] | 0;
+  let Fl = S[11] | 0;
+  let Gh = S[12] | 0;
+  let Gl = S[13] | 0;
+  let Hh = S[14] | 0;
+  let Hl = S[15] | 0;
+  for (let i = 0; i < 80; i++) {
+    const j = i & 15;
+    if (i >= 16) {
+      const xh = Wh[j + 1 & 15];
+      const xl = Wl[j + 1 & 15];
+      const yh = Wh[j + 14 & 15];
+      const yl = Wl[j + 14 & 15];
+      const s0h = xh >>> 1 ^ xl << 31 ^ xh >>> 8 ^ xl << 24 ^ xh >>> 7;
+      const s0l = xh << 31 ^ xl >>> 1 ^ xh << 24 ^ xl >>> 8 ^ xh << 25 ^ xl >>> 7;
+      const s1h = yh >>> 19 ^ yl << 13 ^ yh << 3 ^ yl >>> 29 ^ yh >>> 6;
+      const s1l = yh << 13 ^ yl >>> 19 ^ yh >>> 29 ^ yl << 3 ^ yh << 26 ^ yl >>> 6;
+      const lo = Wl[j + 9 & 15] + Wl[j] + (s0l >>> 0) + (s1l >>> 0);
+      Wh[j] = Wh[j + 9 & 15] + Wh[j] + s0h + s1h + (lo / 2 ** 32 | 0);
+      Wl[j] = lo;
+    }
+    const S1h = Eh >>> 14 ^ El << 18 ^ Eh >>> 18 ^ El << 14 ^ Eh << 23 ^ El >>> 9;
+    const S1l = Eh << 18 ^ El >>> 14 ^ Eh << 14 ^ El >>> 18 ^ Eh >>> 9 ^ El << 23;
+    const t1l = (Hl >>> 0) + SHA512_K[2 * i + 1] + Wl[j] + ((Gl ^ El & (Fl ^ Gl)) >>> 0) + (S1l >>> 0);
+    const T1h = Hh + SHA512_K[2 * i] + Wh[j] + (Gh ^ Eh & (Fh ^ Gh)) + S1h;
+    const S0h = Ah >>> 28 ^ Al << 4 ^ Ah << 30 ^ Al >>> 2 ^ Ah << 25 ^ Al >>> 7;
+    const S0l = Ah << 4 ^ Al >>> 28 ^ Ah >>> 2 ^ Al << 30 ^ Ah >>> 7 ^ Al << 25;
+    const MAJh = Ah & Bh ^ Ch & (Ah ^ Bh);
+    const MAJl = Al & Bl ^ Cl & (Al ^ Bl);
+    Hh = Gh;
+    Hl = Gl;
+    Gh = Fh;
+    Gl = Fl;
+    Fh = Eh;
+    Fl = El;
+    const el = (Dl >>> 0) + t1l;
+    Eh = Dh + T1h + (el / 2 ** 32 | 0) | 0;
+    El = el | 0;
+    Dh = Ch;
+    Dl = Cl;
+    Ch = Bh;
+    Cl = Bl;
+    Bh = Ah;
+    Bl = Al;
+    const al = t1l + (S0l >>> 0) + (MAJl >>> 0);
+    Ah = T1h + S0h + MAJh + (al / 2 ** 32 | 0) | 0;
+    Al = al | 0;
+  }
+  let l = (S[1] >>> 0) + (Al >>> 0);
+  S[0] += Ah + (l / 2 ** 32 | 0);
+  S[1] = l;
+  l = (S[3] >>> 0) + (Bl >>> 0);
+  S[2] += Bh + (l / 2 ** 32 | 0);
+  S[3] = l;
+  l = (S[5] >>> 0) + (Cl >>> 0);
+  S[4] += Ch + (l / 2 ** 32 | 0);
+  S[5] = l;
+  l = (S[7] >>> 0) + (Dl >>> 0);
+  S[6] += Dh + (l / 2 ** 32 | 0);
+  S[7] = l;
+  l = (S[9] >>> 0) + (El >>> 0);
+  S[8] += Eh + (l / 2 ** 32 | 0);
+  S[9] = l;
+  l = (S[11] >>> 0) + (Fl >>> 0);
+  S[10] += Fh + (l / 2 ** 32 | 0);
+  S[11] = l;
+  l = (S[13] >>> 0) + (Gl >>> 0);
+  S[12] += Gh + (l / 2 ** 32 | 0);
+  S[13] = l;
+  l = (S[15] >>> 0) + (Hl >>> 0);
+  S[14] += Hh + (l / 2 ** 32 | 0);
+  S[15] = l;
+}
+function sha512PaddedWord(input, len, pos) {
+  if (pos + 4 <= len)
+    return input[pos] << 24 | input[pos + 1] << 16 | input[pos + 2] << 8 | input[pos + 3];
+  let word = 0;
+  for (let k = 0; k < 4 && pos + k <= len; k++)
+    word |= (pos + k < len ? input[pos + k] : 128) << 24 - 8 * k;
+  return word;
+}
+function sha512OneShotCore(input, len, IV, outputLen, S, Wh, Wl) {
+  S.set(IV);
+  const end = len < 112 ? 128 : 256;
+  for (let block = 0; block < end; block += 128) {
+    for (let i = 0; i < 16; i++) {
+      Wh[i] = sha512PaddedWord(input, len, block + i * 8);
+      Wl[i] = sha512PaddedWord(input, len, block + i * 8 + 4);
+    }
+    if (block + 128 === end)
+      Wl[15] = len * 8;
+    sha512Compress(S, Wh, Wl);
+  }
+  const out = new Uint8Array(outputLen);
+  for (let pos = 0; pos < outputLen; pos += 4)
+    setBig32(out, pos, S[pos >>> 2]);
+  return out;
+}
+function sha512HashOneShot(input, len, IV, outputLen) {
+  const shared2 = !sha512OneShotBusy;
+  const S = shared2 ? SHA512_S : new Int32Array(16);
+  const Wh = shared2 ? SHA512_W_H : new Uint32Array(16);
+  const Wl = shared2 ? SHA512_W_L : new Uint32Array(16);
+  if (shared2)
+    sha512OneShotBusy = true;
+  try {
+    return sha512OneShotCore(input, len, IV, outputLen, S, Wh, Wl);
+  } finally {
+    clean(S, Wh, Wl);
+    if (shared2)
+      sha512OneShotBusy = false;
+  }
+}
+function sha512Wrap(stateful, IV) {
+  const outputLen = stateful.outputLen;
+  return _wrapShortHash(stateful, 239, (input, len) => sha512HashOneShot(input, len, IV, outputLen));
+}
+var SHA256_K, SHA256_W, sha256OneShotBusy, SHA256_S, SHA2_32B, _SHA256, SHA512_K, SHA512_W_H, SHA512_W_L, SHA512_S, sha512OneShotBusy, SHA2_64B, _SHA512, sha256, sha512;
+var init_sha2 = __esm({
+  "../../node_modules/@noble/hashes/sha2.js"() {
+    init_md();
+    init_utils2();
+    SHA256_K = /* @__PURE__ */ _primeRoots(
+      /* @__PURE__ */ new Int32Array(64),
+      Math.cbrt,
+      -366505483
+    );
+    SHA256_W = /* @__PURE__ */ new Int32Array(/* @__PURE__ */ new ArrayBuffer(64));
+    sha256OneShotBusy = false;
+    SHA256_S = /* @__PURE__ */ new Int32Array(8);
+    SHA2_32B = class extends HashMD {
+      // Chaining value in one Int32Array(8), updated in place by the shared sha256Compress().
+      S;
+      constructor(outputLen, IV) {
+        super(64, outputLen, 8, false);
+        const S = new Int32Array(8);
+        S.set(IV);
+        this.S = S;
+      }
+      get() {
+        return this.S;
+      }
+      _cloneInto(to) {
+        (to ||= new this.constructor()).S.set(this.S);
+        return this._cloneIntoMeta(to);
+      }
+      process(view, offset) {
+        for (let i = 0; i < 16; i++, offset += 4)
+          SHA256_W[i] = view.getInt32(offset, false);
+        sha256Compress(this.S, SHA256_W);
+      }
+      roundClean() {
+        for (let i = 0; i < 16; i++)
+          SHA256_W[i] = 0;
+      }
+      destroy() {
+        this.destroyed = true;
+        this.buffer.fill(0);
+        for (let i = 0; i < 8; i++)
+          this.S[i] = 0;
+      }
+    };
+    _SHA256 = class extends SHA2_32B {
+      constructor() {
+        super(32, SHA256_IV);
+      }
+    };
+    SHA512_K = /* @__PURE__ */ (() => {
+      const K = new Uint32Array(160);
+      const big = BigInt;
+      const _2n = big(2);
+      const _3n = big(3);
+      const _2_32n = big(2 ** 32);
+      for (let p = 2, i = 0; i < 160; p++) {
+        let d = 2;
+        while (p % d)
+          d++;
+        if (d < p)
+          continue;
+        const n = big(p) << big(192);
+        let y = big(Math.ceil(Math.cbrt(p) * 2 ** 40)) << big(24);
+        let x;
+        do {
+          x = y;
+          y = (_2n * x + n / (x * x)) / _3n;
+        } while (y < x);
+        K[i++] = Number(x / _2_32n);
+        K[i++] = Number(x % _2_32n);
+      }
+      return K;
+    })();
+    SHA512_W_H = /* @__PURE__ */ new Uint32Array(16);
+    SHA512_W_L = /* @__PURE__ */ new Uint32Array(16);
+    SHA512_S = /* @__PURE__ */ new Int32Array(16);
+    sha512OneShotBusy = false;
+    SHA2_64B = class extends HashMD {
+      // Chaining value as sixteen high/low u32 halves: Ah, Al, Bh, Bl, ..., Hh, Hl. The shared
+      // compressor updates it in place, so `process()` copies no state in or out. Int32Array matches
+      // the compressor's other callers (one element type at every call site).
+      S;
+      constructor(outputLen, IV) {
+        super(128, outputLen, 16, false);
+        this.S = new Int32Array(IV);
+      }
+      get() {
+        return this.S;
+      }
+      _cloneInto(to) {
+        (to ||= new this.constructor()).S.set(this.S);
+        return this._cloneIntoMeta(to);
+      }
+      process(view, offset) {
+        for (let i = 0; i < 16; i++, offset += 8) {
+          SHA512_W_H[i] = view.getUint32(offset);
+          SHA512_W_L[i] = view.getUint32(offset + 4);
+        }
+        sha512Compress(this.S, SHA512_W_H, SHA512_W_L);
+      }
+      roundClean() {
+        clean(SHA512_W_H, SHA512_W_L);
+      }
+      destroy() {
+        this.destroyed = true;
+        clean(this.buffer, this.S);
+      }
+    };
+    _SHA512 = class extends SHA2_64B {
+      constructor() {
+        super(64, SHA512_IV);
+      }
+    };
+    sha256 = /* @__PURE__ */ sha256Wrap(
+      /* @__PURE__ */ _createHasher(() => new _SHA256(), /* @__PURE__ */ oidNist(1)),
+      SHA256_IV
+    );
+    sha512 = /* @__PURE__ */ sha512Wrap(
+      /* @__PURE__ */ _createHasher(() => new _SHA512(), /* @__PURE__ */ oidNist(3)),
+      SHA512_IV
+    );
+  }
+});
+
+// ../../node_modules/@noble/ed25519/index.js
+var freeze, P, N, _d, Gx, Gy, _a, ed25519_CURVE, LEN, isBytes2, abytes2, snapshotBytes, padh, hexes, bytesToHex, hexToBytes, concatBytes, randomBytes, arange, abool2, mod, P_MASK, modP, modN, invert, _hash, callHash, callHashAsync, apoint, B256, TWO_P, Point, G, I, numTo32bLE, bytesToNumberLE, pow2, pow_2_252_3, RM1, uvRatio, modL_LE, hashedToExtK, getExtendedPublicKeyAsync, getExtendedPublicKey, getPublicKey, hashFinishSync, _sign, sign, hasOwn, getOwnOption, getZip215, _verify, verify, hashes, randomSecretKey, utils, precompute, Gpows, ctneg, wNAF;
+var init_ed25519 = __esm({
+  "../../node_modules/@noble/ed25519/index.js"() {
+    freeze = Object.freeze;
+    P = 0x7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffedn;
+    N = 0x1000000000000000000000000000000014def9dea2f79cd65812631a5cf5d3edn;
+    _d = 0x52036cee2b6ffe738cc740797779e89800700a4d4141d8ab75eb4dca135978a3n;
+    Gx = 0x216936d3cd6e53fec0a4e231fdd6dc5c692cc7609525a7b2c9562d608f25d51an;
+    Gy = 0x6666666666666666666666666666666666666666666666666666666666666658n;
+    _a = P - 1n;
+    ed25519_CURVE = freeze({
+      p: P,
+      n: N,
+      h: 8n,
+      a: _a,
+      d: _d,
+      Gx,
+      Gy
+    });
+    LEN = 32;
+    isBytes2 = (a) => {
+      return a instanceof Uint8Array || ArrayBuffer.isView(a) && a.constructor.name === "Uint8Array" && a.BYTES_PER_ELEMENT === 1;
+    };
+    abytes2 = (value, length, title = "") => {
+      if (isBytes2(value) && (length === void 0 || value.length === length))
+        return value;
+      const bytes = isBytes2(value);
+      const ofLen = length !== void 0 ? ` of length ${length}` : "";
+      const got = bytes ? `length=${value.length}` : `type=${typeof value}`;
+      const message = (title ? `"${title}" ` : "") + "expected Uint8Array" + ofLen + ", got " + got;
+      if (!bytes)
+        throw new TypeError(message);
+      throw new RangeError(message);
+    };
+    snapshotBytes = (value, title = "", length) => Uint8Array.from(abytes2(value, length, title));
+    padh = (n, pad) => n.toString(16).padStart(pad, "0");
+    hexes = /* @__PURE__ */ Array.from({ length: 256 }, (_, i) => padh(i, 2));
+    bytesToHex = (bytes) => {
+      const batch = [];
+      let hex2 = "";
+      for (const byte of abytes2(bytes)) {
+        batch.push(hexes[byte]);
+        if (batch.length === 4096) {
+          hex2 += batch.join("");
+          batch.length = 0;
+        }
+      }
+      return hex2 + batch.join("");
+    };
+    hexToBytes = (hex2) => {
+      const e = "hex invalid";
+      if (typeof hex2 !== "string")
+        throw new TypeError(e);
+      if (hex2.length % 2 || !/^[\da-f]*$/i.test(hex2))
+        throw new RangeError(e);
+      const array2 = new Uint8Array(hex2.length / 2);
+      for (let ai = 0, hi = 0; ai < array2.length; ai++, hi += 2) {
+        const n1 = hex2.charCodeAt(hi);
+        const n2 = hex2.charCodeAt(hi + 1);
+        array2[ai] = ((n1 & 15) + (n1 >> 6) * 9) * 16 + (n2 & 15) + (n2 >> 6) * 9;
+      }
+      return array2;
+    };
+    concatBytes = (...arrays) => {
+      let sum = 0;
+      for (const a of arrays)
+        sum += abytes2(a).length;
+      const res = new Uint8Array(sum);
+      let pad = 0;
+      for (const a of arrays) {
+        res.set(a, pad);
+        pad += a.length;
+      }
+      return res;
+    };
+    randomBytes = (len = LEN) => {
+      if (typeof len !== "number")
+        throw new TypeError('"len" expected number, got ' + typeof len);
+      if (!Number.isSafeInteger(len) || len < 0)
+        throw new RangeError('"len" expected non-negative safe integer, got ' + len);
+      const c = globalThis?.crypto;
+      if (typeof c?.getRandomValues !== "function")
+        throw new Error("crypto.getRandomValues must be defined, consider polyfill");
+      return c.getRandomValues(new Uint8Array(len));
+    };
+    arange = (n, min, max, msg = "bad number: out of range") => {
+      if (typeof n !== "bigint")
+        throw new TypeError(msg);
+      if (min <= n && n < max)
+        return n;
+      throw new RangeError(msg);
+    };
+    abool2 = (value, title) => {
+      if (typeof value !== "boolean")
+        throw new TypeError(`"${title}" expected boolean, got type=${typeof value}`);
+      return value;
+    };
+    mod = (a, b = P) => {
+      if (typeof a !== "bigint" || typeof b !== "bigint")
+        throw new TypeError("mod: expected bigint");
+      return (a %= b) >= 0n ? a : b + a;
+    };
+    P_MASK = (1n << 255n) - 1n;
+    modP = (num) => {
+      if (num < 0n)
+        throw new RangeError("negative coordinate");
+      let r = (num >> 255n) * 19n + (num & P_MASK);
+      r = (r >> 255n) * 19n + (r & P_MASK);
+      return r % P;
+    };
+    modN = (a) => mod(a, N);
+    invert = (number, modulo) => {
+      if (number === 0n)
+        throw new Error("invert: expected non-zero number");
+      if (modulo <= 1n)
+        throw new Error("invert: expected modulus > 1, got " + modulo);
+      let a = mod(number, modulo);
+      let b = modulo;
+      let x = 0n, u = 1n;
+      while (a !== 0n) {
+        const q = b / a;
+        const r = b - a * q;
+        const m = x - u * q;
+        b = a, a = r, x = u, u = m;
+      }
+      const gcd = b;
+      if (gcd !== 1n)
+        throw new Error("invert: does not exist");
+      return mod(x, modulo);
+    };
+    _hash = (name) => {
+      const fn = hashes[name];
+      if (typeof fn !== "function")
+        throw new Error("hashes." + name + " not set");
+      return fn;
+    };
+    callHash = (...m) => abytes2(_hash("sha512")(concatBytes(...m)), 64, "digest");
+    callHashAsync = async (...m) => abytes2(await _hash("sha512Async")(concatBytes(...m)), 64, "digest");
+    apoint = (p) => {
+      if (p instanceof Point)
+        return p;
+      throw new TypeError("Point expected");
+    };
+    B256 = 2n ** 256n;
+    TWO_P = 2n * P;
+    Point = class _Point {
+      static BASE;
+      static ZERO;
+      X;
+      Y;
+      Z;
+      T;
+      // The constructor checks coordinate bounds and that Z is invertible. Use assertValidity()
+      // to check the curve equation and the relation between the extended coordinates.
+      constructor(X, Y, Z, T) {
+        const max = B256;
+        this.X = arange(X, 0n, max);
+        this.Y = arange(Y, 0n, max);
+        this.Z = arange(Z, 1n, max);
+        if (Z === P || Z === TWO_P)
+          throw new RangeError("bad point: projective Z is zero modulo p");
+        this.T = arange(T, 0n, max);
+        freeze(this);
+      }
+      static CURVE() {
+        return ed25519_CURVE;
+      }
+      static fromAffine(p) {
+        return new _Point(p.x, p.y, 1n, modP(p.x * p.y));
+      }
+      /** RFC8032 5.1.3: Uint8Array to Point. */
+      static fromBytes(bytes, zip215 = false) {
+        const normed = snapshotBytes(bytes, "point", LEN);
+        abool2(zip215, "zip215");
+        const lastByte = normed[31];
+        normed[31] = lastByte & ~128;
+        const y = bytesToNumberLE(normed);
+        if (!zip215)
+          arange(y, 0n, P);
+        const y2 = modP(y * y);
+        const u = mod(y2 - 1n);
+        const v = modP(_d * y2 + 1n);
+        let { isValid: isValid2, value: x } = uvRatio(u, v);
+        if (!isValid2)
+          throw new Error("bad point: y not sqrt");
+        const isLastByteOdd = !!(lastByte & 128);
+        if (!zip215 && x === 0n && isLastByteOdd)
+          throw new Error("bad point: x==0, isLastByteOdd");
+        if (isLastByteOdd !== !!(x & 1n))
+          x = mod(-x);
+        return new _Point(x, y, 1n, modP(x * y));
+      }
+      static fromHex(hex2, zip215) {
+        return _Point.fromBytes(hexToBytes(hex2), zip215);
+      }
+      get x() {
+        return this.toAffine().x;
+      }
+      get y() {
+        return this.toAffine().y;
+      }
+      /** Checks if the point is valid and on-curve. */
+      assertValidity() {
+        const a = _a;
+        const d = _d;
+        const p = this;
+        if (p.is0())
+          throw new Error("bad point: ZERO");
+        const { X, Y, Z, T } = p;
+        const X2 = modP(X * X);
+        const Y2 = modP(Y * Y);
+        const Z2 = modP(Z * Z);
+        const Z4 = modP(Z2 * Z2);
+        const aX2 = modP(X2 * a);
+        const left = modP(Z2 * (aX2 + Y2));
+        const right = mod(Z4 + modP(d * modP(X2 * Y2)));
+        if (left !== right)
+          throw new Error("bad point: equation left != right (1)");
+        const XY = modP(X * Y);
+        const ZT = modP(Z * T);
+        if (XY !== ZT)
+          throw new Error("bad point: equation left != right (2)");
+        return this;
+      }
+      /** Equality check: compare points P&Q. */
+      equals(other) {
+        const { X: X1, Y: Y1, Z: Z1 } = this;
+        const { X: X2, Y: Y2, Z: Z2 } = apoint(other);
+        return modP(X1 * Z2) === modP(X2 * Z1) && modP(Y1 * Z2) === modP(Y2 * Z1);
+      }
+      is0() {
+        return this.equals(I);
+      }
+      /** Flip point over y coordinate. */
+      negate() {
+        return new _Point(mod(-this.X), this.Y, this.Z, mod(-this.T));
+      }
+      /** Point doubling. Complete formula. Cost: `4M + 4S + 1*a + 6add + 1*2`. */
+      double() {
+        const { X: X1, Y: Y1, Z: Z1 } = this;
+        const a = _a;
+        const A = modP(X1 * X1);
+        const B = modP(Y1 * Y1);
+        const C = modP(2n * Z1 * Z1);
+        const D = modP(a * A);
+        const x1y1 = mod(X1 + Y1);
+        const E = mod(modP(x1y1 * x1y1) - A - B);
+        const G2 = mod(D + B);
+        const F = mod(G2 - C);
+        const H = mod(D - B);
+        const X3 = modP(E * F);
+        const Y3 = modP(G2 * H);
+        const T3 = modP(E * H);
+        const Z3 = modP(F * G2);
+        return new _Point(X3, Y3, Z3, T3);
+      }
+      /** Point addition. Complete formula. Cost: `9M + 1*a + 1*d + 7add`. */
+      add(other) {
+        const { X: X1, Y: Y1, Z: Z1, T: T1 } = this;
+        const { X: X2, Y: Y2, Z: Z2, T: T2 } = apoint(other);
+        const a = _a;
+        const d = _d;
+        const A = modP(X1 * X2);
+        const B = modP(Y1 * Y2);
+        const C = modP(modP(T1 * d) * T2);
+        const D = modP(Z1 * Z2);
+        const E = mod(modP(mod(X1 + Y1) * mod(X2 + Y2)) - A - B);
+        const F = mod(D - C);
+        const G2 = mod(D + C);
+        const H = mod(B - modP(a * A));
+        const X3 = modP(E * F);
+        const Y3 = modP(G2 * H);
+        const T3 = modP(E * H);
+        const Z3 = modP(F * G2);
+        return new _Point(X3, Y3, Z3, T3);
+      }
+      subtract(other) {
+        return this.add(apoint(other).negate());
+      }
+      /**
+       * Point-by-scalar multiplication. Safe mode requires `1 <= n < CURVE.n`.
+       * Unsafe mode additionally permits `n = 0` and returns the identity point for that case.
+       * Uses {@link wNAF} for base point.
+       * Uses fake point to mitigate side-channel leakage.
+       * @param n - scalar by which point is multiplied
+       * @param safe - safe mode guards against timing attacks; unsafe mode is faster
+       */
+      multiply(n, safe = true) {
+        abool2(safe, "safe");
+        if (!safe && n === 0n)
+          return I;
+        arange(n, 1n, N);
+        if (!safe && this.is0())
+          return I;
+        if (n === 1n)
+          return this;
+        if (this.equals(G))
+          return wNAF(n).p;
+        let p = I;
+        let f = G;
+        let d = this;
+        for (let i = 0; safe ? i < 256 : n > 0n; i++) {
+          if (n & 1n)
+            p = p.add(d);
+          else if (safe)
+            f = f.add(d);
+          d = d.double();
+          n >>= 1n;
+        }
+        return p;
+      }
+      multiplyUnsafe(scalar) {
+        return this.multiply(scalar, false);
+      }
+      /** Convert point to 2d xy affine point. (X, Y, Z) ∋ (x=X/Z, y=Y/Z) */
+      toAffine() {
+        const { X, Y, Z } = this;
+        if (this.equals(I))
+          return { x: 0n, y: 1n };
+        const iz = invert(Z, P);
+        if (modP(Z * iz) !== 1n)
+          throw new Error("invalid inverse");
+        return { x: modP(X * iz), y: modP(Y * iz) };
+      }
+      toBytes() {
+        const { x, y } = this.toAffine();
+        const b = numTo32bLE(y);
+        b[31] |= x & 1n ? 128 : 0;
+        return b;
+      }
+      toHex() {
+        return bytesToHex(this.toBytes());
+      }
+      clearCofactor() {
+        return this.multiply(8n, false);
+      }
+      isSmallOrder() {
+        return this.clearCofactor().is0();
+      }
+      isTorsionFree() {
+        return this.multiply(N / 2n, false).double().add(this).is0();
+      }
+    };
+    G = new Point(Gx, Gy, 1n, mod(Gx * Gy));
+    I = new Point(0n, 1n, 1n, 0n);
+    Point.BASE = G;
+    Point.ZERO = I;
+    numTo32bLE = (num) => hexToBytes(padh(arange(num, 0n, B256), 64)).reverse();
+    bytesToNumberLE = (b) => BigInt("0x" + bytesToHex(Uint8Array.from(abytes2(b)).reverse()));
+    pow2 = (x, power) => {
+      let r = x;
+      while (power-- > 0) {
+        r = modP(r * r);
+      }
+      return r;
+    };
+    pow_2_252_3 = (x) => {
+      const x2 = modP(x * x);
+      const b2 = modP(x2 * x);
+      const b4 = modP(pow2(b2, 2) * b2);
+      const b5 = modP(pow2(b4, 1) * x);
+      const b10 = modP(pow2(b5, 5) * b5);
+      const b20 = modP(pow2(b10, 10) * b10);
+      const b40 = modP(pow2(b20, 20) * b20);
+      const b80 = modP(pow2(b40, 40) * b40);
+      const b160 = modP(pow2(b80, 80) * b80);
+      const b240 = modP(pow2(b160, 80) * b80);
+      const b250 = modP(pow2(b240, 10) * b10);
+      return modP(pow2(b250, 2) * x);
+    };
+    RM1 = 0x2b8324804fc1df0b2b4d00993dfbd7a72f431806ad2fe478c4ee1b274a0ea0b0n;
+    uvRatio = (u, v) => {
+      const v3 = modP(v * modP(v * v));
+      const v7 = modP(modP(v3 * v3) * v);
+      const pow = pow_2_252_3(modP(u * v7));
+      let x = modP(u * modP(v3 * pow));
+      const vx2 = modP(v * modP(x * x));
+      const root1 = x;
+      const root2 = modP(x * RM1);
+      const useRoot1 = vx2 === u;
+      const useRoot2 = vx2 === mod(-u);
+      const noRoot = vx2 === mod(-u * RM1);
+      if (useRoot1)
+        x = root1;
+      if (useRoot2 || noRoot)
+        x = root2;
+      if ((mod(x) & 1n) === 1n)
+        x = mod(-x);
+      return { isValid: useRoot1 || useRoot2, value: x };
+    };
+    modL_LE = (hash2) => modN(bytesToNumberLE(hash2));
+    hashedToExtK = (hashed) => {
+      const copy = snapshotBytes(hashed);
+      const head = copy.slice(0, 32);
+      head[0] &= 248;
+      head[31] &= 127;
+      head[31] |= 64;
+      const prefix = copy.slice(32);
+      const scalar = modL_LE(head);
+      const point = G.multiply(scalar);
+      const pointBytes = point.toBytes();
+      return { head, prefix, scalar, point, pointBytes };
+    };
+    getExtendedPublicKeyAsync = (secretKey) => callHashAsync(abytes2(secretKey, LEN, "secretKey")).then(hashedToExtK);
+    getExtendedPublicKey = (secretKey) => hashedToExtK(callHash(abytes2(secretKey, LEN, "secretKey")));
+    getPublicKey = (secretKey) => getExtendedPublicKey(secretKey).pointBytes;
+    hashFinishSync = ({ input, finish }) => finish(callHash(input));
+    _sign = (e, rBytes, msg) => {
+      const { pointBytes: A, scalar: s } = e;
+      const r = modL_LE(rBytes);
+      const R = G.multiply(r).toBytes();
+      const hashable = concatBytes(R, A, msg);
+      const finish = (hashed) => {
+        const S = modN(r + modL_LE(hashed) * s);
+        return abytes2(concatBytes(R, numTo32bLE(S)), 64);
+      };
+      return { input: hashable, finish };
+    };
+    sign = (message, secretKey) => {
+      const m = snapshotBytes(message, "message");
+      const e = getExtendedPublicKey(secretKey);
+      return hashFinishSync(_sign(e, callHash(e.prefix, m), m));
+    };
+    hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+    getOwnOption = (opts, key) => {
+      if (hasOwn(opts, key))
+        return opts[key];
+      if (!(key in opts))
+        return void 0;
+      for (let p = Object.getPrototypeOf(opts); p !== null; p = Object.getPrototypeOf(p)) {
+        if (!hasOwn(p, key))
+          continue;
+        if (p === Object.prototype)
+          return void 0;
+        throw new TypeError(`"${key}" option must be an own property`);
+      }
+      return void 0;
+    };
+    getZip215 = (options) => {
+      if (options === null || typeof options !== "object" || Array.isArray(options) || ArrayBuffer.isView(options) || Object.prototype.toString.call(options) !== "[object Object]")
+        throw new TypeError("expected valid options object");
+      const zip215 = getOwnOption(options, "zip215");
+      return zip215 === void 0 ? true : abool2(zip215, "zip215");
+    };
+    _verify = (sig, msg, publicKey, options) => {
+      sig = snapshotBytes(sig, "signature", 64);
+      msg = abytes2(msg, void 0, "message");
+      publicKey = snapshotBytes(publicKey, "publicKey", LEN);
+      const zip215 = getZip215(options);
+      const r = sig.subarray(0, LEN);
+      const s = bytesToNumberLE(sig.subarray(LEN, 64));
+      let A, R, SB;
+      try {
+        A = Point.fromBytes(publicKey, zip215);
+        R = Point.fromBytes(r, zip215);
+        SB = G.multiply(s, false);
+      } catch {
+        return { input: Uint8Array.of(), finish: () => false };
+      }
+      const hashable = concatBytes(r, publicKey, msg);
+      const finish = (hashed) => {
+        if (!zip215 && A.isSmallOrder())
+          return false;
+        const k = modL_LE(hashed);
+        const RkA = R.add(A.multiply(k, false));
+        return RkA.subtract(SB).clearCofactor().is0();
+      };
+      return { input: hashable, finish };
+    };
+    verify = (signature, message, publicKey, opts = {}) => hashFinishSync(_verify(signature, message, publicKey, opts));
+    hashes = {
+      sha512Async: async (message) => {
+        const s = globalThis?.crypto?.subtle;
+        if (!s)
+          throw new Error("crypto.subtle must be defined, consider polyfill");
+        return new Uint8Array(await s.digest("SHA-512", concatBytes(message)));
+      },
+      sha512: void 0
+    };
+    randomSecretKey = (seed) => {
+      return abytes2(seed === void 0 ? randomBytes() : seed, LEN, "seed");
+    };
+    utils = /* @__PURE__ */ freeze({
+      getExtendedPublicKeyAsync,
+      getExtendedPublicKey,
+      randomSecretKey
+    });
+    precompute = () => {
+      const points = [];
+      let p = G;
+      let b;
+      for (let w = 0; w < 33; w++) {
+        b = p;
+        points.push(b);
+        for (let i = 1; i < 128; i++) {
+          b = b.add(p);
+          points.push(b);
+        }
+        p = b.double();
+      }
+      return points;
+    };
+    ctneg = (cnd, p) => {
+      const n = p.negate();
+      return cnd ? n : p;
+    };
+    wNAF = (n) => {
+      const comp = Gpows ??= precompute();
+      let p = I;
+      let f = G;
+      for (let w = 0; w < 33; w++) {
+        let wbits = Number(n & 255n);
+        n >>= 8n;
+        if (wbits > 128) {
+          wbits -= 256;
+          n += 1n;
+        }
+        const off = w * 128;
+        const offP = off + Math.abs(wbits) - 1;
+        const isOddW = w % 2 !== 0;
+        const isNeg = wbits < 0;
+        if (wbits === 0) {
+          f = f.add(ctneg(isOddW, comp[off]));
+        } else {
+          p = p.add(ctneg(isNeg, comp[offP]));
+        }
+      }
+      if (n !== 0n)
+        throw new Error("invalid wnaf");
+      return { p, f };
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/signing.js
+function generate(secretKey) {
+  return getPublicKey(secretKey);
+}
+function sign2(data, rawSecret) {
+  return sign(data, rawSecret);
+}
+function verify2(data, signature, rawPublicKey) {
+  return verify(signature, data, rawPublicKey, {
+    zip215: false
+  });
+}
+var init_signing = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/signing.js"() {
+    init_ed25519();
+    init_sha2();
+    hashes.sha512 = sha512;
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/hashing.js
+function hash(data) {
+  const bytes = typeof data === "string" ? stringToUint8Array(data) : data;
+  return sha256(bytes);
+}
+var init_hashing = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/hashing.js"() {
+    init_sha2();
+    init_uint8array_extras();
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/util/decode_encode_muxed_account.js
+function canonicalUint64Id(id) {
+  return parseUint64Id(id).toString();
+}
+function parseUint64Id(id) {
+  if (typeof id !== "string") {
+    throw new Error("id should be a string representing a number (uint64)");
+  }
+  if (id.length > 22) {
+    throw new Error("id must have at most 22 digits");
+  }
+  if (!/^\d+$/.test(id)) {
+    throw new Error(`id is not a valid uint64 string: ${id}`);
+  }
+  const value = BigInt(id);
+  if (value > MAX_UINT64) {
+    throw new Error(
+      `id value out of range for uint64 [0, ${MAX_UINT64}]: ${id}`
+    );
+  }
+  return value;
+}
+function decodeAddressToMuxedAccount(address) {
+  if (StrKey.isValidMed25519PublicKey(address)) {
+    return _decodeAddressFullyToMuxedAccount(address);
+  }
+  return MuxedAccount.keyTypeEd25519(StrKey.decodeEd25519PublicKey(address));
+}
+function encodeMuxedAccountToAddress(muxedAccount) {
+  if (muxedAccount.type === "keyTypeMuxedEd25519") {
+    return _encodeMuxedAccountFullyToAddress(muxedAccount);
+  }
+  return StrKey.encodeEd25519PublicKey(muxedAccount.value.toBytes());
+}
+function encodeMuxedAccount(address, id) {
+  if (!StrKey.isValidEd25519PublicKey(address)) {
+    throw new Error("address should be a Stellar account ID (G...)");
+  }
+  return MuxedAccount.keyTypeMuxedEd25519(
+    new MuxedAccountMed25519({
+      id: Uint64.fromString(canonicalUint64Id(id)),
+      ed25519: StrKey.decodeEd25519PublicKey(address)
+    })
+  );
+}
+function extractBaseAddress(address) {
+  if (StrKey.isValidEd25519PublicKey(address) || StrKey.isValidContract(address)) {
+    return address;
+  }
+  if (StrKey.isValidMuxedContract(address)) {
+    return StrKey.encodeContract(
+      StrKey.decodeMuxedContract(address).subarray(0, 32)
+    );
+  }
+  if (!StrKey.isValidMed25519PublicKey(address)) {
+    throw new TypeError(
+      `expected an account or contract address (G..., M..., C... or W...), got ${address}`
+    );
+  }
+  const muxedAccount = decodeAddressToMuxedAccount(address);
+  if (muxedAccount.type !== "keyTypeMuxedEd25519") {
+    throw new TypeError(`expected muxed account (M...), got ${address}`);
+  }
+  return StrKey.encodeEd25519PublicKey(muxedAccount.value.ed25519.toBytes());
+}
+function _decodeAddressFullyToMuxedAccount(address) {
+  const rawBytes = StrKey.decodeMed25519PublicKey(address);
+  return MuxedAccount.keyTypeMuxedEd25519(
+    new MuxedAccountMed25519({
+      id: Uint64.fromXdr(rawBytes.subarray(-8)),
+      ed25519: rawBytes.subarray(0, -8)
+    })
+  );
+}
+function _encodeMuxedAccountFullyToAddress(muxedAccount) {
+  if (muxedAccount.type === "keyTypeEd25519") {
+    return encodeMuxedAccountToAddress(muxedAccount);
+  }
+  const muxed = muxedAccount.value;
+  return StrKey.encodeMed25519PublicKey(
+    concatUint8Arrays([
+      muxed.ed25519.toBytes(),
+      MuxedAccountMed25519.schema.encode(muxed.toXdrObject()).subarray(0, 8)
+    ])
+  );
+}
+var MAX_UINT64;
+var init_decode_encode_muxed_account = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/util/decode_encode_muxed_account.js"() {
+    init_uint8array_extras();
+    init_xdr();
+    init_strkey();
+    init_muxed_account();
+    init_muxed_account_med25519();
+    MAX_UINT64 = BigInt("18446744073709551615");
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/keypair.js
+function isSignature(value) {
+  if (value instanceof Signature) return true;
+  if (typeof value !== "object" || value === null) return false;
+  const ctor = value.constructor;
+  if (ctor?.schema?.name !== Signature.schema.name) return false;
+  return typeof value.toBytes === "function";
+}
+function toBytes(input) {
+  return typeof input === "string" ? stringToUint8Array(input) : Uint8Array.from(input);
+}
+var MESSAGE_PREFIX, Keypair;
+var init_keypair = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/keypair.js"() {
+    init_ed25519();
+    init_sha2();
+    init_uint8array_extras();
+    init_signing();
+    init_strkey();
+    init_hashing();
+    init_decode_encode_muxed_account();
+    init_xdr();
+    init_public_key();
+    init_decorated_signature();
+    init_signature();
+    init_muxed_account();
+    init_muxed_account_med25519();
+    hashes.sha512 = sha512;
+    MESSAGE_PREFIX = stringToUint8Array("Stellar Signed Message:\n");
+    Keypair = class {
+      type;
+      _publicKey;
+      _secretSeed;
+      _secretKey;
+      /**
+       * @param keys - at least one of keys must be provided.
+       *   - `type`: public-key signature system name (currently only `ed25519` keys are supported)
+       *   - `publicKey`: raw public key
+       *   - `secretKey`: raw secret key (32-byte secret seed in ed25519)
+       */
+      constructor(keys) {
+        if (keys.type !== "ed25519") {
+          throw new Error("Invalid keys type");
+        }
+        this.type = keys.type;
+        if ("secretKey" in keys) {
+          const secretKey = toBytes(keys.secretKey);
+          if (secretKey.length !== 32) {
+            throw new Error("secretKey length is invalid");
+          }
+          this._secretSeed = secretKey;
+          this._publicKey = generate(secretKey);
+          this._secretKey = secretKey;
+          if (keys.publicKey && !areUint8ArraysEqual(this._publicKey, toBytes(keys.publicKey))) {
+            throw new Error("secretKey does not match publicKey");
+          }
+        } else if ("publicKey" in keys) {
+          this._publicKey = toBytes(keys.publicKey);
+          if (this._publicKey.length !== 32) {
+            throw new Error("publicKey length is invalid");
+          }
+        } else {
+          throw new Error(
+            "At least one of publicKey or secretKey must be provided"
+          );
+        }
+      }
+      /**
+       * Creates a new `Keypair` instance from secret. This can either be secret key or secret seed depending
+       * on underlying public-key signature system. Currently `Keypair` only supports ed25519.
+       * @param secret - secret key (ex. `SDAK....`)
+       */
+      static fromSecret(secret) {
+        const rawSecret = StrKey.decodeEd25519SecretSeed(secret);
+        return this.fromRawEd25519Seed(rawSecret);
+      }
+      /**
+       * Creates a new `Keypair` object from ed25519 secret key seed raw bytes.
+       *
+       * @param rawSeed - raw 32-byte ed25519 secret key seed
+       */
+      static fromRawEd25519Seed(rawSeed) {
+        return new this({ type: "ed25519", secretKey: rawSeed });
+      }
+      /**
+       * Returns `Keypair` object representing network master key.
+       * @param networkPassphrase - passphrase of the target stellar network (e.g. "Public Global Stellar Network ; September 2015")
+       */
+      static master(networkPassphrase) {
+        if (!networkPassphrase) {
+          throw new Error(
+            "No network selected. Please pass a network argument, e.g. `Keypair.master(Networks.PUBLIC)`."
+          );
+        }
+        return this.fromRawEd25519Seed(hash(networkPassphrase));
+      }
+      /**
+       * Creates a new `Keypair` object from public key.
+       * @param publicKey - public key (ex. `GB3KJPLFUYN5VL6R3GU3EGCGVCKFDSD7BEDX42HWG5BWFKB3KQGJJRMA`)
+       */
+      static fromPublicKey(publicKey) {
+        const rawPublicKey = StrKey.decodeEd25519PublicKey(publicKey);
+        if (rawPublicKey.length !== 32) {
+          throw new Error("Invalid Stellar public key");
+        }
+        return new this({ type: "ed25519", publicKey: rawPublicKey });
+      }
+      /**
+       * Create a random `Keypair` object.
+       */
+      static random() {
+        const secretKey = utils.randomSecretKey();
+        return this.fromRawEd25519Seed(secretKey);
+      }
+      /** Returns this public key as an xdr.AccountId. */
+      xdrAccountId() {
+        return PublicKey.publicKeyTypeEd25519(this._publicKey);
+      }
+      /** Returns this public key as an xdr.PublicKey. */
+      xdrPublicKey() {
+        return PublicKey.publicKeyTypeEd25519(this._publicKey);
+      }
+      /**
+       * Creates a {@link xdr.MuxedAccount} object from the public key.
+       *
+       * You will get a different type of muxed account depending on whether or not
+       * you pass an ID.
+       *
+       * @param id - the underlying muxed ID of the new account object, as a
+       *     uint64 in decimal digits. Leading zeros are removed. At most 22 digits.
+       */
+      xdrMuxedAccount(id) {
+        if (typeof id !== "undefined") {
+          if (typeof id !== "string") {
+            throw new TypeError(`expected string for ID, got ${typeof id}`);
+          }
+          return MuxedAccount.keyTypeMuxedEd25519(
+            new MuxedAccountMed25519({
+              id: Uint64.fromString(canonicalUint64Id(id)),
+              ed25519: this._publicKey
+            })
+          );
+        }
+        return MuxedAccount.keyTypeEd25519(this._publicKey);
+      }
+      /**
+       * Returns raw public key bytes
+       */
+      rawPublicKey() {
+        return this._publicKey;
+      }
+      /**
+       * Returns the signature hint for this keypair.
+       * The hint is the last 4 bytes of the account ID XDR representation.
+       */
+      signatureHint() {
+        const a = this.xdrAccountId().toXdr();
+        return a.slice(a.length - 4);
+      }
+      /**
+       * Returns public key associated with this `Keypair` object.
+       */
+      publicKey() {
+        return StrKey.encodeEd25519PublicKey(this._publicKey);
+      }
+      /**
+       * Returns secret key associated with this `Keypair` object.
+       *
+       * The secret key is encoded in Stellar format (e.g., `SDAK....`).
+       *
+       * @throws if no secret key is available
+       */
+      secret() {
+        if (!this._secretSeed) {
+          throw new Error("no secret key available");
+        }
+        if (this.type === "ed25519") {
+          return StrKey.encodeEd25519SecretSeed(this._secretSeed);
+        }
+        throw new Error("Invalid Keypair type");
+      }
+      /**
+       * Returns raw secret key bytes.
+       *
+       * @throws if no secret seed is available
+       */
+      rawSecretKey() {
+        if (!this._secretSeed) {
+          throw new Error("no secret seed available");
+        }
+        return this._secretSeed;
+      }
+      /**
+       * Returns `true` if this `Keypair` object contains secret key and can sign.
+       */
+      canSign() {
+        return !!this._secretKey;
+      }
+      /**
+       * Signs data.
+       *
+       * @param data - data to sign
+       * @throws if no secret key is available
+       */
+      sign(data) {
+        if (!this._secretKey) {
+          throw new Error("cannot sign: no secret key available");
+        }
+        return sign2(data, this._secretKey);
+      }
+      /**
+       * Verifies if `signature` for `data` is valid.
+       *
+       * A well-formed signature that doesn't match returns `false`; an argument of
+       * an unaccepted type throws, because reporting it as an invalid signature
+       * would be indistinguishable from a forgery.
+       *
+       * @param data - signed data
+       * @param signature - signature to verify, either raw bytes or the
+       *    `xdr.Signature` wrapper that `DecoratedSignature.signature` holds
+       * @throws a `TypeError` if `data` is not a `Uint8Array`, or if `signature` is
+       *    neither a `Uint8Array` nor an `xdr.Signature` — a hex/base64 string, a
+       *    plain array of byte values, or the `xdr.DecoratedSignature` that
+       *    `tx.signatures[0]` holds is rejected rather than reported as an invalid
+       *    signature.
+       */
+      verify(data, signature) {
+        if (!isUint8Array(data)) {
+          throw new TypeError(`expected Uint8Array for data, got ${typeof data}`);
+        }
+        const signatureBytes = isSignature(signature) ? signature.toBytes() : signature;
+        if (!isUint8Array(signatureBytes)) {
+          throw new TypeError(
+            `expected Uint8Array or xdr.Signature for signature, got ${typeof signature}`
+          );
+        }
+        try {
+          return verify2(data, signatureBytes, this._publicKey);
+        } catch {
+          return false;
+        }
+      }
+      /**
+       * Signs an arbitrary message per SEP-53.
+       *
+       * The message is UTF-8 encoded (if a string), prefixed with the fixed
+       * `"Stellar Signed Message:\n"` marker, hashed with SHA-256, and that hash is
+       * signed with this keypair's ed25519 secret key.
+       *
+       * @param message - the message to sign (a UTF-8 string or raw bytes)
+       * @returns the 64-byte ed25519 signature
+       * @throws an `Error` if no secret key is available, or a `TypeError` if
+       *    `message` is neither a string nor a `Uint8Array`
+       * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0053.md
+       */
+      signMessage(message) {
+        return this.sign(this._hashMessage(message));
+      }
+      /**
+       * Verifies a SEP-53 signed message against this keypair's public key.
+       *
+       * @param message - the original message (a UTF-8 string or raw bytes)
+       * @param signature - the 64-byte signature to verify, either raw bytes or an
+       *    `xdr.Signature` wrapper
+       * @returns `true` if `signature` is valid for `message` and this key
+       * @throws a `TypeError` if `message` is neither a string nor a `Uint8Array`,
+       *    or if `signature` is neither a `Uint8Array` nor an `xdr.Signature` (e.g.
+       *    a hex/base64 signature string): an unaccepted type is rejected rather
+       *    than reported as an invalid signature.
+       * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0053.md
+       */
+      verifyMessage(message, signature) {
+        return this.verify(this._hashMessage(message), signature);
+      }
+      /**
+       * Computes the SEP-53 message hash:
+       * `SHA-256("Stellar Signed Message:\n" + message)`.
+       */
+      _hashMessage(message) {
+        if (typeof message !== "string" && !isUint8Array(message)) {
+          throw new TypeError(
+            `expected string or Uint8Array for message, got ${typeof message}`
+          );
+        }
+        const messageBytes = typeof message === "string" ? stringToUint8Array(message) : message;
+        return hash(concatUint8Arrays([MESSAGE_PREFIX, messageBytes]));
+      }
+      /**
+       * Returns the decorated signature (hint+sig) for arbitrary data.
+       *
+       * The returned structure can be added directly to a transaction envelope.
+       *
+       * @param data - arbitrary data to sign
+       *
+       * @see TransactionBase.addDecoratedSignature
+       */
+      signDecorated(data) {
+        const signature = this.sign(data);
+        const hint = this.signatureHint();
+        return new DecoratedSignature({ hint, signature });
+      }
+      /**
+       * Returns the raw decorated signature (hint+sig) for a signed payload signer.
+       *
+       *  The hint is defined as the last 4 bytes of the signer key XORed with last
+       *  4 bytes of the payload (zero-left-padded if necessary).
+       *
+       * @param data - data to both sign and treat as the payload
+       *
+       * @see https://github.com/stellar/stellar-protocol/blob/master/core/cap-0040.md#signature-hint
+       * @see TransactionBase.addDecoratedSignature
+       */
+      signPayloadDecorated(data) {
+        const signature = this.sign(data);
+        const keyHint = this.signatureHint();
+        const hint = new Uint8Array(4);
+        hint.set(data.slice(-4), 0);
+        for (let i = 0; i < hint.length; i++) {
+          hint[i] = hint[i] ^ keyHint[i];
+        }
+        return new DecoratedSignature({
+          hint,
+          signature
+        });
+      }
+    };
+  }
+});
+
+// ../../node_modules/bignumber.js/dist/bignumber.mjs
+function clone(configObject) {
+  var div, convertBase, basePrefix = /^(-?)0([xbo])(?=[^.])/i, isInfinityOrNaN = /^-?(Infinity|NaN)$/, whitespaceOrPlus = /^\s*\+(?!-)|^\s+|\s+$/g, P2 = BigNumber3.prototype = { constructor: BigNumber3, toString: null, valueOf: null }, ONE2 = new BigNumber3(1), DECIMAL_PLACES = 20, ROUNDING_MODE = 4, TO_EXP_NEG = -7, TO_EXP_POS = 21, MIN_EXP = -1e7, MAX_EXP = 1e7, CRYPTO = false, STRICT = true, MODULO_MODE = 1, POW_PRECISION = 0, FORMAT = {
+    prefix: "",
+    negativeSign: "-",
+    positiveSign: "",
+    groupSeparator: ",",
+    groupSize: 3,
+    secondaryGroupSize: 0,
+    decimalSeparator: ".",
+    fractionGroupSeparator: "",
+    fractionGroupSize: 0,
+    suffix: ""
+  }, ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyz";
+  function BigNumber3(v, b) {
+    var e, i, str, t, x = this;
+    if (!(x instanceof BigNumber3)) return new BigNumber3(v, b);
+    t = typeof v;
+    if (b == null) {
+      if (isBigNumber(v)) {
+        x.s = v.s;
+        if (!v.c || v.e > MAX_EXP) {
+          x.c = x.e = null;
+        } else if (v.e < MIN_EXP) {
+          x.c = [x.e = 0];
+        } else {
+          x.e = v.e;
+          x.c = v.c.slice();
+        }
+        return;
+      }
+      if (t == "number") {
+        if (v * 0 != 0) {
+          x.s = isNaN(v) ? null : v < 0 ? -1 : 1;
+          x.c = x.e = null;
+          return;
+        }
+        x.s = 1 / v < 0 ? (v = -v, -1) : 1;
+        if (v === ~~v) {
+          for (e = 0, i = v; i >= 10; i /= 10, e++) ;
+          if (e > MAX_EXP) {
+            x.c = x.e = null;
+          } else {
+            x.e = e;
+            x.c = [v];
+          }
+          return;
+        }
+        return parseValidString(x, String(v));
+      }
+      if (t == "bigint") {
+        x.s = v < 0 ? (v = -v, -1) : 1;
+        return parseValidString(x, String(v));
+      }
+      if (t == "string") {
+        str = v;
+      } else {
+        if (STRICT) {
+          throw Error(bignumberError + "BigNumber, string, number, or BigInt expected: " + v);
+        }
+        str = String(v);
+      }
+      if (isNumeric.test(str)) {
+        x.s = str.charCodeAt(0) == 45 ? (str = str.slice(1), -1) : 1;
+        return parseValidString(x, str);
+      }
+      str = str.replace(whitespaceOrPlus, "");
+      if (isInfinityOrNaN.test(str)) {
+        x.s = isNaN(str) ? null : str < 0 ? -1 : 1;
+        x.c = x.e = null;
+        return;
+      }
+      str = str.replace(basePrefix, function(m, p1, p2) {
+        b = (p2 = p2.toLowerCase()) == "x" ? 16 : p2 == "b" ? 2 : 8;
+        return p1;
+      });
+      if (b) {
+        return parseBaseString(x, str, b, v);
+      }
+      str = str.replace(/(\d)_(?=\d)/g, "$1");
+      if (isNumeric.test(str)) {
+        x.s = str.charCodeAt(0) == 45 ? (str = str.slice(1), -1) : 1;
+        return parseValidString(x, str);
+      }
+      if (STRICT) {
+        throw Error(bignumberError + "Not a number: " + v);
+      }
+      x.s = x.c = x.e = null;
+    } else {
+      if (t != "string") {
+        if (STRICT) {
+          throw Error(bignumberError + "String expected: " + v);
+        }
+        v = String(v);
+      }
+      intCheck(b, 2, ALPHABET.length, "Base");
+      parseBaseString(x, v.replace(whitespaceOrPlus, ""), b, v);
+    }
+  }
+  BigNumber3.clone = clone;
+  BigNumber3.ROUND_UP = 0;
+  BigNumber3.ROUND_DOWN = 1;
+  BigNumber3.ROUND_CEIL = 2;
+  BigNumber3.ROUND_FLOOR = 3;
+  BigNumber3.ROUND_HALF_UP = 4;
+  BigNumber3.ROUND_HALF_DOWN = 5;
+  BigNumber3.ROUND_HALF_EVEN = 6;
+  BigNumber3.ROUND_HALF_CEIL = 7;
+  BigNumber3.ROUND_HALF_FLOOR = 8;
+  BigNumber3.EUCLID = 9;
+  BigNumber3.config = BigNumber3.set = function(obj) {
+    var p, v;
+    if (obj != null) {
+      if (typeof obj == "object") {
+        if (obj.hasOwnProperty(p = "DECIMAL_PLACES")) {
+          DECIMAL_PLACES = intCheck(obj[p], 0, MAX5, p);
+        }
+        if (obj.hasOwnProperty(p = "ROUNDING_MODE")) {
+          ROUNDING_MODE = intCheck(obj[p], 0, 8, p);
+        }
+        if (obj.hasOwnProperty(p = "EXPONENTIAL_AT")) {
+          v = obj[p];
+          if (isArray(v)) {
+            intCheck(v[0], -MAX5, 0, p);
+            intCheck(v[1], 0, MAX5, p);
+            TO_EXP_NEG = v[0];
+            TO_EXP_POS = v[1];
+          } else {
+            TO_EXP_NEG = -(TO_EXP_POS = intCheck(v, -MAX5, MAX5, p) < 0 ? -v : v);
+          }
+        }
+        if (obj.hasOwnProperty(p = "RANGE")) {
+          v = obj[p];
+          if (v) {
+            if (isArray(v)) {
+              intCheck(v[0], -MAX5, -1, p);
+              intCheck(v[1], 1, MAX5, p);
+              MIN_EXP = v[0];
+              MAX_EXP = v[1];
+            } else {
+              MIN_EXP = -(MAX_EXP = intCheck(v, -MAX5, MAX5, p) < 0 ? -v : v);
+            }
+          } else {
+            throw Error(bignumberError + p + " cannot be zero: " + v);
+          }
+        }
+        if (obj.hasOwnProperty(p = "CRYPTO")) {
+          v = obj[p];
+          if (v === !!v) {
+            if (v) {
+              if (typeof crypto != "undefined" && crypto && (crypto.getRandomValues || crypto.randomBytes)) {
+                CRYPTO = v;
+              } else {
+                CRYPTO = !v;
+                throw Error(bignumberError + "crypto unavailable");
+              }
+            } else {
+              CRYPTO = v;
+            }
+          } else {
+            throw Error(bignumberError + p + " not true or false: " + v);
+          }
+        }
+        if (obj.hasOwnProperty(p = "STRICT")) {
+          v = obj[p];
+          if (v === !!v) {
+            STRICT = v;
+          } else {
+            throw Error(bignumberError + p + " not true or false: " + v);
+          }
+        }
+        if (obj.hasOwnProperty(p = "MODULO_MODE")) {
+          MODULO_MODE = intCheck(obj[p], 0, 9, p);
+        }
+        if (obj.hasOwnProperty(p = "POW_PRECISION")) {
+          POW_PRECISION = intCheck(obj[p], 0, MAX5, p);
+        }
+        if (obj.hasOwnProperty(p = "FORMAT")) {
+          v = obj[p];
+          if (typeof v == "object") {
+            for (p in v) {
+              if (v.hasOwnProperty(p) && FORMAT.hasOwnProperty(p)) {
+                FORMAT[p] = v[p];
+              }
+            }
+          } else {
+            throw Error(bignumberError + p + " not an object: " + v);
+          }
+        }
+        if (obj.hasOwnProperty(p = "ALPHABET")) {
+          v = obj[p];
+          if (typeof v == "string" && !/^.?$|[+\-.\s]|(.).*\1/.test(v)) {
+            ALPHABET = v;
+          } else {
+            throw Error(bignumberError + p + " invalid: " + v);
+          }
+        }
+      } else {
+        throw Error(bignumberError + "Object expected: " + obj);
+      }
+    }
+    return {
+      DECIMAL_PLACES,
+      ROUNDING_MODE,
+      EXPONENTIAL_AT: [TO_EXP_NEG, TO_EXP_POS],
+      RANGE: [MIN_EXP, MAX_EXP],
+      CRYPTO,
+      STRICT,
+      MODULO_MODE,
+      POW_PRECISION,
+      FORMAT,
+      ALPHABET
+    };
+  };
+  BigNumber3.fromFormat = function(str, options) {
+    if (typeof str !== "string") {
+      throw Error(bignumberError + "Not a string: " + str);
+    }
+    if (options == null) {
+      options = FORMAT;
+    } else if (typeof options != "object") {
+      throw Error(bignumberError + "Argument not an object: " + options);
+    } else {
+      options = resolveFormatOptions(options);
+    }
+    var i, isNeg, integerPart, fractionPart, negativeSign = options.negativeSign || "-", positiveSign = options.positiveSign || "", prefix = options.prefix || "", suffix = options.suffix || "", groupSeparator = options.groupSeparator || "", decimalSeparator = options.decimalSeparator || ".", fractionGroupSeparator = options.fractionGroupSeparator || "";
+    if (prefix && str.indexOf(prefix) === 0) str = str.slice(prefix.length);
+    if (suffix && str.lastIndexOf(suffix) === str.length - suffix.length) {
+      str = str.slice(0, -suffix.length);
+    }
+    if (negativeSign && str.indexOf(negativeSign) === 0) {
+      str = str.slice(negativeSign.length);
+      isNeg = true;
+    } else if (positiveSign && str.indexOf(positiveSign) === 0) {
+      str = str.slice(positiveSign.length);
+    }
+    i = str.indexOf(decimalSeparator);
+    if (i < 0) {
+      if (groupSeparator) {
+        while (str.indexOf(groupSeparator) > -1) {
+          str = str.replace(groupSeparator, "");
+        }
+      }
+    } else {
+      integerPart = str.slice(0, i);
+      fractionPart = str.slice(i + decimalSeparator.length);
+      if (groupSeparator) {
+        while (integerPart.indexOf(groupSeparator) > -1) {
+          integerPart = integerPart.replace(groupSeparator, "");
+        }
+      }
+      if (fractionGroupSeparator) {
+        while (fractionPart.indexOf(fractionGroupSeparator) > -1) {
+          fractionPart = fractionPart.replace(fractionGroupSeparator, "");
+        }
+      }
+      str = integerPart + "." + fractionPart;
+    }
+    return new BigNumber3(isNeg ? "-" + str : str);
+  };
+  BigNumber3.isBigNumber = function(v) {
+    if (!isBigNumber(v)) return false;
+    var i, n, c = v.c, e = v.e, s = v.s;
+    if (!isArray(c)) {
+      return c === null && e === null && (s === null || s === 1 || s === -1);
+    }
+    if (s !== 1 && s !== -1 || e < -MAX5 || e > MAX5 || e !== mathfloor(e)) {
+      return false;
+    }
+    if (c[0] === 0) {
+      return e === 0 && c.length === 1;
+    }
+    i = (e + 1) % LOG_BASE;
+    if (i < 1) i += LOG_BASE;
+    if (String(c[0]).length !== i) {
+      return false;
+    }
+    for (i = 0; i < c.length; i++) {
+      n = c[i];
+      if (n < 0 || n >= BASE || n !== mathfloor(n)) return false;
+    }
+    return n !== 0;
+  };
+  BigNumber3.maximum = BigNumber3.max = function() {
+    return maxOrMin(arguments, -1);
+  };
+  BigNumber3.minimum = BigNumber3.min = function() {
+    return maxOrMin(arguments, 1);
+  };
+  BigNumber3.random = (function() {
+    var pow2_53 = 9007199254740992;
+    var random53bitInt = Math.random() * pow2_53 & 2097151 ? function() {
+      return mathfloor(Math.random() * pow2_53);
+    } : function() {
+      return (Math.random() * 1073741824 | 0) * 8388608 + (Math.random() * 8388608 | 0);
+    };
+    return function(dp) {
+      var a, b, e, k, v, i = 0, c = [], rand = new BigNumber3(ONE2);
+      dp = dp == null ? DECIMAL_PLACES : intCheck(dp, 0, MAX5);
+      k = mathceil(dp / LOG_BASE);
+      if (CRYPTO) {
+        if (crypto.getRandomValues) {
+          a = crypto.getRandomValues(new Uint32Array(k *= 2));
+          for (; i < k; ) {
+            v = a[i] * 131072 + (a[i + 1] >>> 11);
+            if (v >= 9e15) {
+              b = crypto.getRandomValues(new Uint32Array(2));
+              a[i] = b[0];
+              a[i + 1] = b[1];
+            } else {
+              c.push(v % 1e14);
+              i += 2;
+            }
+          }
+          i = k / 2;
+        } else if (crypto.randomBytes) {
+          a = crypto.randomBytes(k *= 7);
+          for (; i < k; ) {
+            v = (a[i] & 31) * 281474976710656 + a[i + 1] * 1099511627776 + a[i + 2] * 4294967296 + a[i + 3] * 16777216 + (a[i + 4] << 16) + (a[i + 5] << 8) + a[i + 6];
+            if (v >= 9e15) {
+              crypto.randomBytes(7).copy(a, i);
+            } else {
+              c.push(v % 1e14);
+              i += 7;
+            }
+          }
+          i = k / 7;
+        } else {
+          CRYPTO = false;
+          throw Error(bignumberError + "crypto unavailable");
+        }
+      }
+      if (!CRYPTO) {
+        for (; i < k; ) {
+          v = random53bitInt();
+          if (v < 9e15) c[i++] = v % 1e14;
+        }
+      }
+      k = c[--i];
+      dp %= LOG_BASE;
+      if (k && dp) {
+        v = POWS_TEN[LOG_BASE - dp];
+        c[i] = mathfloor(k / v) * v;
+      }
+      for (; c[i] === 0; c.pop(), i--) ;
+      if (i < 0) {
+        c = [e = 0];
+      } else {
+        for (e = -1; c[0] === 0; c.splice(0, 1), e -= LOG_BASE) ;
+        for (i = 1, v = c[0]; v >= 10; v /= 10, i++) ;
+        if (i < LOG_BASE) e -= LOG_BASE - i;
+      }
+      rand.e = e;
+      rand.c = c;
+      return rand;
+    };
+  })();
+  BigNumber3.sum = function() {
+    var i = 0, sum = new BigNumber3(0);
+    for (; i < arguments.length; ) sum = sum.plus(arguments[i++]);
+    return sum;
+  };
+  function parseValidString(x, str) {
+    var e, i, len;
+    if ((e = str.indexOf(".")) > -1) str = str.replace(".", "");
+    if ((i = str.search(/e/i)) > 0) {
+      if (e < 0) e = i;
+      e += +str.slice(i + 1);
+      str = str.substring(0, i);
+    } else if (e < 0) {
+      e = str.length;
+    }
+    for (i = 0; str.charCodeAt(i) === 48; i++) ;
+    for (len = str.length; str.charCodeAt(--len) === 48; ) ;
+    if (str = str.slice(i, ++len)) {
+      len -= i;
+      e = e - i - 1;
+      if (e > MAX_EXP) {
+        x.c = x.e = null;
+      } else if (e < MIN_EXP) {
+        x.c = [x.e = 0];
+      } else {
+        x.e = e;
+        x.c = [];
+        i = (e + 1) % LOG_BASE;
+        if (e < 0) i += LOG_BASE;
+        if (i < len) {
+          if (i) x.c.push(+str.slice(0, i));
+          for (len -= LOG_BASE; i < len; ) {
+            x.c.push(+str.slice(i, i += LOG_BASE));
+          }
+          i = LOG_BASE - (str = str.slice(i)).length;
+        } else {
+          i -= len;
+        }
+        for (; i--; str += "0") ;
+        x.c.push(+str);
+      }
+    } else {
+      x.c = [x.e = 0];
+    }
+  }
+  function parseBaseString(x, str, b, v) {
+    var c, len, alphabet = ALPHABET.slice(0, b), i = 0, clean2 = "", hasDot = false, prevIsNumeral = false, caseChanged = false;
+    x.s = str.charCodeAt(0) === 45 ? (str = str.slice(1), -1) : 1;
+    for (len = str.length; i < len; i++) {
+      c = str.charAt(i);
+      if (alphabet.indexOf(c) >= 0) {
+        clean2 += c;
+        prevIsNumeral = true;
+        continue;
+      }
+      if (c == "_") {
+        if (prevIsNumeral && i + 1 < len) {
+          prevIsNumeral = false;
+          continue;
+        }
+      } else if (c == ".") {
+        if (i == 0 || !hasDot && prevIsNumeral) {
+          if (i + 1 == len) break;
+          if (i == 0) clean2 = "0";
+          clean2 += c;
+          hasDot = true;
+          prevIsNumeral = false;
+          continue;
+        }
+      } else if (!caseChanged) {
+        if (str == str.toUpperCase() && alphabet == alphabet.toLowerCase() && (str = str.toLowerCase()) || str == str.toLowerCase() && alphabet == alphabet.toUpperCase() && (str = str.toUpperCase())) {
+          i = -1;
+          clean2 = "";
+          caseChanged = true;
+          hasDot = prevIsNumeral = false;
+          continue;
+        }
+      }
+      if (STRICT) {
+        throw Error(bignumberError + "Not a base " + b + " number: " + v);
+      }
+      x.s = x.c = x.e = null;
+      return;
+    }
+    parseValidString(x, convertBase(clean2, b, 10, x.s));
+  }
+  convertBase = /* @__PURE__ */ (function() {
+    var decimal = "0123456789";
+    function toBaseOut(str, baseIn, baseOut, alphabet) {
+      var j, arr = [0], arrL, i = 0, len = str.length;
+      for (; i < len; ) {
+        for (arrL = arr.length; arrL--; arr[arrL] *= baseIn) ;
+        arr[0] += alphabet.indexOf(str.charAt(i++));
+        for (j = 0; j < arr.length; j++) {
+          if (arr[j] > baseOut - 1) {
+            if (arr[j + 1] == null) arr[j + 1] = 0;
+            arr[j + 1] += arr[j] / baseOut | 0;
+            arr[j] %= baseOut;
+          }
+        }
+      }
+      return arr.reverse();
+    }
+    return function(str, baseIn, baseOut, sign3, callerIsToString) {
+      var alphabet, d, e, k, r, x, xc, y, i = str.indexOf("."), dp = DECIMAL_PLACES, rm = ROUNDING_MODE;
+      if (i >= 0) {
+        k = POW_PRECISION;
+        POW_PRECISION = 0;
+        str = str.replace(".", "");
+        y = new BigNumber3(baseIn);
+        x = y.pow(str.length - i);
+        POW_PRECISION = k;
+        y.c = toBaseOut(
+          toFixedPoint(coeffToString(x.c), x.e, "0"),
+          10,
+          baseOut,
+          decimal
+        );
+        y.e = y.c.length;
+      }
+      xc = toBaseOut(str, baseIn, baseOut, callerIsToString ? (alphabet = ALPHABET, decimal) : (alphabet = decimal, ALPHABET));
+      e = k = xc.length;
+      for (; xc[--k] == 0; xc.pop()) ;
+      if (!xc[0]) return alphabet.charAt(0);
+      if (i < 0) {
+        --e;
+      } else {
+        x.c = xc;
+        x.e = e;
+        x.s = sign3;
+        x = div(x, y, dp, rm, baseOut);
+        xc = x.c;
+        r = x.r;
+        e = x.e;
+      }
+      d = e + dp + 1;
+      i = xc[d];
+      k = baseOut / 2;
+      r = r || d < 0 || xc[d + 1] != null;
+      r = rm < 4 ? (i != null || r) && (rm == 0 || rm == (x.s < 0 ? 3 : 2)) : i > k || i == k && (rm == 4 || r || rm == 6 && xc[d - 1] & 1 || rm == (x.s < 0 ? 8 : 7));
+      if (d < 1 || !xc[0]) {
+        str = r ? toFixedPoint(alphabet.charAt(1), -dp, alphabet.charAt(0)) : alphabet.charAt(0);
+      } else {
+        if (d < xc.length) xc.length = d;
+        if (r) {
+          for (--baseOut; ++xc[--d] > baseOut; ) {
+            xc[d] = 0;
+            if (!d) {
+              ++e;
+              xc = [1].concat(xc);
+            }
+          }
+        }
+        for (k = xc.length; !xc[--k]; ) ;
+        for (i = 0, str = ""; i <= k; str += alphabet.charAt(xc[i++])) ;
+        str = toFixedPoint(str, e, alphabet.charAt(0));
+      }
+      return str;
+    };
+  })();
+  div = /* @__PURE__ */ (function() {
+    function multiply(x, k, base) {
+      var m, temp, xlo, xhi, carry = 0, i = x.length, klo = k % SQRT_BASE, khi = k / SQRT_BASE | 0;
+      for (x = x.slice(); i--; ) {
+        xlo = x[i] % SQRT_BASE;
+        xhi = x[i] / SQRT_BASE | 0;
+        m = khi * xlo + xhi * klo;
+        temp = klo * xlo + m % SQRT_BASE * SQRT_BASE + carry;
+        carry = (temp / base | 0) + (m / SQRT_BASE | 0) + khi * xhi;
+        x[i] = temp % base;
+      }
+      if (carry) x = [carry].concat(x);
+      return x;
+    }
+    function compare2(a, b, aL, bL) {
+      var i, cmp;
+      if (aL != bL) {
+        cmp = aL > bL ? 1 : -1;
+      } else {
+        for (i = cmp = 0; i < aL; i++) {
+          if (a[i] != b[i]) {
+            cmp = a[i] > b[i] ? 1 : -1;
+            break;
+          }
+        }
+      }
+      return cmp;
+    }
+    function subtract(a, b, aL, base) {
+      var i = 0;
+      for (; aL--; ) {
+        a[aL] -= i;
+        i = a[aL] < b[aL] ? 1 : 0;
+        a[aL] = i * base + a[aL] - b[aL];
+      }
+      for (; !a[0] && a.length > 1; a.splice(0, 1)) ;
+    }
+    return function(x, y, dp, rm, base) {
+      var cmp, e, i, more, n, prod, prodL, q, qc, rem, remL, rem0, xi, xL, yc0, yL, yz, s = x.s == y.s ? 1 : -1, xc = x.c, yc = y.c;
+      if (!xc || !xc[0] || !yc || !yc[0]) {
+        return new BigNumber3(
+          // Return NaN if either NaN, or both Infinity or 0.
+          !x.s || !y.s || (xc ? yc && xc[0] == yc[0] : !yc) ? NaN : (
+            // Return ±0 if x is ±0 or y is ±Infinity, or return ±Infinity as y is ±0.
+            xc && xc[0] == 0 || !yc ? s * 0 : s / 0
+          )
+        );
+      }
+      q = new BigNumber3(s);
+      qc = q.c = [];
+      e = x.e - y.e;
+      s = dp + e + 1;
+      if (!base) {
+        base = BASE;
+        e = bitFloor(x.e / LOG_BASE) - bitFloor(y.e / LOG_BASE);
+        s = s / LOG_BASE | 0;
+      }
+      for (i = 0; yc[i] == (xc[i] || 0); i++) ;
+      if (yc[i] > (xc[i] || 0)) e--;
+      if (s < 0) {
+        qc.push(1);
+        more = true;
+      } else {
+        xL = xc.length;
+        yL = yc.length;
+        i = 0;
+        s += 2;
+        n = mathfloor(base / (yc[0] + 1));
+        if (n > 1) {
+          yc = multiply(yc, n, base);
+          xc = multiply(xc, n, base);
+          yL = yc.length;
+          xL = xc.length;
+        }
+        xi = yL;
+        rem = xc.slice(0, yL);
+        remL = rem.length;
+        for (; remL < yL; rem[remL++] = 0) ;
+        yz = yc.slice();
+        yz = [0].concat(yz);
+        yc0 = yc[0];
+        if (yc[1] >= base / 2) yc0++;
+        do {
+          n = 0;
+          cmp = compare2(yc, rem, yL, remL);
+          if (cmp < 0) {
+            rem0 = rem[0];
+            if (yL != remL) rem0 = rem0 * base + (rem[1] || 0);
+            n = mathfloor(rem0 / yc0);
+            if (n > 1) {
+              if (n >= base) n = base - 1;
+              prod = multiply(yc, n, base);
+              prodL = prod.length;
+              remL = rem.length;
+              while (compare2(prod, rem, prodL, remL) == 1) {
+                n--;
+                subtract(prod, yL < prodL ? yz : yc, prodL, base);
+                prodL = prod.length;
+                cmp = 1;
+              }
+            } else {
+              if (n == 0) {
+                cmp = n = 1;
+              }
+              prod = yc.slice();
+              prodL = prod.length;
+            }
+            if (prodL < remL) prod = [0].concat(prod);
+            subtract(rem, prod, remL, base);
+            remL = rem.length;
+            if (cmp == -1) {
+              while (compare2(yc, rem, yL, remL) < 1) {
+                n++;
+                subtract(rem, yL < remL ? yz : yc, remL, base);
+                remL = rem.length;
+              }
+            }
+          } else if (cmp === 0) {
+            n++;
+            rem = [0];
+          }
+          qc[i++] = n;
+          if (rem[0]) {
+            rem[remL++] = xc[xi] || 0;
+          } else {
+            rem = [xc[xi]];
+            remL = 1;
+          }
+        } while ((xi++ < xL || rem[0] != null) && s--);
+        more = rem[0] != null;
+        if (!qc[0]) qc.splice(0, 1);
+      }
+      if (base == BASE) {
+        for (i = 1, s = qc[0]; s >= 10; s /= 10, i++) ;
+        round(q, dp + (q.e = i + e * LOG_BASE - 1) + 1, rm, more);
+      } else {
+        q.e = e;
+        q.r = +more;
+      }
+      return q;
+    };
+  })();
+  function format(n, i, rm, id) {
+    var c0, e, ne, len, str;
+    rm = rm == null ? ROUNDING_MODE : intCheck(rm, 0, 8);
+    if (!n.c) return n.toString();
+    c0 = n.c[0];
+    ne = n.e;
+    if (i == null) {
+      str = coeffToString(n.c);
+      str = id == 1 || id == 2 && (ne <= TO_EXP_NEG || ne >= TO_EXP_POS) ? toExponential(str, ne) : toFixedPoint(str, ne, "0");
+    } else {
+      n = round(new BigNumber3(n), i, rm);
+      e = n.e;
+      str = coeffToString(n.c);
+      len = str.length;
+      if (id == 1 || id == 2 && (i <= e || e <= TO_EXP_NEG)) {
+        for (; len < i; str += "0", len++) ;
+        str = toExponential(str, e);
+      } else {
+        i -= ne + (id === 2 && e > ne);
+        str = toFixedPoint(str, e, "0");
+        if (e + 1 > len) {
+          if (--i > 0) for (str += "."; i--; str += "0") ;
+        } else {
+          i += e - len;
+          if (i > 0) {
+            if (e + 1 == len) str += ".";
+            for (; i--; str += "0") ;
+          }
+        }
+      }
+    }
+    return n.s < 0 && c0 ? "-" + str : str;
+  }
+  function isBigNumber(v) {
+    return v instanceof BigNumber3 || !!v && v._isBigNumber === true;
+  }
+  function maxOrMin(args, n) {
+    var k, y, i = 1, x = new BigNumber3(args[0]);
+    for (; i < args.length; i++) {
+      y = new BigNumber3(args[i]);
+      if (!y.s || (k = compare(x, y)) === n || k === 0 && x.s === n) {
+        x = y;
+      }
+    }
+    return x;
+  }
+  function normalise(n, c, e) {
+    var i = 1, j = c.length;
+    for (; !c[--j]; c.pop()) ;
+    for (j = c[0]; j >= 10; j /= 10, i++) ;
+    if ((e = i + e * LOG_BASE - 1) > MAX_EXP) {
+      n.c = n.e = null;
+    } else if (e < MIN_EXP) {
+      n.c = [n.e = 0];
+    } else {
+      n.e = e;
+      n.c = c;
+    }
+    return n;
+  }
+  function resolveFormatOptions(options) {
+    var key, resolved = {};
+    for (key in FORMAT) {
+      if (FORMAT.hasOwnProperty(key)) {
+        resolved[key] = options.hasOwnProperty(key) ? options[key] : FORMAT[key];
+      }
+    }
+    return resolved;
+  }
+  function round(x, sd, rm, r) {
+    var d, i, j, k, n, ni, rd, xc = x.c, pows10 = POWS_TEN;
+    if (xc) {
+      out: {
+        for (d = 1, k = xc[0]; k >= 10; k /= 10, d++) ;
+        i = sd - d;
+        if (i < 0) {
+          i += LOG_BASE;
+          j = sd;
+          n = xc[ni = 0];
+          rd = mathfloor(n / pows10[d - j - 1] % 10);
+        } else {
+          ni = mathceil((i + 1) / LOG_BASE);
+          if (ni >= xc.length) {
+            if (r) {
+              for (; xc.length <= ni; xc.push(0)) ;
+              n = rd = 0;
+              d = 1;
+              i %= LOG_BASE;
+              j = i - LOG_BASE + 1;
+            } else {
+              break out;
+            }
+          } else {
+            n = k = xc[ni];
+            for (d = 1; k >= 10; k /= 10, d++) ;
+            i %= LOG_BASE;
+            j = i - LOG_BASE + d;
+            rd = j < 0 ? 0 : mathfloor(n / pows10[d - j - 1] % 10);
+          }
+        }
+        r = r || sd < 0 || // Are there any non-zero digits after the rounding digit?
+        // The expression  n % pows10[d - j - 1]  returns all digits of n to the right
+        // of the digit at j, e.g. if n is 908714 and j is 2, the expression gives 714.
+        xc[ni + 1] != null || (j < 0 ? n : n % pows10[d - j - 1]);
+        r = rm < 4 ? (rd || r) && (rm == 0 || rm == (x.s < 0 ? 3 : 2)) : rd > 5 || rd == 5 && (rm == 4 || r || rm == 6 && // Check whether the digit to the left of the rounding digit is odd.
+        (i > 0 ? j > 0 ? n / pows10[d - j] : 0 : xc[ni - 1]) % 10 & 1 || rm == (x.s < 0 ? 8 : 7));
+        if (sd < 1 || !xc[0]) {
+          xc.length = 0;
+          if (r) {
+            sd -= x.e + 1;
+            xc[0] = pows10[(LOG_BASE - sd % LOG_BASE) % LOG_BASE];
+            x.e = -sd || 0;
+          } else {
+            xc[0] = x.e = 0;
+          }
+          return x;
+        }
+        if (i == 0) {
+          xc.length = ni;
+          k = 1;
+          ni--;
+        } else {
+          xc.length = ni + 1;
+          k = pows10[LOG_BASE - i];
+          xc[ni] = j > 0 ? mathfloor(n / pows10[d - j] % pows10[j]) * k : 0;
+        }
+        if (r) {
+          for (; ; ) {
+            if (ni == 0) {
+              for (i = 1, j = xc[0]; j >= 10; j /= 10, i++) ;
+              j = xc[0] += k;
+              for (k = 1; j >= 10; j /= 10, k++) ;
+              if (i != k) {
+                x.e++;
+                if (xc[0] == BASE) xc[0] = 1;
+              }
+              break;
+            } else {
+              xc[ni] += k;
+              if (xc[ni] != BASE) break;
+              xc[ni--] = 0;
+              k = 1;
+            }
+          }
+        }
+        for (i = xc.length; xc[--i] === 0; xc.pop()) ;
+      }
+      if (x.e > MAX_EXP) {
+        x.c = x.e = null;
+      } else if (x.e < MIN_EXP) {
+        x.c = [x.e = 0];
+      }
+    }
+    return x;
+  }
+  function valueOf(n) {
+    var str, e = n.e;
+    if (e === null) return n.toString();
+    str = coeffToString(n.c);
+    str = e <= TO_EXP_NEG || e >= TO_EXP_POS ? toExponential(str, e) : toFixedPoint(str, e, "0");
+    return n.s < 0 ? "-" + str : str;
+  }
+  P2.absoluteValue = P2.abs = function() {
+    var x = new BigNumber3(this);
+    if (x.s < 0) x.s = 1;
+    return x;
+  };
+  P2.comparedTo = function(y, b) {
+    return compare(this, new BigNumber3(y, b));
+  };
+  P2.decimalPlaces = P2.dp = function(dp, rm) {
+    var c, n, v, x = this;
+    if (dp != null) {
+      return round(
+        new BigNumber3(x),
+        intCheck(dp, -MAX5, MAX5) + x.e + 1,
+        rm == null ? ROUNDING_MODE : intCheck(rm, 0, 8)
+      );
+    }
+    if (!(c = x.c)) return null;
+    n = ((v = c.length - 1) - bitFloor(this.e / LOG_BASE)) * LOG_BASE;
+    if (v = c[v]) for (; v % 10 == 0; v /= 10, n--) ;
+    if (n < 0) n = 0;
+    return n;
+  };
+  P2.dividedBy = P2.div = function(y, b) {
+    return div(this, new BigNumber3(y, b), DECIMAL_PLACES, ROUNDING_MODE);
+  };
+  P2.dividedToIntegerBy = P2.idiv = function(y, b) {
+    return div(this, new BigNumber3(y, b), 0, 1);
+  };
+  P2.exponentiatedBy = P2.pow = function(n, m) {
+    var half, isModExp, i, k, more, nIsBig, nIsNeg, nIsOdd, y, x = this;
+    n = new BigNumber3(n);
+    if (n.c && !n.isInteger()) {
+      throw Error(bignumberError + "Exponent not an integer: " + valueOf(n));
+    }
+    if (m != null) m = new BigNumber3(m);
+    nIsBig = n.e > 14;
+    if (!x.c || !x.c[0] || x.c[0] == 1 && !x.e && x.c.length == 1 || !n.c || !n.c[0]) {
+      y = new BigNumber3(Math.pow(+valueOf(x), nIsBig ? n.s * (2 - isOdd(n)) : +valueOf(n)));
+      return m ? y.mod(m) : y;
+    }
+    nIsNeg = n.s < 0;
+    if (m) {
+      if (m.c ? !m.c[0] : !m.s) return new BigNumber3(NaN);
+      isModExp = !nIsNeg && x.isInteger() && m.isInteger();
+      if (isModExp) x = x.mod(m);
+    } else if (n.e > 9 && (x.e > 0 || x.e < -1 || (x.e == 0 ? x.c[0] > 1 || nIsBig && x.c[1] >= 24e7 : x.c[0] < 8e13 || nIsBig && x.c[0] <= 9999975e7))) {
+      k = x.s < 0 && isOdd(n) ? -0 : 0;
+      if (x.e > -1) k = 1 / k;
+      return new BigNumber3(nIsNeg ? 1 / k : k);
+    } else if (POW_PRECISION) {
+      k = mathceil(POW_PRECISION / LOG_BASE + 2);
+    }
+    if (nIsBig) {
+      half = new BigNumber3(0.5);
+      if (nIsNeg) n.s = 1;
+      nIsOdd = isOdd(n);
+    } else {
+      i = Math.abs(+valueOf(n));
+      nIsOdd = i % 2;
+    }
+    y = new BigNumber3(ONE2);
+    for (; ; ) {
+      if (nIsOdd) {
+        y = y.times(x);
+        if (!y.c) break;
+        if (k) {
+          if (y.c.length > k) y.c.length = k;
+        } else if (isModExp) {
+          y = y.mod(m);
+        }
+      }
+      if (i) {
+        i = mathfloor(i / 2);
+        if (i === 0) break;
+        nIsOdd = i % 2;
+      } else {
+        n = n.times(half);
+        round(n, n.e + 1, 1);
+        if (n.e > 14) {
+          nIsOdd = isOdd(n);
+        } else {
+          i = +valueOf(n);
+          if (i === 0) break;
+          nIsOdd = i % 2;
+        }
+      }
+      x = x.times(x);
+      if (k) {
+        if (x.c && x.c.length > k) x.c.length = k;
+      } else if (isModExp) {
+        x = x.mod(m);
+      }
+    }
+    if (isModExp) return y;
+    if (nIsNeg) y = ONE2.div(y);
+    return m ? y.mod(m) : k ? round(y, POW_PRECISION, ROUNDING_MODE, more) : y;
+  };
+  P2.integerValue = function(rm) {
+    var n = new BigNumber3(this);
+    return round(n, n.e + 1, rm == null ? ROUNDING_MODE : intCheck(rm, 0, 8));
+  };
+  P2.isEqualTo = P2.eq = function(y, b) {
+    return compare(this, new BigNumber3(y, b)) === 0;
+  };
+  P2.isFinite = function() {
+    return !!this.c;
+  };
+  P2.isGreaterThan = P2.gt = function(y, b) {
+    return compare(this, new BigNumber3(y, b)) > 0;
+  };
+  P2.isGreaterThanOrEqualTo = P2.gte = function(y, b) {
+    return (b = compare(this, new BigNumber3(y, b))) === 1 || b === 0;
+  };
+  P2.isInteger = function() {
+    return !!this.c && bitFloor(this.e / LOG_BASE) > this.c.length - 2;
+  };
+  P2.isLessThan = P2.lt = function(y, b) {
+    return compare(this, new BigNumber3(y, b)) < 0;
+  };
+  P2.isLessThanOrEqualTo = P2.lte = function(y, b) {
+    return (b = compare(this, new BigNumber3(y, b))) === -1 || b === 0;
+  };
+  P2.isNaN = function() {
+    return !this.s;
+  };
+  P2.isNegative = function() {
+    return this.s < 0;
+  };
+  P2.isPositive = function() {
+    return this.s > 0;
+  };
+  P2.isZero = function() {
+    return !!this.c && this.c[0] == 0;
+  };
+  P2.minus = function(y, b) {
+    var i, j, t, xLTy, x = this, a = x.s;
+    y = new BigNumber3(y, b);
+    b = y.s;
+    if (!a || !b) return new BigNumber3(NaN);
+    if (a != b) {
+      y.s = -b;
+      return x.plus(y);
+    }
+    var xe = x.e / LOG_BASE, ye = y.e / LOG_BASE, xc = x.c, yc = y.c;
+    if (!xe || !ye) {
+      if (!xc || !yc) return xc ? (y.s = -b, y) : new BigNumber3(yc ? x : NaN);
+      if (!xc[0] || !yc[0]) {
+        return yc[0] ? (y.s = -b, y) : new BigNumber3(xc[0] ? x : (
+          // IEEE 754 (2008) 6.3: n - n = -0 when rounding to -Infinity
+          ROUNDING_MODE == 3 ? -0 : 0
+        ));
+      }
+    }
+    xe = bitFloor(xe);
+    ye = bitFloor(ye);
+    xc = xc.slice();
+    if (a = xe - ye) {
+      if (xLTy = a < 0) {
+        a = -a;
+        t = xc;
+      } else {
+        ye = xe;
+        t = yc;
+      }
+      t.reverse();
+      for (b = a; b--; t.push(0)) ;
+      t.reverse();
+    } else {
+      j = (xLTy = (a = xc.length) < (b = yc.length)) ? a : b;
+      for (a = b = 0; b < j; b++) {
+        if (xc[b] != yc[b]) {
+          xLTy = xc[b] < yc[b];
+          break;
+        }
+      }
+    }
+    if (xLTy) {
+      t = xc;
+      xc = yc;
+      yc = t;
+      y.s = -y.s;
+    }
+    b = (j = yc.length) - (i = xc.length);
+    if (b > 0) for (; b--; xc[i++] = 0) ;
+    b = BASE - 1;
+    for (; j > a; ) {
+      if (xc[--j] < yc[j]) {
+        for (i = j; i && !xc[--i]; xc[i] = b) ;
+        --xc[i];
+        xc[j] += BASE;
+      }
+      xc[j] -= yc[j];
+    }
+    for (; xc[0] == 0; xc.splice(0, 1), --ye) ;
+    if (!xc[0]) {
+      y.s = ROUNDING_MODE == 3 ? -1 : 1;
+      y.c = [y.e = 0];
+      return y;
+    }
+    return normalise(y, xc, ye);
+  };
+  P2.modulo = P2.mod = function(y, b) {
+    var q, s, x = this;
+    y = new BigNumber3(y, b);
+    if (!x.c || !y.s || y.c && !y.c[0]) {
+      return new BigNumber3(NaN);
+    } else if (!y.c || x.c && !x.c[0]) {
+      return new BigNumber3(x);
+    }
+    if (MODULO_MODE == 9) {
+      s = y.s;
+      y.s = 1;
+      q = div(x, y, 0, 3);
+      y.s = s;
+      q.s *= s;
+    } else {
+      q = div(x, y, 0, MODULO_MODE);
+    }
+    y = x.minus(q.times(y));
+    if (!y.c[0] && MODULO_MODE == 1) y.s = x.s;
+    return y;
+  };
+  P2.multipliedBy = P2.times = function(y, b) {
+    var c, e, i, j, k, m, xcL, xlo, xhi, ycL, ylo, yhi, zc, base, sqrtBase, x = this, xc = x.c, yc = (y = new BigNumber3(y, b)).c;
+    if (!xc || !yc || !xc[0] || !yc[0]) {
+      if (!x.s || !y.s || xc && !xc[0] && !yc || yc && !yc[0] && !xc) {
+        y.c = y.e = y.s = null;
+      } else {
+        y.s *= x.s;
+        if (!xc || !yc) {
+          y.c = y.e = null;
+        } else {
+          y.c = [0];
+          y.e = 0;
+        }
+      }
+      return y;
+    }
+    e = bitFloor(x.e / LOG_BASE) + bitFloor(y.e / LOG_BASE);
+    y.s *= x.s;
+    xcL = xc.length;
+    ycL = yc.length;
+    if (xcL < ycL) {
+      zc = xc;
+      xc = yc;
+      yc = zc;
+      i = xcL;
+      xcL = ycL;
+      ycL = i;
+    }
+    for (i = xcL + ycL, zc = []; i--; zc.push(0)) ;
+    base = BASE;
+    sqrtBase = SQRT_BASE;
+    for (i = ycL; --i >= 0; ) {
+      c = 0;
+      ylo = yc[i] % sqrtBase;
+      yhi = yc[i] / sqrtBase | 0;
+      for (k = xcL, j = i + k; j > i; ) {
+        xlo = xc[--k] % sqrtBase;
+        xhi = xc[k] / sqrtBase | 0;
+        m = yhi * xlo + xhi * ylo;
+        xlo = ylo * xlo + m % sqrtBase * sqrtBase + zc[j] + c;
+        c = (xlo / base | 0) + (m / sqrtBase | 0) + yhi * xhi;
+        zc[j--] = xlo % base;
+      }
+      zc[j] = c;
+    }
+    if (c) {
+      ++e;
+    } else {
+      zc.splice(0, 1);
+    }
+    return normalise(y, zc, e);
+  };
+  P2.negated = function() {
+    var x = new BigNumber3(this);
+    x.s = -x.s || null;
+    return x;
+  };
+  P2.plus = function(y, b) {
+    var t, x = this, a = x.s;
+    y = new BigNumber3(y, b);
+    b = y.s;
+    if (!a || !b) return new BigNumber3(NaN);
+    if (a != b) {
+      y.s = -b;
+      return x.minus(y);
+    }
+    var xe = x.e / LOG_BASE, ye = y.e / LOG_BASE, xc = x.c, yc = y.c;
+    if (!xe || !ye) {
+      if (!xc || !yc) return new BigNumber3(a / 0);
+      if (!xc[0] || !yc[0]) return yc[0] ? y : new BigNumber3(xc[0] ? x : a * 0);
+    }
+    xe = bitFloor(xe);
+    ye = bitFloor(ye);
+    xc = xc.slice();
+    if (a = xe - ye) {
+      if (a > 0) {
+        ye = xe;
+        t = yc;
+      } else {
+        a = -a;
+        t = xc;
+      }
+      t.reverse();
+      for (; a--; t.push(0)) ;
+      t.reverse();
+    }
+    a = xc.length;
+    b = yc.length;
+    if (a - b < 0) {
+      t = yc;
+      yc = xc;
+      xc = t;
+      b = a;
+    }
+    for (a = 0; b; ) {
+      a = (xc[--b] = xc[b] + yc[b] + a) / BASE | 0;
+      xc[b] = BASE === xc[b] ? 0 : xc[b] % BASE;
+    }
+    if (a) {
+      xc = [a].concat(xc);
+      ++ye;
+    }
+    return normalise(y, xc, ye);
+  };
+  P2.precision = P2.sd = function(sd, rm) {
+    var c, n, v, x = this;
+    if (sd != null && sd !== !!sd) {
+      return round(
+        new BigNumber3(x),
+        intCheck(sd, 1, MAX5),
+        rm == null ? ROUNDING_MODE : intCheck(rm, 0, 8)
+      );
+    }
+    if (!(c = x.c)) return null;
+    v = c.length - 1;
+    n = v * LOG_BASE + 1;
+    if (v = c[v]) {
+      for (; v % 10 == 0; v /= 10, n--) ;
+      for (v = c[0]; v >= 10; v /= 10, n++) ;
+    }
+    if (sd && x.e + 1 > n) n = x.e + 1;
+    return n;
+  };
+  P2.shiftedBy = function(k) {
+    return this.times("1e" + intCheck(k, -MAX_SAFE_INTEGER, MAX_SAFE_INTEGER));
+  };
+  P2.squareRoot = P2.sqrt = function() {
+    var m, n, r, rep, t, x = this, c = x.c, s = x.s, e = x.e, dp = DECIMAL_PLACES + 4, half = new BigNumber3("0.5");
+    if (s !== 1 || !c || !c[0]) {
+      return new BigNumber3(!s || s < 0 && (!c || c[0]) ? NaN : c ? x : 1 / 0);
+    }
+    s = Math.sqrt(+valueOf(x));
+    if (s == 0 || s == 1 / 0) {
+      n = coeffToString(c);
+      if ((n.length + e) % 2 == 0) n += "0";
+      s = Math.sqrt(+n);
+      e = bitFloor((e + 1) / 2) - (e < 0 || e % 2);
+      if (s == 1 / 0) {
+        n = "5e" + e;
+      } else {
+        n = s.toExponential();
+        n = n.slice(0, n.indexOf("e") + 1) + e;
+      }
+      r = new BigNumber3(n);
+    } else {
+      r = new BigNumber3(s + "");
+    }
+    if (r.c[0]) {
+      e = r.e;
+      s = e + dp;
+      if (s < 3) s = 0;
+      for (; ; ) {
+        t = r;
+        r = half.times(t.plus(div(x, t, dp, 1)));
+        if (coeffToString(t.c).slice(0, s) === (n = coeffToString(r.c)).slice(0, s)) {
+          if (r.e < e) --s;
+          n = n.slice(s - 3, s + 1);
+          if (n == "9999" || !rep && n == "4999") {
+            if (!rep) {
+              round(t, t.e + DECIMAL_PLACES + 2, 0);
+              if (t.times(t).eq(x)) {
+                r = t;
+                break;
+              }
+            }
+            dp += 4;
+            s += 4;
+            rep = 1;
+          } else {
+            if (!+n || !+n.slice(1) && n.charAt(0) == "5") {
+              round(r, r.e + DECIMAL_PLACES + 2, 1);
+              m = !r.times(r).eq(x);
+            }
+            break;
+          }
+        }
+      }
+    }
+    return round(r, r.e + DECIMAL_PLACES + 1, ROUNDING_MODE, m);
+  };
+  if (typeof BigInt == "function") {
+    P2.toBigInt = function(rm) {
+      var x = this;
+      if (!x.c) return null;
+      return BigInt(format(x, x.e + 1, rm));
+    };
+  }
+  P2.toExponential = function(dp, rm) {
+    return format(this, dp == null ? dp : intCheck(dp, 0, MAX5) + 1, rm, 1);
+  };
+  P2.toFixed = function(dp, rm) {
+    return format(this, dp == null ? dp : intCheck(dp, -MAX5, MAX5) + this.e + 1, rm);
+  };
+  P2.toFormat = function(dp, rm, options) {
+    var isNeg, min, max, str, x = this;
+    if (options == null) {
+      options = FORMAT;
+      if (dp != null) {
+        if (rm != null) {
+          if (typeof rm == "object") {
+            options = resolveFormatOptions(rm);
+            rm = null;
+          }
+        } else if (typeof dp == "object" && !isArray(dp)) {
+          options = resolveFormatOptions(dp);
+          dp = rm = null;
+        }
+      }
+    } else if (typeof options != "object") {
+      throw Error(bignumberError + "Argument not an object: " + options);
+    } else {
+      options = resolveFormatOptions(options);
+    }
+    if (dp != null) {
+      if (isArray(dp) && dp.length <= 2) {
+        min = dp[0];
+        max = dp[1];
+        dp = x.dp();
+        if (max != null && dp > intCheck(max, 0, MAX5)) dp = max;
+        if (min != null && intCheck(min, 0, MAX5) !== 0) {
+          if (max != null && min > max) {
+            throw Error(bignumberError + "Minimum must not exceed maximum");
+          }
+          if (dp < min) dp = min;
+        }
+      } else {
+        intCheck(dp, -MAX5, MAX5);
+      }
+    }
+    str = x.toFixed(dp, rm);
+    isNeg = str.charCodeAt(0) === 45;
+    if (isNeg) str = str.slice(1);
+    if (x.c) {
+      var i, arr = str.split("."), g1 = +options.groupSize, g2 = +options.secondaryGroupSize, groupSeparator = options.groupSeparator || "", intPart = arr[0], fractionPart = arr[1], len = intPart.length;
+      if (g2) {
+        i = g1;
+        g1 = g2;
+        g2 = i;
+        len -= i;
+      }
+      if (g1 > 0 && len > 0) {
+        i = len % g1 || g1;
+        str = intPart.substr(0, i);
+        for (; i < len; i += g1) {
+          str += groupSeparator + intPart.substr(i, g1);
+        }
+        if (g2 > 0) str += groupSeparator + intPart.slice(i);
+      } else {
+        str = intPart;
+      }
+      if (fractionPart) {
+        i = +options.fractionGroupSize;
+        if (i) {
+          fractionPart = fractionPart.replace(
+            new RegExp("\\d{" + i + "}\\B", "g"),
+            "$&" + (options.fractionGroupSeparator || "")
+          );
+        }
+        str += (options.decimalSeparator || "") + fractionPart;
+      }
+    }
+    return (options.prefix || "") + (isNeg ? options.negativeSign || "" : x.s > 0 ? options.positiveSign || "" : "") + str + (options.suffix || "");
+  };
+  P2.toFraction = function(md) {
+    var d, d0, d1, d2, e, exp, n, n0, n1, q, r, s, xd, xn, x = this, xc = x.c;
+    if (md != null) {
+      n = new BigNumber3(md);
+      if (!n.isInteger() && (n.c || n.s !== 1) || n.lt(ONE2)) {
+        throw Error(bignumberError + "Argument " + (n.isInteger() ? "out of range: " : "not an integer: ") + valueOf(n));
+      }
+    }
+    if (!xc) {
+      return [new BigNumber3(x.s || 0), new BigNumber3(0)];
+    }
+    d = new BigNumber3(ONE2);
+    n1 = d0 = new BigNumber3(ONE2);
+    d1 = n0 = new BigNumber3(ONE2);
+    s = coeffToString(xc);
+    e = d.e = s.length - x.e - 1;
+    d.c[0] = POWS_TEN[(exp = e % LOG_BASE) < 0 ? LOG_BASE + exp : exp];
+    md = !md || n.comparedTo(d) > 0 ? e > 0 ? d : n1 : n;
+    exp = MAX_EXP;
+    MAX_EXP = 1 / 0;
+    n = new BigNumber3(s);
+    xn = n;
+    xd = d;
+    n0.c[0] = 0;
+    for (; ; ) {
+      q = div(n, d, 0, 1);
+      d2 = d0.plus(q.times(d1));
+      if (d2.comparedTo(md) == 1) break;
+      d0 = d1;
+      d1 = d2;
+      n1 = n0.plus(q.times(d2 = n1));
+      n0 = d2;
+      d = n.minus(q.times(d2 = d));
+      n = d2;
+    }
+    d2 = div(md.minus(d0), d1, 0, 1);
+    n0 = n0.plus(d2.times(n1));
+    d0 = d0.plus(d2.times(d1));
+    r = n1.times(xd).minus(xn.times(d1)).abs().times(d0).comparedTo(
+      n0.times(xd).minus(xn.times(d0)).abs().times(d1)
+    ) < 1 ? [n1, d1] : [n0, d0];
+    r[0].s = x.s;
+    MAX_EXP = exp;
+    return r;
+  };
+  P2.toNumber = function() {
+    return +valueOf(this);
+  };
+  P2.toObject = function() {
+    var x = this;
+    return {
+      c: x.c ? x.c.slice() : null,
+      e: x.e,
+      s: x.s
+    };
+  };
+  P2.toPrecision = function(sd, rm) {
+    return format(this, sd == null ? sd : intCheck(sd, 1, MAX5), rm, 2);
+  };
+  P2.toString = function(b) {
+    var str, n = this, s = n.s, e = n.e;
+    if (e === null) {
+      if (s) {
+        str = "Infinity";
+        if (s < 0) str = "-" + str;
+      } else {
+        str = "NaN";
+      }
+    } else {
+      if (b == null) {
+        str = e <= TO_EXP_NEG || e >= TO_EXP_POS ? toExponential(coeffToString(n.c), e) : toFixedPoint(coeffToString(n.c), e, "0");
+      } else {
+        intCheck(b, 2, ALPHABET.length, "Base");
+        str = convertBase(toFixedPoint(coeffToString(n.c), e, "0"), 10, b, s, true);
+      }
+      if (s < 0 && n.c[0]) str = "-" + str;
+    }
+    return str;
+  };
+  P2.valueOf = P2.toJSON = function() {
+    return valueOf(this);
+  };
+  P2._isBigNumber = true;
+  if (configObject != null) BigNumber3.set(configObject);
+  return BigNumber3;
+}
+function bitFloor(n) {
+  var i = n | 0;
+  return n > 0 || n === i ? i : i - 1;
+}
+function coeffToString(a) {
+  var s, z, i = 1, j = a.length, r = a[0] + "";
+  for (; i < j; ) {
+    s = a[i++] + "";
+    z = LOG_BASE - s.length;
+    for (; z--; s = "0" + s) ;
+    r += s;
+  }
+  for (j = r.length; r.charCodeAt(--j) === 48; ) ;
+  return r.slice(0, j + 1 || 1);
+}
+function compare(x, y) {
+  var a, b, xc = x.c, yc = y.c, i = x.s, j = y.s, k = x.e, l = y.e;
+  if (!i || !j) return null;
+  a = xc && !xc[0];
+  b = yc && !yc[0];
+  if (a || b) return a ? b ? 0 : -j : i;
+  if (i != j) return i;
+  a = i < 0;
+  b = k == l;
+  if (!xc || !yc) return b ? 0 : !xc ^ a ? 1 : -1;
+  if (!b) return k > l ^ a ? 1 : -1;
+  j = (k = xc.length) < (l = yc.length) ? k : l;
+  for (i = 0; i < j; i++) if (xc[i] != yc[i]) return xc[i] > yc[i] ^ a ? 1 : -1;
+  return k == l ? 0 : k > l ^ a ? 1 : -1;
+}
+function intCheck(n, min, max, name) {
+  if (n < min || n > max || n !== mathfloor(n)) {
+    throw Error(bignumberError + (name || "Argument") + (typeof n == "number" ? n < min || n > max ? " out of range: " : " not an integer: " : " not a primitive number: ") + String(n));
+  }
+  return n;
+}
+function isArray(obj) {
+  return {}.toString.call(obj) == "[object Array]";
+}
+function isOdd(n) {
+  var k = n.c.length - 1;
+  return bitFloor(n.e / LOG_BASE) == k && n.c[k] % 2 != 0;
+}
+function toExponential(str, e) {
+  return (str.length > 1 ? str.charAt(0) + "." + str.slice(1) : str) + (e < 0 ? "e" : "e+") + e;
+}
+function toFixedPoint(str, e, z) {
+  var len, zs;
+  if (e < 0) {
+    for (zs = z + "."; ++e; zs += z) ;
+    str = zs + str;
+  } else {
+    len = str.length;
+    if (++e > len) {
+      for (zs = z, e -= len; --e; zs += z) ;
+      str += zs;
+    } else if (e < len) {
+      str = str.slice(0, e) + "." + str.slice(e);
+    }
+  }
+  return str;
+}
+var BigNumber, isNumeric, mathceil, mathfloor, bignumberError, BASE, LOG_BASE, MAX_SAFE_INTEGER, POWS_TEN, SQRT_BASE, MAX5, bignumber_default;
+var init_bignumber = __esm({
+  "../../node_modules/bignumber.js/dist/bignumber.mjs"() {
+    BigNumber = clone();
+    isNumeric = /^-?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
+    mathceil = Math.ceil;
+    mathfloor = Math.floor;
+    bignumberError = "[BigNumber Error] ";
+    BASE = 1e14;
+    LOG_BASE = 14;
+    MAX_SAFE_INTEGER = 9007199254740991;
+    POWS_TEN = [1, 10, 100, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13];
+    SQRT_BASE = 1e7;
+    MAX5 = 1e9;
+    bignumber_default = BigNumber;
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/util/bignumber.js
+var BigNumber2;
+var init_bignumber2 = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/util/bignumber.js"() {
+    init_bignumber();
+    BigNumber2 = bignumber_default.clone({ STRICT: true });
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/util/continued_fraction.js
+function best_r(rawNumber) {
+  let number = new BigNumber2(rawNumber);
+  let a;
+  let f;
+  const fractions = [
+    [new BigNumber2(0), new BigNumber2(1)],
+    [new BigNumber2(1), new BigNumber2(0)]
+  ];
+  let i = 2;
+  while (true) {
+    if (number.gt(MAX_INT)) {
+      break;
+    }
+    a = number.integerValue(BigNumber2.ROUND_FLOOR);
+    f = number.minus(a);
+    const prev1 = fractions[i - 1];
+    const prev2 = fractions[i - 2];
+    if (!prev1 || !prev2) {
+      throw new Error(
+        `Continued fraction approximation failed: missing fraction elements at indices ${i - 1} and/or ${i - 2}`
+      );
+    }
+    const h = a.times(prev1[0]).plus(prev2[0]);
+    const k = a.times(prev1[1]).plus(prev2[1]);
+    if (h.gt(MAX_INT) || k.gt(MAX_INT)) {
+      break;
+    }
+    fractions.push([h, k]);
+    if (f.eq(0)) {
+      break;
+    }
+    number = new BigNumber2(1).div(f);
+    i += 1;
+  }
+  const lastFraction = fractions[fractions.length - 1];
+  if (!lastFraction) {
+    throw new Error(
+      "Missing last fraction element in continued fraction approximation"
+    );
+  }
+  const [n, d] = lastFraction;
+  if (n.isZero() || d.isZero()) {
+    const input = new BigNumber2(rawNumber);
+    if (input.isZero()) {
+      throw new Error("Couldn't find approximation");
+    }
+    const prev1 = fractions[fractions.length - 1];
+    const prev2 = fractions[fractions.length - 2];
+    if (prev1 && prev2) {
+      let aMax = MAX_INT_BN;
+      if (prev1[0].gt(0)) {
+        aMax = BigNumber2.min(
+          aMax,
+          MAX_INT_BN.minus(prev2[0]).div(prev1[0]).integerValue(BigNumber2.ROUND_FLOOR)
+        );
+      }
+      if (prev1[1].gt(0)) {
+        aMax = BigNumber2.min(
+          aMax,
+          MAX_INT_BN.minus(prev2[1]).div(prev1[1]).integerValue(BigNumber2.ROUND_FLOOR)
+        );
+      }
+      if (aMax.gte(1)) {
+        const hn = aMax.times(prev1[0]).plus(prev2[0]);
+        const kn = aMax.times(prev1[1]).plus(prev2[1]);
+        if (!hn.isZero() && !kn.isZero()) {
+          return [hn.toNumber(), kn.toNumber()];
+        }
+      }
+    }
+    throw new Error("Couldn't find approximation");
+  }
+  return [n.toNumber(), d.toNumber()];
+}
+var MAX_INT, MAX_INT_BN;
+var init_continued_fraction = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/util/continued_fraction.js"() {
+    init_bignumber2();
+    MAX_INT = (1 << 31 >>> 0) - 1;
+    MAX_INT_BN = new BigNumber2(MAX_INT);
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/config.js
+var defaultConfig, config, Config;
+var init_config = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/config.js"() {
+    defaultConfig = {
+      allowHttp: false,
+      timeout: 0
+    };
+    config = { ...defaultConfig };
+    Config = class {
+      /**
+       * Sets `allowHttp` flag globally. When set to `true`, connections to insecure
+       * http protocol servers will be allowed. Must be set to `false` in
+       * production.
+       * @defaultValue false
+       */
+      static setAllowHttp(value) {
+        config.allowHttp = value;
+      }
+      /**
+       * Sets `timeout` flag globally. When set to anything besides 0, the request
+       * will timeout after specified time (ms).
+       * @defaultValue 0
+       */
+      static setTimeout(value) {
+        config.timeout = value;
+      }
+      /**
+       * Returns the configured `allowHttp` flag.
+       * @returns The allowHttp value.
+       */
+      static isAllowHttp() {
+        return config.allowHttp;
+      }
+      /**
+       * Returns the configured `timeout` flag.
+       * @returns The timeout value.
+       */
+      static getTimeout() {
+        return config.timeout;
+      }
+      /**
+       * Sets all global config flags to default values.
+       */
+      static setDefault() {
+        config = { ...defaultConfig };
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/utils.js
+var Utils;
+var init_utils3 = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/utils.js"() {
+    Utils = class {
+      /**
+       * Verifies if the current date is within the transaction's timebounds
+       *
+       * @param transaction - The transaction whose timebounds will be validated.
+       * @param gracePeriod - (optional) An additional window of time that should be considered valid on either end of the transaction's time range.
+       *
+       * @returns Returns true if the current time is within the transaction's [minTime, maxTime] range.
+       *
+       */
+      static validateTimebounds(transaction, gracePeriod = 0) {
+        if (!transaction.timeBounds) {
+          return false;
+        }
+        const now = Math.floor(Date.now() / 1e3);
+        const { minTime, maxTime } = transaction.timeBounds;
+        return now >= Number.parseInt(minTime, 10) - gracePeriod && now <= Number.parseInt(maxTime, 10) + gracePeriod;
+      }
+      static sleep(ms) {
+        return new Promise((resolve) => setTimeout(resolve, ms));
+      }
+    };
+  }
+});
+
+// ../../node_modules/feaxios/dist/index.mjs
+async function prepareAxiosResponse(options, res) {
+  const response = { config: options };
+  response.status = res.status;
+  response.statusText = res.statusText;
+  response.headers = res.headers;
+  if (options.responseType === "stream") {
+    response.data = res.body;
+    return response;
+  }
+  return res[options.responseType || "text"]().then((data) => {
+    if (options.transformResponse) {
+      Array.isArray(options.transformResponse) ? options.transformResponse.map(
+        (fn) => data = fn.call(options, data, res?.headers, res?.status)
+      ) : data = options.transformResponse(data, res?.headers, res?.status);
+      response.data = data;
+    } else {
+      response.data = data;
+      response.data = JSON.parse(data);
+    }
+  }).catch(Object).then(() => response);
+}
+async function handleFetch(options, fetchOptions) {
+  let res = null;
+  if ("any" in AbortSignal) {
+    const signals = [];
+    if (options.timeout) {
+      signals.push(AbortSignal.timeout(options.timeout));
+    }
+    if (options.signal) {
+      signals.push(options.signal);
+    }
+    if (signals.length > 0) {
+      fetchOptions.signal = AbortSignal.any(signals);
+    }
+  } else {
+    if (options.timeout) {
+      fetchOptions.signal = AbortSignal.timeout(options.timeout);
+    }
+  }
+  try {
+    res = await fetch(options.url, fetchOptions);
+    const ok = options.validateStatus ? options.validateStatus(res.status) : res.ok;
+    if (!ok) {
+      return Promise.reject(
+        new AxiosError(
+          `Request failed with status code ${res?.status}`,
+          [AxiosError.ERR_BAD_REQUEST, AxiosError.ERR_BAD_RESPONSE][Math.floor(res?.status / 100) - 4],
+          options,
+          new Request(options.url, fetchOptions),
+          await prepareAxiosResponse(options, res)
+        )
+      );
+    }
+    return await prepareAxiosResponse(options, res);
+  } catch (error) {
+    if (error.name === "AbortError" || error.name === "TimeoutError") {
+      const isTimeoutError = error.name === "TimeoutError";
+      return Promise.reject(
+        isTimeoutError ? new AxiosError(
+          options.timeoutErrorMessage || `timeout of ${options.timeout} ms exceeded`,
+          AxiosError.ECONNABORTED,
+          options,
+          request
+        ) : new CanceledError(null, options)
+      );
+    }
+    return Promise.reject(
+      new AxiosError(
+        error.message,
+        void 0,
+        options,
+        request,
+        void 0
+      )
+    );
+  }
+}
+function buildURL(options) {
+  let url = options.url || "";
+  if (options.baseURL && options.url) {
+    url = options.url.replace(/^(?!.*\/\/)\/?/, `${options.baseURL}/`);
+  }
+  if (options.params && Object.keys(options.params).length > 0 && options.url) {
+    url += (~options.url.indexOf("?") ? "&" : "?") + (options.paramsSerializer ? options.paramsSerializer(options.params) : new URLSearchParams(options.params));
+  }
+  return url;
+}
+function mergeAxiosOptions(input, defaults) {
+  const merged = {
+    ...defaults,
+    ...input
+  };
+  if (defaults?.params && input?.params) {
+    merged.params = {
+      ...defaults?.params,
+      ...input?.params
+    };
+  }
+  if (defaults?.headers && input?.headers) {
+    merged.headers = new Headers(defaults.headers || {});
+    const headers = new Headers(input.headers || {});
+    headers.forEach((value, key) => {
+      merged.headers.set(key, value);
+    });
+  }
+  return merged;
+}
+function mergeFetchOptions(input, defaults) {
+  const merged = {
+    ...defaults,
+    ...input
+  };
+  if (defaults?.headers && input?.headers) {
+    merged.headers = new Headers(defaults.headers || {});
+    const headers = new Headers(input.headers || {});
+    headers.forEach((value, key) => {
+      merged.headers.set(key, value);
+    });
+  }
+  return merged;
+}
+function defaultTransformer(data, headers) {
+  const contentType = headers.get("content-type");
+  if (!contentType) {
+    if (typeof data === "string") {
+      headers.set("content-type", "text/plain");
+    } else if (data instanceof URLSearchParams) {
+      headers.set("content-type", "application/x-www-form-urlencoded");
+    } else if (data instanceof Blob || data instanceof ArrayBuffer || ArrayBuffer.isView(data)) {
+      headers.set("content-type", "application/octet-stream");
+    } else if (typeof data === "object" && typeof data.append !== "function" && typeof data.text !== "function") {
+      data = JSON.stringify(data);
+      headers.set("content-type", "application/json");
+    }
+  } else {
+    if (contentType === "application/x-www-form-urlencoded" && !(data instanceof URLSearchParams)) {
+      data = new URLSearchParams(data);
+    } else if (contentType === "application/json" && typeof data === "object") {
+      data = JSON.stringify(data);
+    }
+  }
+  return data;
+}
+async function request(configOrUrl, config2, defaults, method, interceptors, data) {
+  if (typeof configOrUrl === "string") {
+    config2 = config2 || {};
+    config2.url = configOrUrl;
+  } else
+    config2 = configOrUrl || {};
+  const options = mergeAxiosOptions(config2, defaults || {});
+  options.fetchOptions = options.fetchOptions || {};
+  options.timeout = options.timeout || 0;
+  options.headers = new Headers(options.headers || {});
+  options.transformRequest = options.transformRequest ?? defaultTransformer;
+  data = data || options.data;
+  if (options.transformRequest && data) {
+    Array.isArray(options.transformRequest) ? options.transformRequest.map(
+      (fn) => data = fn.call(options, data, options.headers)
+    ) : data = options.transformRequest(data, options.headers);
+  }
+  options.url = buildURL(options);
+  options.method = method || options.method || "get";
+  if (interceptors && interceptors.request.handlers.length > 0) {
+    const chain = interceptors.request.handlers.filter(
+      (interceptor) => !interceptor?.runWhen || typeof interceptor.runWhen === "function" && interceptor.runWhen(options)
+    ).flatMap((interceptor) => [interceptor.fulfilled, interceptor.rejected]);
+    let result = options;
+    for (let i = 0, len = chain.length; i < len; i += 2) {
+      const onFulfilled = chain[i];
+      const onRejected = chain[i + 1];
+      try {
+        if (onFulfilled)
+          result = onFulfilled(result);
+      } catch (error) {
+        if (onRejected)
+          onRejected?.(error);
+        break;
+      }
+    }
+  }
+  const init = mergeFetchOptions(
+    {
+      method: options.method?.toUpperCase(),
+      body: data,
+      headers: options.headers,
+      credentials: options.withCredentials ? "include" : void 0,
+      signal: options.signal
+    },
+    options.fetchOptions
+  );
+  let resp = handleFetch(options, init);
+  if (interceptors && interceptors.response.handlers.length > 0) {
+    const chain = interceptors.response.handlers.flatMap((interceptor) => [
+      interceptor.fulfilled,
+      interceptor.rejected
+    ]);
+    for (let i = 0, len = chain.length; i < len; i += 2) {
+      resp = resp.then(chain[i], chain[i + 1]);
+    }
+  }
+  return resp;
+}
+function createAxiosInstance(defaults) {
+  defaults = defaults || {};
+  const interceptors = {
+    request: new AxiosInterceptorManager(),
+    response: new AxiosInterceptorManager()
+  };
+  const axios2 = (url, config2) => request(url, config2, defaults, void 0, interceptors);
+  axios2.defaults = defaults;
+  axios2.interceptors = interceptors;
+  axios2.getUri = (config2) => {
+    const merged = mergeAxiosOptions(config2 || {}, defaults);
+    return buildURL(merged);
+  };
+  axios2.request = (config2) => request(config2, void 0, defaults, void 0, interceptors);
+  ["get", "delete", "head", "options"].forEach((method) => {
+    axios2[method] = (url, config2) => request(url, config2, defaults, method, interceptors);
+  });
+  ["post", "put", "patch"].forEach((method) => {
+    axios2[method] = (url, data, config2) => request(url, config2, defaults, method, interceptors, data);
+  });
+  ["postForm", "putForm", "patchForm"].forEach((method) => {
+    axios2[method] = (url, data, config2) => {
+      config2 = config2 || {};
+      config2.headers = new Headers(config2.headers || {});
+      config2.headers.set("content-type", "application/x-www-form-urlencoded");
+      return request(
+        url,
+        config2,
+        defaults,
+        method.replace("Form", ""),
+        interceptors,
+        data
+      );
+    };
+  });
+  return axios2;
+}
+var AxiosInterceptorManager, AxiosError, CanceledError, axios, src_default;
+var init_dist = __esm({
+  "../../node_modules/feaxios/dist/index.mjs"() {
+    AxiosInterceptorManager = class {
+      handlers = [];
+      constructor() {
+        this.handlers = [];
+      }
+      use = (onFulfilled, onRejected, options) => {
+        this.handlers.push({
+          fulfilled: onFulfilled,
+          rejected: onRejected,
+          runWhen: options?.runWhen
+        });
+        return this.handlers.length - 1;
+      };
+      eject = (id) => {
+        if (this.handlers[id]) {
+          this.handlers[id] = null;
+        }
+      };
+      clear = () => {
+        this.handlers = [];
+      };
+    };
+    AxiosError = class extends Error {
+      config;
+      code;
+      request;
+      response;
+      status;
+      isAxiosError;
+      constructor(message, code, config2, request2, response) {
+        super(message);
+        if (Error.captureStackTrace) {
+          Error.captureStackTrace(this, this.constructor);
+        } else {
+          this.stack = new Error().stack;
+        }
+        this.name = "AxiosError";
+        this.code = code;
+        this.config = config2;
+        this.request = request2;
+        this.response = response;
+        this.isAxiosError = true;
+      }
+      static ERR_BAD_OPTION_VALUE = "ERR_BAD_OPTION_VALUE";
+      static ERR_BAD_OPTION = "ERR_BAD_OPTION";
+      static ERR_NETWORK = "ERR_NETWORK";
+      static ERR_BAD_RESPONSE = "ERR_BAD_RESPONSE";
+      static ERR_BAD_REQUEST = "ERR_BAD_REQUEST";
+      static ERR_INVALID_URL = "ERR_INVALID_URL";
+      static ERR_CANCELED = "ERR_CANCELED";
+      static ECONNABORTED = "ECONNABORTED";
+      static ETIMEDOUT = "ETIMEDOUT";
+    };
+    CanceledError = class extends AxiosError {
+      constructor(message, config2, request2) {
+        super(
+          !message ? "canceled" : message,
+          AxiosError.ERR_CANCELED,
+          config2,
+          request2
+        );
+        this.name = "CanceledError";
+      }
+    };
+    axios = createAxiosInstance();
+    axios.create = (defaults) => createAxiosInstance(defaults);
+    src_default = axios;
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/http-client/types.js
+var CancelToken;
+var init_types = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/http-client/types.js"() {
+    CancelToken = class {
+      promise;
+      reason;
+      throwIfRequested() {
+        if (this.reason) {
+          throw new Error(this.reason);
+        }
+      }
+      constructor(executor) {
+        let resolvePromise;
+        this.promise = new Promise((resolve) => {
+          resolvePromise = resolve;
+        });
+        executor((reason) => {
+          this.reason = reason;
+          resolvePromise();
+        });
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/http-client/fetch-client.js
+function makeCanceledError(reason) {
+  const err = new Error(reason || "Request canceled");
+  err[CANCELED_MARKER] = true;
+  return err;
+}
+function getFormConfig(config2) {
+  const formConfig = config2 || {};
+  formConfig.headers = new Headers(formConfig.headers || {});
+  formConfig.headers.set("Content-Type", "application/x-www-form-urlencoded");
+  return formConfig;
+}
+function mergeWithDefaults(defaults, config2) {
+  if (!config2) return { ...defaults };
+  const merged = { ...defaults, ...config2 };
+  if (defaults?.headers !== void 0 || config2.headers !== void 0) {
+    const headers = new Headers(defaults?.headers || {});
+    new Headers(config2.headers || {}).forEach((v, k) => {
+      headers.set(k, v);
+    });
+    merged.headers = headers;
+  }
+  if (defaults?.params !== void 0 || config2.params !== void 0) {
+    merged.params = { ...defaults?.params || {}, ...config2.params || {} };
+  }
+  return merged;
+}
+function buildBoundedUrl(config2) {
+  let url = config2.url || "";
+  if (config2.baseURL && url && !/^https?:\/\//i.test(url)) {
+    url = url.replace(/^\/?/, `${config2.baseURL.replace(/\/$/, "")}/`);
+  }
+  if (config2.params && Object.keys(config2.params).length > 0) {
+    const qs = new URLSearchParams(
+      config2.params
+    ).toString();
+    url = stripFragment(url);
+    url += (url.includes("?") ? "&" : "?") + qs;
+  }
+  return url;
+}
+function stripFragment(url) {
+  const hashIndex = url.indexOf("#");
+  return hashIndex === -1 ? url : url.slice(0, hashIndex);
+}
+function encodeRequestBody(data, headers) {
+  if (data === void 0 || data === null) return void 0;
+  if (typeof data === "string") return data;
+  if (data instanceof URLSearchParams) {
+    if (!headers.has("content-type")) {
+      headers.set("content-type", "application/x-www-form-urlencoded");
+    }
+    return data;
+  }
+  if (data instanceof Blob || data instanceof ArrayBuffer || ArrayBuffer.isView(data)) {
+    if (!headers.has("content-type")) {
+      headers.set("content-type", "application/octet-stream");
+    }
+    return data;
+  }
+  if (typeof FormData !== "undefined" && data instanceof FormData) {
+    return data;
+  }
+  if (!headers.has("content-type")) {
+    headers.set("content-type", "application/json");
+  }
+  return JSON.stringify(data);
+}
+async function readBodyBounded(response, maxContentLength) {
+  if (maxContentLength !== void 0) {
+    const headerLen = response.headers.get("content-length");
+    if (headerLen && Number(headerLen) > maxContentLength) {
+      throw new Error(`maxContentLength size of ${maxContentLength} exceeded`);
+    }
+  }
+  if (!response.body) return new Uint8Array(0);
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value) {
+      total += value.byteLength;
+      if (maxContentLength !== void 0 && total > maxContentLength) {
+        await reader.cancel();
+        throw new Error(
+          `maxContentLength size of ${maxContentLength} exceeded`
+        );
+      }
+      chunks.push(value);
+    }
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.byteLength;
+  }
+  return out;
+}
+function createTimeoutSignal(ms) {
+  if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+    return AbortSignal.timeout(ms);
+  }
+  const controller = new AbortController();
+  setTimeout(() => {
+    const err = new Error("Timeout");
+    err.name = "TimeoutError";
+    controller.abort(err);
+  }, ms);
+  return controller.signal;
+}
+function composeSignals(signals) {
+  if (signals.length === 0) return void 0;
+  if (signals.length === 1) return signals[0];
+  if (typeof AbortSignal !== "undefined" && typeof AbortSignal.any === "function") {
+    return AbortSignal.any(signals);
+  }
+  const controller = new AbortController();
+  for (const s of signals) {
+    if (s.aborted) {
+      controller.abort(s.reason);
+      break;
+    }
+    s.addEventListener("abort", () => controller.abort(s.reason), {
+      once: true
+    });
+  }
+  return controller.signal;
+}
+function canInspectManualRedirects() {
+  return typeof process !== "undefined" && !!process.versions && !!process.versions.node;
+}
+function applyRedirectSemantics(init, status) {
+  if (status === 307 || status === 308) return init;
+  const next = { ...init, method: "GET", body: void 0 };
+  const headers = new Headers(init.headers || {});
+  headers.delete("content-type");
+  headers.delete("content-length");
+  headers.delete("transfer-encoding");
+  headers.delete("content-encoding");
+  headers.delete("content-language");
+  headers.delete("content-location");
+  headers.delete("content-range");
+  next.headers = headers;
+  return next;
+}
+function stripCrossOriginHeaders(init, fromUrl, toUrl) {
+  if (fromUrl.origin === toUrl.origin) return init;
+  const source = init.headers instanceof Headers ? init.headers : new Headers(init.headers || {});
+  const headers = new Headers();
+  source.forEach((value, name) => {
+    if (SAFE_CROSS_ORIGIN_HEADERS.has(name)) headers.set(name, value);
+  });
+  return { ...init, headers };
+}
+function buildHttpError(response, config2, data) {
+  const err = new Error(
+    `Request failed with status code ${response.status}`
+  );
+  err.response = {
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers,
+    data,
+    config: config2
+  };
+  return err;
+}
+async function boundedFetchAdapter(config2) {
+  const { maxRedirects, maxContentLength, timeout } = config2;
+  const signals = [];
+  if (timeout && timeout > 0) {
+    signals.push(createTimeoutSignal(timeout));
+  }
+  const signal = composeSignals(signals);
+  const managedRedirects = maxRedirects !== void 0;
+  const canManage = canInspectManualRedirects();
+  let redirect;
+  if (!managedRedirects) {
+    redirect = "follow";
+  } else if (canManage) {
+    redirect = "manual";
+  } else if (maxRedirects === 0) {
+    redirect = "error";
+  } else {
+    redirect = "follow";
+  }
+  const headers = new Headers(config2.headers || {});
+  const body = encodeRequestBody(config2.data, headers);
+  let currentInit = {
+    ...config2.fetchOptions,
+    method: (config2.method || "get").toUpperCase(),
+    headers,
+    body,
+    redirect,
+    ...signal ? { signal } : {}
+  };
+  const startUrl = buildBoundedUrl(config2);
+  let current;
+  let redirectsRemaining = maxRedirects ?? 0;
+  let response;
+  while (true) {
+    try {
+      response = await fetch(current?.href ?? startUrl, currentInit);
+    } catch (err) {
+      if (err?.name === "TimeoutError") {
+        throw new Error(`timeout of ${config2.timeout}ms exceeded`);
+      }
+      throw err;
+    }
+    const isManualRedirectResponse = redirect === "manual" && response.status >= 300 && response.status < 400;
+    if (!isManualRedirectResponse) break;
+    if (redirectsRemaining <= 0) {
+      if (maxRedirects === 0) throw buildHttpError(response, config2);
+      throw new Error("Maximum number of redirects exceeded");
+    }
+    const location = response.headers.get("location");
+    if (!location) break;
+    const from = current ?? new URL(startUrl);
+    const target = new URL(location, from);
+    if (target.protocol !== "http:" && target.protocol !== "https:") {
+      throw new Error(`Unsupported protocol ${target.protocol}`);
+    }
+    if (from.protocol === "https:" && target.protocol === "http:") {
+      throw new Error("Redirect from https: to http: is not allowed");
+    }
+    currentInit = applyRedirectSemantics(currentInit, response.status);
+    currentInit = stripCrossOriginHeaders(currentInit, from, target);
+    current = target;
+    redirectsRemaining -= 1;
+  }
+  if (!response.ok) {
+    let errBody;
+    try {
+      const errBytes = await readBodyBounded(response, maxContentLength);
+      const errText = new TextDecoder().decode(errBytes);
+      try {
+        errBody = JSON.parse(errText);
+      } catch {
+        errBody = errText;
+      }
+    } catch (readErr) {
+      throw readErr;
+    }
+    throw buildHttpError(response, config2, errBody);
+  }
+  const bytes = await readBodyBounded(response, maxContentLength);
+  strictUtf8Decoder ??= new TextDecoder("utf-8", { fatal: true });
+  let text;
+  try {
+    text = strictUtf8Decoder.decode(bytes);
+  } catch (err) {
+    throw new Error("Response body is not valid UTF-8", { cause: err });
+  }
+  let data = text;
+  try {
+    data = JSON.parse(text);
+  } catch {
+  }
+  return {
+    data,
+    headers: response.headers,
+    config: config2,
+    status: response.status,
+    statusText: response.statusText
+  };
+}
+function createFetchClient(fetchConfig = {}) {
+  const defaults = {
+    ...fetchConfig,
+    headers: fetchConfig.headers || {}
+  };
+  const axiosStatic = src_default.default ?? src_default;
+  const instance = axiosStatic.create(defaults);
+  const requestInterceptors = new InterceptorManager();
+  const responseInterceptors = new InterceptorManager();
+  const httpClient = {
+    interceptors: {
+      request: requestInterceptors,
+      response: responseInterceptors
+    },
+    defaults: {
+      ...defaults,
+      adapter: (config2) => {
+        if (config2.maxRedirects !== void 0 || config2.maxContentLength !== void 0) {
+          return boundedFetchAdapter(config2);
+        }
+        if (config2.url?.includes("#") && config2.params && Object.keys(config2.params).length > 0) {
+          return instance.request({
+            ...config2,
+            url: stripFragment(config2.url)
+          });
+        }
+        return instance.request(config2);
+      }
+    },
+    create(config2) {
+      return createFetchClient({ ...this.defaults, ...config2 });
+    },
+    makeRequest(config2) {
+      return new Promise((resolve, reject) => {
+        function processRequest(finalConfig, res, rej) {
+          const adapter = finalConfig.adapter || this.defaults.adapter;
+          if (!adapter) {
+            throw new Error("No adapter available");
+          }
+          let responsePromise = adapter(finalConfig).then((axiosResponse) => {
+            const httpClientResponse = {
+              data: axiosResponse.data,
+              headers: axiosResponse.headers,
+              config: axiosResponse.config,
+              status: axiosResponse.status,
+              statusText: axiosResponse.statusText
+            };
+            return httpClientResponse;
+          });
+          if (responseInterceptors.handlers.length > 0) {
+            const chain = responseInterceptors.handlers.filter(
+              (interceptor) => interceptor !== null
+            ).flatMap((interceptor) => [
+              interceptor.fulfilled,
+              interceptor.rejected
+            ]);
+            for (let i = 0, len = chain.length; i < len; i += 2) {
+              responsePromise = responsePromise.then(
+                (response) => {
+                  const fulfilledInterceptor = chain[i];
+                  if (typeof fulfilledInterceptor === "function") {
+                    return fulfilledInterceptor(response);
+                  }
+                  return response;
+                },
+                (error) => {
+                  const rejectedInterceptor = chain[i + 1];
+                  if (typeof rejectedInterceptor === "function") {
+                    return rejectedInterceptor(error);
+                  }
+                  throw error;
+                }
+              ).then((interceptedResponse) => interceptedResponse);
+            }
+          }
+          responsePromise.then(res).catch(rej);
+        }
+        const abortController = new AbortController();
+        config2.signal = abortController.signal;
+        if (config2.cancelToken) {
+          const { cancelToken } = config2;
+          cancelToken.promise.then(() => {
+            abortController.abort();
+            reject(makeCanceledError(cancelToken.reason));
+          });
+        }
+        const modifiedConfig = config2;
+        if (requestInterceptors.handlers.length > 0) {
+          const chain = requestInterceptors.handlers.filter(
+            (interceptor) => interceptor !== null
+          ).flatMap((interceptor) => [
+            interceptor.fulfilled,
+            interceptor.rejected
+          ]);
+          let configPromise = Promise.resolve(modifiedConfig);
+          for (let i = 0, len = chain.length; i < len; i += 2) {
+            configPromise = configPromise.then(
+              chain[i],
+              chain[i + 1]
+            );
+          }
+          configPromise.then((resolvedConfig) => {
+            processRequest.call(this, resolvedConfig, resolve, reject);
+          }).catch(reject);
+          return;
+        }
+        processRequest.call(this, modifiedConfig, resolve, reject);
+      });
+    },
+    get(url, config2) {
+      return this.makeRequest({
+        ...mergeWithDefaults(this.defaults, config2),
+        url,
+        method: "get"
+      });
+    },
+    delete(url, config2) {
+      return this.makeRequest({
+        ...mergeWithDefaults(this.defaults, config2),
+        url,
+        method: "delete"
+      });
+    },
+    head(url, config2) {
+      return this.makeRequest({
+        ...mergeWithDefaults(this.defaults, config2),
+        url,
+        method: "head"
+      });
+    },
+    options(url, config2) {
+      return this.makeRequest({
+        ...mergeWithDefaults(this.defaults, config2),
+        url,
+        method: "options"
+      });
+    },
+    post(url, data, config2) {
+      return this.makeRequest({
+        ...mergeWithDefaults(this.defaults, config2),
+        url,
+        method: "post",
+        data
+      });
+    },
+    put(url, data, config2) {
+      return this.makeRequest({
+        ...mergeWithDefaults(this.defaults, config2),
+        url,
+        method: "put",
+        data
+      });
+    },
+    patch(url, data, config2) {
+      return this.makeRequest({
+        ...mergeWithDefaults(this.defaults, config2),
+        url,
+        method: "patch",
+        data
+      });
+    },
+    postForm(url, data, config2) {
+      const formConfig = getFormConfig(config2);
+      return this.makeRequest({
+        ...mergeWithDefaults(this.defaults, formConfig),
+        url,
+        method: "post",
+        data
+      });
+    },
+    putForm(url, data, config2) {
+      const formConfig = getFormConfig(config2);
+      return this.makeRequest({
+        ...mergeWithDefaults(this.defaults, formConfig),
+        url,
+        method: "put",
+        data
+      });
+    },
+    patchForm(url, data, config2) {
+      const formConfig = getFormConfig(config2);
+      return this.makeRequest({
+        ...mergeWithDefaults(this.defaults, formConfig),
+        url,
+        method: "patch",
+        data
+      });
+    },
+    CancelToken,
+    isCancel: (value) => value instanceof Error && value[CANCELED_MARKER] === true
+  };
+  return httpClient;
+}
+var CANCELED_MARKER, InterceptorManager, SAFE_CROSS_ORIGIN_HEADERS, strictUtf8Decoder, fetchClient;
+var init_fetch_client = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/http-client/fetch-client.js"() {
+    init_dist();
+    init_types();
+    CANCELED_MARKER = /* @__PURE__ */ Symbol.for("@stellar/stellar-sdk.canceled");
+    InterceptorManager = class {
+      handlers = [];
+      use(fulfilled, rejected) {
+        this.handlers.push({
+          fulfilled,
+          rejected
+        });
+        return this.handlers.length - 1;
+      }
+      eject(id) {
+        if (this.handlers[id]) {
+          this.handlers[id] = null;
+        }
+      }
+      forEach(fn) {
+        this.handlers.forEach((h) => {
+          if (h !== null) {
+            fn(h);
+          }
+        });
+      }
+    };
+    SAFE_CROSS_ORIGIN_HEADERS = /* @__PURE__ */ new Set([
+      "accept",
+      "accept-encoding",
+      "accept-language",
+      "content-type",
+      "content-length",
+      "content-encoding",
+      "content-language",
+      "content-location",
+      "content-range",
+      "user-agent",
+      "range",
+      "if-range",
+      "if-match",
+      "if-none-match",
+      "if-modified-since",
+      "if-unmodified-since",
+      "cache-control",
+      "pragma",
+      "x-client-name",
+      "x-client-version",
+      "x-app-name",
+      "x-app-version"
+    ]);
+    fetchClient = createFetchClient();
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/utils/url.js
+function assertSecureUrl(url, allowHttp, message) {
+  const allowed = allowHttp === void 0 ? Config.isAllowHttp() : allowHttp;
+  if (url.protocol !== "https:" && !allowed) {
+    throw new Error(message);
+  }
+}
+var init_url = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/utils/url.js"() {
+    init_config();
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/util/util.js
+var trimEnd;
+var init_util2 = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/util/util.js"() {
+    trimEnd = (input, char) => {
+      const isNumber = typeof input === "number";
+      let str = String(input);
+      while (str.endsWith(char)) {
+        str = str.slice(0, -1);
+      }
+      return isNumber ? Number(str) : str;
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/asset.js
+function asciiCompare(a, b) {
+  return compareUint8Arrays(stringToUint8Array(a), stringToUint8Array(b));
+}
+var AssetType2, Asset;
+var init_asset2 = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/asset.js"() {
+    init_uint8array_extras();
+    init_util2();
+    init_keypair();
+    init_strkey();
+    init_hashing();
+    init_asset_type();
+    init_asset();
+    init_change_trust_asset();
+    init_trust_line_asset();
+    init_hash_id_preimage();
+    init_hash_id_preimage_contract_id();
+    init_contract_id_preimage();
+    init_alpha_num4();
+    init_alpha_num12();
+    AssetType2 = {
+      native: "native",
+      credit4: "credit_alphanum4",
+      credit12: "credit_alphanum12",
+      liquidityPoolShares: "liquidity_pool_shares"
+    };
+    Asset = class _Asset {
+      /** The asset code. */
+      code;
+      /** The account ID of the issuer. Undefined for the native asset. */
+      issuer;
+      /**
+       * The XDR union arm this asset encodes to. A private field so the object's
+       * JSON/spread shape keeps only the code and issuer.
+       */
+      #rawAssetType;
+      /**
+       * @param code - The asset code.
+       * @param issuer - The account ID of the issuer.
+       */
+      constructor(code, issuer) {
+        if (!/^[a-zA-Z0-9]{1,12}$/.test(code)) {
+          throw new Error(
+            "Asset code is invalid (maximum alphanumeric, 12 characters at max)"
+          );
+        }
+        if (String(code).toLowerCase() !== "xlm" && !issuer) {
+          throw new Error("Issuer cannot be null");
+        }
+        if (issuer && !StrKey.isValidEd25519PublicKey(issuer)) {
+          throw new Error("Issuer is invalid");
+        }
+        if (!issuer && String(code).toLowerCase() === "xlm") {
+          this.code = "XLM";
+        } else {
+          this.code = code;
+        }
+        this.issuer = issuer;
+        this.#rawAssetType = _Asset.#deriveRawAssetType(this.code, issuer);
+      }
+      static #deriveRawAssetType(code, issuer) {
+        if (!issuer) {
+          return AssetType.assetTypeNative;
+        }
+        return code.length <= 4 ? AssetType.assetTypeCreditAlphanum4 : AssetType.assetTypeCreditAlphanum12;
+      }
+      /**
+       * Returns an asset object for the native asset.
+       */
+      static native() {
+        return new _Asset("XLM");
+      }
+      /**
+       * Returns an asset object from its XDR object representation.
+       * @param assetXdr - The asset xdr object.
+       */
+      static fromOperation(assetXdr) {
+        let anum;
+        let code;
+        let issuer;
+        switch (assetXdr.type) {
+          case "assetTypeNative":
+            return this.native();
+          case "assetTypeCreditAlphanum4":
+            anum = assetXdr.alphaNum4;
+            issuer = StrKey.encodeEd25519PublicKey(anum.issuer.ed25519.toBytes());
+            code = trimEnd(
+              uint8ArrayToString(anum.assetCode.toBytes()),
+              "\0"
+            );
+            return new this(code, issuer);
+          case "assetTypeCreditAlphanum12": {
+            anum = assetXdr.alphaNum12;
+            issuer = StrKey.encodeEd25519PublicKey(anum.issuer.ed25519.toBytes());
+            code = trimEnd(
+              uint8ArrayToString(anum.assetCode.toBytes()),
+              "\0"
+            );
+            const asset = new this(code, issuer);
+            asset.#rawAssetType = AssetType.assetTypeCreditAlphanum12;
+            return asset;
+          }
+          default:
+            throw new Error("Invalid asset type received: " + assetXdr.type);
+        }
+      }
+      /**
+       * Returns the xdr.Asset object for this asset.
+       */
+      toXdrObject() {
+        return this._toXdrObject(Asset$1);
+      }
+      /**
+       * Returns the xdr.ChangeTrustAsset object for this asset.
+       */
+      toChangeTrustXdrObject() {
+        return this._toXdrObject(ChangeTrustAsset);
+      }
+      /**
+       * Returns the xdr.TrustLineAsset object for this asset.
+       */
+      toTrustLineXdrObject() {
+        return this._toXdrObject(TrustLineAsset);
+      }
+      /**
+       * @deprecated Use {@link toXdrObject} instead.
+       * Deprecated in version v17.0.0
+       */
+      toXDRObject() {
+        return this.toXdrObject();
+      }
+      /**
+       * @deprecated Use {@link toChangeTrustXdrObject} instead.
+       * Deprecated in version v17.0.0
+       */
+      toChangeTrustXDRObject() {
+        return this.toChangeTrustXdrObject();
+      }
+      /**
+       * @deprecated Use {@link toTrustLineXdrObject} instead.
+       * Deprecated in version v17.0.0
+       */
+      toTrustLineXDRObject() {
+        return this.toTrustLineXdrObject();
+      }
+      /**
+       * Returns the would-be contract ID (`C...` format) for this asset on a given
+       * network.
+       *
+       * @param networkPassphrase - indicates which network the contract
+       *    ID should refer to, since every network will have a unique ID for the
+       *    same contract (see {@link Networks} for options)
+       *
+       * @remarks
+       * **Warning:** This makes no guarantee that this contract actually *exists*.
+       */
+      contractId(networkPassphrase) {
+        const networkId = hash(stringToUint8Array(networkPassphrase));
+        const preimage = HashIdPreimage.envelopeTypeContractId(
+          new HashIdPreimageContractId({
+            networkId,
+            contractIdPreimage: ContractIdPreimage.contractIdPreimageFromAsset(
+              this.toXdrObject()
+            )
+          })
+        );
+        return StrKey.encodeContract(hash(preimage.toXdr()));
+      }
+      /**
+       * Returns the xdr object for this asset.
+       * @param xdrAsset - The xdr asset constructor.
+       */
+      _toXdrObject(xdrAsset) {
+        if (this.isNative()) {
+          return xdrAsset.assetTypeNative();
+        }
+        if (!this.issuer) {
+          throw new Error("Issuer cannot be null for non-native asset");
+        }
+        if (this.getRawAssetType().value === AssetType.assetTypeCreditAlphanum4.value) {
+          const assetType2 = new AlphaNum4({
+            assetCode: stringToUint8Array(this.code.padEnd(4, "\0")),
+            issuer: Keypair.fromPublicKey(this.issuer).xdrAccountId()
+          });
+          return xdrAsset.assetTypeCreditAlphanum4(assetType2);
+        }
+        const assetType = new AlphaNum12({
+          assetCode: stringToUint8Array(this.code.padEnd(12, "\0")),
+          issuer: Keypair.fromPublicKey(this.issuer).xdrAccountId()
+        });
+        return xdrAsset.assetTypeCreditAlphanum12(assetType);
+      }
+      /**
+       * Returns the asset code
+       */
+      getCode() {
+        return String(this.code);
+      }
+      /**
+       * Returns the asset issuer
+       */
+      getIssuer() {
+        if (this.issuer === void 0) {
+          return void 0;
+        }
+        return String(this.issuer);
+      }
+      /**
+       * @see [Assets concept](https://developers.stellar.org/docs/glossary/assets/)
+       * Returns the asset type. Can be one of following types:
+       *
+       *  - `native`,
+       *  - `credit_alphanum4`,
+       *  - `credit_alphanum12`
+       * @throws if asset type is unsupported.
+       */
+      getAssetType() {
+        switch (this.getRawAssetType().value) {
+          case AssetType.assetTypeNative.value:
+            return AssetType2.native;
+          case AssetType.assetTypeCreditAlphanum4.value:
+            return AssetType2.credit4;
+          case AssetType.assetTypeCreditAlphanum12.value:
+            return AssetType2.credit12;
+          default:
+            throw new Error(
+              "Supported asset types are: native, credit_alphanum4, credit_alphanum12. received: " + this.getRawAssetType().name
+            );
+        }
+      }
+      /**
+       * Returns the raw XDR representation of the asset type
+       */
+      getRawAssetType() {
+        const { code, issuer } = this;
+        if (#rawAssetType in this) {
+          return this.#rawAssetType;
+        }
+        return _Asset.#deriveRawAssetType(code, issuer);
+      }
+      /**
+       * Returns true if this asset object is the native asset.
+       */
+      isNative() {
+        return !this.issuer;
+      }
+      /**
+       * Returns true if this asset equals the given asset.
+       *
+       * @param asset - Asset to compare
+       */
+      equals(asset) {
+        return this.code === asset.getCode() && this.issuer === asset.getIssuer() && this.getRawAssetType().value === asset.getRawAssetType().value;
+      }
+      /**
+       * Returns a string representation of this asset.
+       *
+       * Native assets return `"native"`. Non-native assets return `"code:issuer"`.
+       */
+      toString() {
+        if (this.isNative()) {
+          return "native";
+        }
+        return `${this.getCode()}:${this.getIssuer()}`;
+      }
+      /**
+       * Compares two assets according to the criteria:
+       *
+       *  1. First compare the type (`native < alphanum4 < alphanum12`).
+       *  2. If the types are equal, compare the assets codes.
+       *  3. If the asset codes are equal, compare the issuers.
+       *
+       * @param assetA - the first asset
+       * @param assetB - the second asset
+       */
+      static compare(assetA, assetB) {
+        if (!assetA || !(assetA instanceof _Asset)) {
+          throw new Error("assetA is invalid");
+        }
+        if (!assetB || !(assetB instanceof _Asset)) {
+          throw new Error("assetB is invalid");
+        }
+        if (assetA.equals(assetB)) {
+          return 0;
+        }
+        const xdrAtype = assetA.getRawAssetType().value;
+        const xdrBtype = assetB.getRawAssetType().value;
+        if (xdrAtype !== xdrBtype) {
+          return xdrAtype < xdrBtype ? -1 : 1;
+        }
+        const result = asciiCompare(assetA.getCode(), assetB.getCode());
+        if (result !== 0) {
+          return result;
+        }
+        const issuerA = assetA.getIssuer();
+        const issuerB = assetB.getIssuer();
+        if (issuerA === void 0 || issuerB === void 0) {
+          throw new Error("Issuer is undefined for non-native asset");
+        }
+        return compareUint8Arrays(
+          StrKey.decodeEd25519PublicKey(issuerA),
+          StrKey.decodeEd25519PublicKey(issuerB)
+        );
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/get_liquidity_pool_id.js
+function getLiquidityPoolId(liquidityPoolType, liquidityPoolParameters) {
+  if (liquidityPoolType !== "constant_product") {
+    throw new Error("liquidityPoolType is invalid");
+  }
+  const { assetA, assetB, fee } = liquidityPoolParameters ?? {};
+  if (!assetA || !(assetA instanceof Asset)) {
+    throw new Error("assetA is invalid");
+  }
+  if (!assetB || !(assetB instanceof Asset)) {
+    throw new Error("assetB is invalid");
+  }
+  if (!fee || fee !== LiquidityPoolFeeV18) {
+    throw new Error("fee is invalid");
+  }
+  if (Asset.compare(assetA, assetB) !== -1) {
+    throw new Error("Assets are not in lexicographic order");
+  }
+  const payload = LiquidityPoolParameters.liquidityPoolConstantProduct(
+    new LiquidityPoolConstantProductParameters({
+      assetA: assetA.toXdrObject(),
+      assetB: assetB.toXdrObject(),
+      fee
+    })
+  ).toXdr();
+  return hash(payload);
+}
+var LiquidityPoolFeeV18;
+var init_get_liquidity_pool_id = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/get_liquidity_pool_id.js"() {
+    init_asset2();
+    init_hashing();
+    init_liquidity_pool_parameters();
+    init_liquidity_pool_constant_product_parameters();
+    LiquidityPoolFeeV18 = 30;
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/liquidity_pool_asset.js
+var LiquidityPoolAsset;
+var init_liquidity_pool_asset = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/liquidity_pool_asset.js"() {
+    init_uint8array_extras();
+    init_asset2();
+    init_get_liquidity_pool_id();
+    init_liquidity_pool_constant_product_parameters();
+    init_liquidity_pool_parameters();
+    init_change_trust_asset();
+    LiquidityPoolAsset = class {
+      assetA;
+      assetB;
+      fee;
+      /**
+       * @param assetA - The first asset in the Pool, it must respect the rule `assetA < assetB`. See {@link Asset.compare} for more details on how assets are sorted.
+       * @param assetB - The second asset in the Pool, it must respect the rule `assetA < assetB`. See {@link Asset.compare} for more details on how assets are sorted.
+       * @param fee - The liquidity pool fee. For now the only fee supported is `30`.
+       */
+      constructor(assetA, assetB, fee) {
+        if (!assetA || !(assetA instanceof Asset)) {
+          throw new Error("assetA is invalid");
+        }
+        if (!assetB || !(assetB instanceof Asset)) {
+          throw new Error("assetB is invalid");
+        }
+        if (Asset.compare(assetA, assetB) !== -1) {
+          throw new Error("Assets are not in lexicographic order");
+        }
+        if (!fee || fee !== LiquidityPoolFeeV18) {
+          throw new Error("fee is invalid");
+        }
+        this.assetA = assetA;
+        this.assetB = assetB;
+        this.fee = fee;
+      }
+      /**
+       * Returns a liquidity pool asset object from its XDR ChangeTrustAsset object
+       * representation.
+       *
+       * @param ctAssetXdr - The asset XDR object.
+       */
+      static fromOperation(ctAssetXdr) {
+        const assetType = ctAssetXdr.type;
+        if (assetType === "assetTypePoolShare") {
+          const liquidityPoolParameters = ctAssetXdr.value.value;
+          return new this(
+            Asset.fromOperation(liquidityPoolParameters.assetA),
+            Asset.fromOperation(liquidityPoolParameters.assetB),
+            liquidityPoolParameters.fee
+          );
+        }
+        throw new Error(`Invalid asset type: ${assetType}`);
+      }
+      /**
+       * Returns the `xdr.ChangeTrustAsset` object for this liquidity pool asset.
+       *
+       * Note: To convert from an {@link Asset | `Asset`} to `xdr.ChangeTrustAsset`
+       * please refer to the
+       * {@link Asset.toChangeTrustXdrObject | `Asset.toChangeTrustXdrObject`} method.
+       */
+      toXdrObject() {
+        const lpConstantProductParamsXdr = new LiquidityPoolConstantProductParameters({
+          assetA: this.assetA.toXdrObject(),
+          assetB: this.assetB.toXdrObject(),
+          fee: this.fee
+        });
+        const lpParamsXdr = LiquidityPoolParameters.liquidityPoolConstantProduct(
+          lpConstantProductParamsXdr
+        );
+        return ChangeTrustAsset.assetTypePoolShare(lpParamsXdr);
+      }
+      /**
+       * @deprecated Use {@link toXdrObject} instead.
+       * Deprecated in version v17.0.0
+       */
+      toXDRObject() {
+        return this.toXdrObject();
+      }
+      /**
+       * Returns liquidity pool parameters.
+       */
+      getLiquidityPoolParameters() {
+        return {
+          ...this,
+          assetA: this.assetA,
+          assetB: this.assetB,
+          fee: this.fee
+        };
+      }
+      /**
+       * Returns the asset type, always `"liquidity_pool_shares"`.
+       *
+       * @see [Assets concept](https://developers.stellar.org/docs/glossary/assets/)
+       */
+      getAssetType() {
+        return "liquidity_pool_shares";
+      }
+      /**
+       * Returns true if this liquidity pool asset equals the given one.
+       *
+       * @param other - the LiquidityPoolAsset to compare
+       */
+      equals(other) {
+        return this.assetA.equals(other.assetA) && this.assetB.equals(other.assetB) && this.fee === other.fee;
+      }
+      /** Returns a string representation in `liquidity_pool:<hex pool id>` format. */
+      toString() {
+        const poolId = uint8ArrayToHex(
+          getLiquidityPoolId("constant_product", this.getLiquidityPoolParameters())
+        );
+        return `liquidity_pool:${poolId}`;
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/claimant.js
+var Claimant;
+var init_claimant2 = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/claimant.js"() {
+    init_xdr();
+    init_keypair();
+    init_strkey();
+    init_claim_predicate();
+    init_claimant_v0();
+    init_claimant();
+    Claimant = class _Claimant {
+      _destination;
+      _predicate;
+      /**
+       * @param destination - The destination account ID.
+       * @param predicate - The claim predicate.
+       */
+      constructor(destination, predicate) {
+        if (!StrKey.isValidEd25519PublicKey(destination)) {
+          throw new Error("Destination is invalid");
+        }
+        this._destination = destination;
+        if (!predicate) {
+          this._predicate = ClaimPredicate.claimPredicateUnconditional();
+        } else if (predicate instanceof ClaimPredicate) {
+          this._predicate = predicate;
+        } else {
+          throw new Error("Predicate should be an xdr.ClaimPredicate");
+        }
+      }
+      /**
+       * Returns an unconditional claim predicate
+       */
+      static predicateUnconditional() {
+        return ClaimPredicate.claimPredicateUnconditional();
+      }
+      /**
+       * Returns an `and` claim predicate
+       * @param left - an xdr.ClaimPredicate
+       * @param right - an xdr.ClaimPredicate
+       */
+      static predicateAnd(left, right) {
+        if (!(left instanceof ClaimPredicate)) {
+          throw new Error("left Predicate should be an xdr.ClaimPredicate");
+        }
+        if (!(right instanceof ClaimPredicate)) {
+          throw new Error("right Predicate should be an xdr.ClaimPredicate");
+        }
+        return ClaimPredicate.claimPredicateAnd([left, right]);
+      }
+      /**
+       * Returns an `or` claim predicate
+       * @param left - an xdr.ClaimPredicate
+       * @param right - an xdr.ClaimPredicate
+       */
+      static predicateOr(left, right) {
+        if (!(left instanceof ClaimPredicate)) {
+          throw new Error("left Predicate should be an xdr.ClaimPredicate");
+        }
+        if (!(right instanceof ClaimPredicate)) {
+          throw new Error("right Predicate should be an xdr.ClaimPredicate");
+        }
+        return ClaimPredicate.claimPredicateOr([left, right]);
+      }
+      /**
+       * Returns a `not` claim predicate
+       * @param predicate - an xdr.ClaimPredicate
+       */
+      static predicateNot(predicate) {
+        if (!(predicate instanceof ClaimPredicate)) {
+          throw new Error("Predicate should be an xdr.ClaimPredicate");
+        }
+        return ClaimPredicate.claimPredicateNot(predicate);
+      }
+      /**
+       * Returns a `BeforeAbsoluteTime` claim predicate
+       *
+       * This predicate will be fulfilled if the closing time of the ledger in
+       * which the balance is claimed is less than this (absolute) Unix timestamp
+       * (expressed in seconds).
+       *
+       * @param absBefore - Unix epoch (in seconds) as a string
+       */
+      static predicateBeforeAbsoluteTime(absBefore) {
+        return ClaimPredicate.claimPredicateBeforeAbsoluteTime(
+          Int64.fromString(absBefore)
+        );
+      }
+      /**
+       * Returns a `BeforeRelativeTime` claim predicate
+       *
+       * When the balance is created, this is converted to a `BeforeAbsoluteTime`
+       * predicate by adding this relative time delta (in seconds) to the closing
+       * time of the ledger that includes the CreateClaimableBalance operation. The
+       * predicate is then fulfilled while the closing time of the ledger in which
+       * the balance is claimed is less than that sum.
+       *
+       * @param seconds - seconds since closeTime of the ledger in which the ClaimableBalanceEntry was created (as string)
+       */
+      static predicateBeforeRelativeTime(seconds) {
+        return ClaimPredicate.claimPredicateBeforeRelativeTime(
+          Int64.fromString(seconds)
+        );
+      }
+      /**
+       * Returns a claimant object from its XDR object representation.
+       * @param claimantXdr - The claimant xdr object.
+       */
+      static fromXdr(claimantXdr) {
+        let value;
+        switch (claimantXdr.type) {
+          case "claimantTypeV0":
+            value = claimantXdr.value;
+            return new this(
+              StrKey.encodeEd25519PublicKey(value.destination.value.toBytes()),
+              value.predicate
+            );
+          default:
+            throw new Error(`Invalid claimant type: ${claimantXdr.type}`);
+        }
+      }
+      /**
+       * @deprecated Use {@link Claimant.fromXdr} instead.
+       * Deprecated in version v17.0.0
+       */
+      static fromXDR(claimantXdr) {
+        return _Claimant.fromXdr(claimantXdr);
+      }
+      /**
+       * Returns the xdr object for this claimant.
+       */
+      toXdrObject() {
+        const claimant = new ClaimantV0({
+          destination: Keypair.fromPublicKey(this._destination).xdrAccountId(),
+          predicate: this._predicate
+        });
+        return Claimant$1.claimantTypeV0(claimant);
+      }
+      /**
+       * @deprecated Use {@link toXdrObject} instead.
+       * Deprecated in version v17.0.0
+       */
+      toXDRObject() {
+        return this.toXdrObject();
+      }
+      /**
+       * The destination account ID.
+       */
+      get destination() {
+        return this._destination;
+      }
+      set destination(_value) {
+        throw new Error("Claimant is immutable");
+      }
+      /**
+       * The claim predicate.
+       */
+      get predicate() {
+        return this._predicate;
+      }
+      set predicate(_value) {
+        throw new Error("Claimant is immutable");
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/liquidity_pool_id.js
+function isValidLiquidityPoolId(id) {
+  return /^[a-f0-9]{64}$/.test(id);
+}
+var LiquidityPoolId;
+var init_liquidity_pool_id = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/liquidity_pool_id.js"() {
+    init_uint8array_extras();
+    init_pool_id();
+    init_trust_line_asset();
+    LiquidityPoolId = class _LiquidityPoolId {
+      liquidityPoolId;
+      /**
+       * @param liquidityPoolId - The ID of the liquidity pool in string 'hex'.
+       */
+      constructor(liquidityPoolId) {
+        if (!liquidityPoolId) {
+          throw new Error("liquidityPoolId cannot be empty");
+        }
+        if (!isValidLiquidityPoolId(liquidityPoolId)) {
+          throw new Error("Liquidity pool ID is not a valid hash");
+        }
+        this.liquidityPoolId = liquidityPoolId;
+      }
+      /**
+       * Returns a liquidity pool ID object from its xdr.TrustLineAsset representation.
+       * @param tlAssetXdr - The asset XDR object.
+       */
+      static fromOperation(tlAssetXdr) {
+        const assetType = tlAssetXdr.type;
+        if (assetType === "assetTypePoolShare") {
+          const liquidityPoolId = uint8ArrayToHex(tlAssetXdr.value.value);
+          return new _LiquidityPoolId(liquidityPoolId);
+        }
+        throw new Error(`Invalid asset type: ${assetType}`);
+      }
+      /**
+       * Returns the `xdr.TrustLineAsset` object for this liquidity pool ID.
+       *
+       * Note: To convert from {@link Asset | `Asset`} to `xdr.TrustLineAsset` please
+       * refer to the
+       * {@link Asset.toTrustLineXdrObject | `Asset.toTrustLineXdrObject`} method.
+       */
+      toXdrObject() {
+        const xdrPoolId = new PoolId(this.liquidityPoolId);
+        return TrustLineAsset.assetTypePoolShare(xdrPoolId);
+      }
+      /**
+       * @deprecated Use {@link toXdrObject} instead.
+       * Deprecated in version v17.0.0
+       */
+      toXDRObject() {
+        return this.toXdrObject();
+      }
+      /**
+       * Returns the liquidity pool ID as a hex string.
+       */
+      getLiquidityPoolId() {
+        return String(this.liquidityPoolId);
+      }
+      /**
+       * Returns the asset type, always `"liquidity_pool_shares"`.
+       *
+       * @see [Assets concept](https://developers.stellar.org/docs/glossary/assets/)
+       */
+      getAssetType() {
+        return "liquidity_pool_shares";
+      }
+      /**
+       * Returns true if this liquidity pool ID equals the given one.
+       *
+       * @param asset - LiquidityPoolId to compare.
+       */
+      equals(asset) {
+        return this.liquidityPoolId === asset.getLiquidityPoolId();
+      }
+      /**
+       * Returns a string representation of this liquidity pool ID.
+       */
+      toString() {
+        return `liquidity_pool:${this.liquidityPoolId}`;
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/util/operations.js
+function setSourceAccount(opAttributes, opts) {
+  if (opts.source) {
+    try {
+      opAttributes.sourceAccount = decodeAddressToMuxedAccount(opts.source);
+    } catch {
+      throw new Error("Source address is invalid");
+    }
+  }
+}
+function checkUnsignedIntValue(name, value, isValidFunction = null) {
+  if (typeof value === "undefined") {
+    return void 0;
+  }
+  const numValue = typeof value === "string" ? value.trim() === "" ? NaN : Number(value) : value;
+  if (typeof numValue !== "number" || !Number.isFinite(numValue) || numValue % 1 !== 0) {
+    throw new Error(`${name} value is invalid`);
+  }
+  if (numValue < 0) {
+    throw new Error(`${name} value must be unsigned`);
+  }
+  if (!isValidFunction || isValidFunction(numValue, name)) {
+    return numValue;
+  }
+  throw new Error(`${name} value is invalid`);
+}
+function toXdrAmount(value) {
+  const amount = new BigNumber2(value).times(ONE);
+  return Int64.fromString(amount.toString());
+}
+function toXdrOfferId(offerId) {
+  if (offerId === void 0) {
+    return Int64.fromString("0");
+  }
+  let value;
+  if (typeof offerId === "number") {
+    if (!Number.isSafeInteger(offerId) || offerId < 0) {
+      throw new Error(
+        "offerId must be a non-negative safe integer; pass a larger ID as a bigint or a decimal string"
+      );
+    }
+    value = BigInt(offerId);
+  } else if (typeof offerId === "bigint") {
+    if (offerId < 0n) {
+      throw new Error("offerId must not be negative");
+    }
+    value = offerId;
+  } else if (typeof offerId === "string") {
+    if (offerId.length > 22) {
+      throw new Error("offerId must have at most 22 digits");
+    }
+    if (!/^\d+$/.test(offerId)) {
+      throw new Error("offerId must be a string of decimal digits");
+    }
+    value = BigInt(offerId);
+  } else {
+    throw new Error(
+      "offerId must be a number, a bigint, or a string of decimal digits"
+    );
+  }
+  if (value > Int64.MAX_VALUE) {
+    throw new Error(`offerId must not exceed ${Int64.MAX_VALUE}`);
+  }
+  return Int64.fromString(value.toString());
+}
+function fromXdrAmount(value) {
+  return new BigNumber2(value.toString()).div(ONE).toFixed(7);
+}
+function fromXdrPrice(price) {
+  const n = new BigNumber2(price.n);
+  return n.div(new BigNumber2(price.d)).toString();
+}
+function toXdrPrice(price) {
+  let xdrObject;
+  if (typeof price === "object" && "n" in price && "d" in price) {
+    xdrObject = new Price(price);
+  } else {
+    const priceBN = new BigNumber2(price);
+    if (!priceBN.gt(0) || !priceBN.isFinite()) {
+      throw new Error("price must be positive");
+    }
+    const approx = best_r(price);
+    xdrObject = new Price({
+      n: parseInt(String(approx[0]), 10),
+      d: parseInt(String(approx[1]), 10)
+    });
+  }
+  if (xdrObject.n <= 0 || xdrObject.d <= 0) {
+    throw new Error("price must be positive");
+  }
+  return xdrObject;
+}
+function isValidAmount(value, allowZero = false) {
+  if (typeof value !== "string") {
+    return false;
+  }
+  let amount;
+  try {
+    amount = new BigNumber2(value);
+  } catch {
+    return false;
+  }
+  if (
+    // == 0
+    !allowZero && amount.isZero() || // < 0
+    amount.isNegative() || // > Max value
+    amount.times(ONE).gt(new BigNumber2(MAX_INT64).toString()) || // Decimal places (max 7)
+    (amount.decimalPlaces() ?? 0) > 7 || // NaN or Infinity
+    amount.isNaN() || !amount.isFinite()
+  ) {
+    return false;
+  }
+  return true;
+}
+function constructAmountRequirementsError(arg) {
+  return `${arg} argument must be of type String, represent a positive number and have at most 7 digits after the decimal`;
+}
+var ONE, MAX_INT64;
+var init_operations = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/util/operations.js"() {
+    init_xdr();
+    init_continued_fraction();
+    init_decode_encode_muxed_account();
+    init_bignumber2();
+    init_price();
+    ONE = 1e7;
+    MAX_INT64 = "9223372036854775807";
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/manage_sell_offer.js
+function manageSellOffer(opts) {
+  const selling = opts.selling.toXdrObject();
+  const buying = opts.buying.toXdrObject();
+  if (!isValidAmount(opts.amount, true)) {
+    throw new TypeError(constructAmountRequirementsError("amount"));
+  }
+  const amount = toXdrAmount(opts.amount);
+  if (opts.price === void 0) {
+    throw new TypeError("price argument is required");
+  }
+  const price = toXdrPrice(opts.price);
+  const offerId = toXdrOfferId(opts.offerId);
+  const manageSellOfferOp = new ManageSellOfferOp({
+    selling,
+    buying,
+    amount,
+    price,
+    offerId
+  });
+  const opAttributes = {
+    sourceAccount: null,
+    body: OperationBody.manageSellOffer(manageSellOfferOp)
+  };
+  setSourceAccount(opAttributes, opts);
+  return new Operation(opAttributes);
+}
+var init_manage_sell_offer = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/manage_sell_offer.js"() {
+    init_operations();
+    init_manage_sell_offer_op();
+    init_operation_body();
+    init_operation();
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/create_passive_sell_offer.js
+function createPassiveSellOffer(opts) {
+  const selling = opts.selling.toXdrObject();
+  const buying = opts.buying.toXdrObject();
+  if (!isValidAmount(opts.amount)) {
+    throw new TypeError(constructAmountRequirementsError("amount"));
+  }
+  const amount = toXdrAmount(opts.amount);
+  if (opts.price === void 0) {
+    throw new TypeError("price argument is required");
+  }
+  const price = toXdrPrice(opts.price);
+  const createPassiveSellOfferOp = new CreatePassiveSellOfferOp({
+    selling,
+    buying,
+    amount,
+    price
+  });
+  const opAttributes = {
+    sourceAccount: null,
+    body: OperationBody.createPassiveSellOffer(createPassiveSellOfferOp)
+  };
+  setSourceAccount(opAttributes, opts);
+  return new Operation(opAttributes);
+}
+var init_create_passive_sell_offer = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/create_passive_sell_offer.js"() {
+    init_operations();
+    init_create_passive_sell_offer_op();
+    init_operation_body();
+    init_operation();
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/account_merge.js
+function accountMerge(opts) {
+  let body;
+  try {
+    body = OperationBody.accountMerge(
+      decodeAddressToMuxedAccount(opts.destination)
+    );
+  } catch {
+    throw new Error("destination is invalid");
+  }
+  const opAttributes = {
+    sourceAccount: null,
+    body
+  };
+  setSourceAccount(opAttributes, opts);
+  return new Operation(opAttributes);
+}
+var init_account_merge = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/account_merge.js"() {
+    init_decode_encode_muxed_account();
+    init_operations();
+    init_operation_body();
+    init_operation();
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/allow_trust.js
+function allowTrust(opts) {
+  if (!StrKey.isValidEd25519PublicKey(opts.trustor)) {
+    throw new Error("trustor is invalid");
+  }
+  const trustor = Keypair.fromPublicKey(opts.trustor).xdrAccountId();
+  let asset;
+  if (opts.assetCode.length <= 4) {
+    const code = stringToUint8Array(opts.assetCode.padEnd(4, "\0"));
+    asset = AssetCode.assetTypeCreditAlphanum4(new AssetCode4(code));
+  } else if (opts.assetCode.length <= 12) {
+    const code = stringToUint8Array(opts.assetCode.padEnd(12, "\0"));
+    asset = AssetCode.assetTypeCreditAlphanum12(new AssetCode12(code));
+  } else {
+    throw new Error("Asset code must be 12 characters at max.");
+  }
+  let authorize;
+  if (typeof opts.authorize === "boolean") {
+    if (opts.authorize) {
+      authorize = TrustLineFlags.authorizedFlag.value;
+    } else {
+      authorize = 0;
+    }
+  } else if (opts.authorize == null) {
+    throw new Error("authorize is required");
+  } else {
+    authorize = opts.authorize;
+  }
+  const allowTrustOp = new AllowTrustOp({
+    trustor,
+    asset,
+    authorize
+  });
+  const opAttributes = {
+    sourceAccount: null,
+    body: OperationBody.allowTrust(allowTrustOp)
+  };
+  setSourceAccount(opAttributes, opts);
+  return new Operation(opAttributes);
+}
+var init_allow_trust = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/allow_trust.js"() {
+    init_keypair();
+    init_strkey();
+    init_uint8array_extras();
+    init_operations();
+    init_asset_code();
+    init_asset_code4();
+    init_asset_code12();
+    init_trust_line_flags();
+    init_allow_trust_op();
+    init_operation_body();
+    init_operation();
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/bump_sequence.js
+function bumpSequence(opts) {
+  if (typeof opts.bumpTo !== "string") {
+    throw new Error("bumpTo must be a string");
+  }
+  try {
+    new BigNumber2(opts.bumpTo);
+  } catch {
+    throw new Error("bumpTo must be a stringified number");
+  }
+  const bumpTo = Int64.fromString(opts.bumpTo);
+  const bumpSequenceOp = new BumpSequenceOp({ bumpTo });
+  const opAttributes = {
+    sourceAccount: null,
+    body: OperationBody.bumpSequence(bumpSequenceOp)
+  };
+  setSourceAccount(opAttributes, opts);
+  return new Operation(opAttributes);
+}
+var init_bump_sequence = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/bump_sequence.js"() {
+    init_bignumber2();
+    init_operations();
+    init_xdr();
+    init_bump_sequence_op();
+    init_operation_body();
+    init_operation();
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/change_trust.js
+function changeTrust(opts) {
+  const asset = opts.asset ?? opts.line;
+  let line;
+  if (asset instanceof Asset) {
+    line = asset.toChangeTrustXdrObject();
+  } else if (asset instanceof LiquidityPoolAsset) {
+    line = asset.toXdrObject();
+  } else {
+    throw new TypeError("asset must be Asset or LiquidityPoolAsset");
+  }
+  if (opts.limit !== void 0 && !isValidAmount(opts.limit, true)) {
+    throw new TypeError(constructAmountRequirementsError("limit"));
+  }
+  const limit = opts.limit ? toXdrAmount(opts.limit) : Int64.fromString(MAX_INT642);
+  const changeTrustOp = new ChangeTrustOp({ line, limit });
+  const opAttributes = {
+    sourceAccount: null,
+    body: OperationBody.changeTrust(changeTrustOp)
+  };
+  setSourceAccount(opAttributes, opts);
+  return new Operation(opAttributes);
+}
+var MAX_INT642;
+var init_change_trust = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/change_trust.js"() {
+    init_xdr();
+    init_asset2();
+    init_liquidity_pool_asset();
+    init_operations();
+    init_change_trust_op();
+    init_operation_body();
+    init_operation();
+    MAX_INT642 = "9223372036854775807";
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/create_account.js
+function createAccount(opts) {
+  if (!StrKey.isValidEd25519PublicKey(opts.destination)) {
+    throw new Error("destination is invalid");
+  }
+  if (!isValidAmount(opts.startingBalance, true)) {
+    throw new TypeError(constructAmountRequirementsError("startingBalance"));
+  }
+  const createAccountOp = new CreateAccountOp({
+    destination: Keypair.fromPublicKey(opts.destination).xdrAccountId(),
+    startingBalance: toXdrAmount(opts.startingBalance)
+  });
+  const opAttributes = {
+    sourceAccount: null,
+    body: OperationBody.createAccount(createAccountOp)
+  };
+  setSourceAccount(opAttributes, opts);
+  return new Operation(opAttributes);
+}
+var init_create_account = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/create_account.js"() {
+    init_keypair();
+    init_strkey();
+    init_operations();
+    init_create_account_op();
+    init_operation_body();
+    init_operation();
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/create_claimable_balance.js
+function createClaimableBalance(opts) {
+  if (!(opts.asset instanceof Asset)) {
+    throw new Error(
+      "must provide an asset for create claimable balance operation"
+    );
+  }
+  if (!isValidAmount(opts.amount)) {
+    throw new TypeError(constructAmountRequirementsError("amount"));
+  }
+  if (!Array.isArray(opts.claimants) || opts.claimants.length === 0) {
+    throw new Error("must provide at least one claimant");
+  }
+  const asset = opts.asset.toXdrObject();
+  const amount = toXdrAmount(opts.amount);
+  const claimants = opts.claimants.map((c) => c.toXdrObject());
+  const createClaimableBalanceOp = new CreateClaimableBalanceOp({
+    asset,
+    amount,
+    claimants
+  });
+  const opAttributes = {
+    sourceAccount: null,
+    body: OperationBody.createClaimableBalance(createClaimableBalanceOp)
+  };
+  setSourceAccount(opAttributes, opts);
+  return new Operation(opAttributes);
+}
+var init_create_claimable_balance = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/create_claimable_balance.js"() {
+    init_asset2();
+    init_operations();
+    init_create_claimable_balance_op();
+    init_operation_body();
+    init_operation();
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/claim_claimable_balance.js
+function claimClaimableBalance(opts = {}) {
+  validateClaimableBalanceId(opts.balanceId);
+  const balanceId = ClaimableBalanceId.fromXdr(
+    opts.balanceId,
+    "hex"
+  );
+  const claimClaimableBalanceOp = new ClaimClaimableBalanceOp({
+    balanceId
+  });
+  const opAttributes = {
+    sourceAccount: null,
+    body: OperationBody.claimClaimableBalance(claimClaimableBalanceOp)
+  };
+  setSourceAccount(opAttributes, opts);
+  return new Operation(opAttributes);
+}
+function validateClaimableBalanceId(balanceId) {
+  if (typeof balanceId !== "string" || balanceId.length !== 8 + 64) {
+    throw new Error("must provide a valid claimable balance id");
+  }
+}
+var init_claim_claimable_balance = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/claim_claimable_balance.js"() {
+    init_operations();
+    init_claimable_balance_id();
+    init_claim_claimable_balance_op();
+    init_operation_body();
+    init_operation();
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/clawback_claimable_balance.js
+function clawbackClaimableBalance(opts = {}) {
+  validateClaimableBalanceId(opts.balanceId);
+  const balanceId = ClaimableBalanceId.fromXdr(
+    opts.balanceId,
+    "hex"
+  );
+  const opAttributes = {
+    sourceAccount: null,
+    body: OperationBody.clawbackClaimableBalance(
+      new ClawbackClaimableBalanceOp({ balanceId })
+    )
+  };
+  setSourceAccount(opAttributes, opts);
+  return new Operation(opAttributes);
+}
+var init_clawback_claimable_balance = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/clawback_claimable_balance.js"() {
+    init_operations();
+    init_claim_claimable_balance();
+    init_clawback_claimable_balance_op();
+    init_claimable_balance_id();
+    init_operation_body();
+    init_operation();
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/inflation.js
+function inflation(opts = {}) {
+  const opAttributes = {
+    sourceAccount: null,
+    body: OperationBody.inflation()
+  };
+  setSourceAccount(opAttributes, opts);
+  return new Operation(opAttributes);
+}
+var init_inflation = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/inflation.js"() {
+    init_operations();
+    init_operation_body();
+    init_operation();
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/manage_data.js
+function manageData(opts) {
+  if (!(typeof opts.name === "string" && opts.name.length <= 64)) {
+    throw new Error("name must be a string, up to 64 characters");
+  }
+  if (typeof opts.value !== "string" && !(opts.value instanceof Uint8Array) && opts.value !== null && opts.value !== void 0) {
+    throw new Error("value must be a string, Uint8Array or null");
+  }
+  let dataValue;
+  if (typeof opts.value === "string") {
+    dataValue = stringToUint8Array(opts.value);
+  } else {
+    dataValue = opts.value ?? null;
+  }
+  if (dataValue !== null && dataValue.length > 64) {
+    throw new Error("value cannot be longer that 64 bytes");
+  }
+  const manageDataOp = new ManageDataOp({
+    dataName: opts.name,
+    dataValue: dataValue === null ? null : new DataValue(Uint8Array.from(dataValue))
+  });
+  const opAttributes = {
+    sourceAccount: null,
+    body: OperationBody.manageData(manageDataOp)
+  };
+  setSourceAccount(opAttributes, opts);
+  return new Operation(
+    opAttributes
+  );
+}
+var init_manage_data = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/manage_data.js"() {
+    init_uint8array_extras();
+    init_operations();
+    init_manage_data_op();
+    init_data_value();
+    init_operation_body();
+    init_operation();
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/manage_buy_offer.js
+function manageBuyOffer(opts) {
+  const selling = opts.selling.toXdrObject();
+  const buying = opts.buying.toXdrObject();
+  if (!isValidAmount(opts.buyAmount, true)) {
+    throw new TypeError(constructAmountRequirementsError("buyAmount"));
+  }
+  const buyAmount = toXdrAmount(opts.buyAmount);
+  if (opts.price === void 0) {
+    throw new TypeError("price argument is required");
+  }
+  const price = toXdrPrice(opts.price);
+  const offerId = toXdrOfferId(opts.offerId);
+  const manageBuyOfferOp = new ManageBuyOfferOp({
+    selling,
+    buying,
+    buyAmount,
+    price,
+    offerId
+  });
+  const opAttributes = {
+    sourceAccount: null,
+    body: OperationBody.manageBuyOffer(manageBuyOfferOp)
+  };
+  setSourceAccount(opAttributes, opts);
+  return new Operation(opAttributes);
+}
+var init_manage_buy_offer = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/manage_buy_offer.js"() {
+    init_operations();
+    init_manage_buy_offer_op();
+    init_operation_body();
+    init_operation();
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/path_payment_strict_receive.js
+function pathPaymentStrictReceive(opts) {
+  if (!opts.sendAsset) {
+    throw new Error("Must specify a send asset");
+  }
+  if (!isValidAmount(opts.sendMax)) {
+    throw new TypeError(constructAmountRequirementsError("sendMax"));
+  }
+  if (!opts.destAsset) {
+    throw new Error("Must provide a destAsset for a payment operation");
+  }
+  if (!isValidAmount(opts.destAmount)) {
+    throw new TypeError(constructAmountRequirementsError("destAmount"));
+  }
+  let destination;
+  try {
+    destination = decodeAddressToMuxedAccount(opts.destination);
+  } catch {
+    throw new Error("destination is invalid");
+  }
+  const path = opts.path ? opts.path : [];
+  const paymentOp = new PathPaymentStrictReceiveOp({
+    sendAsset: opts.sendAsset.toXdrObject(),
+    sendMax: toXdrAmount(opts.sendMax),
+    destination,
+    destAsset: opts.destAsset.toXdrObject(),
+    destAmount: toXdrAmount(opts.destAmount),
+    path: path.map((x) => x.toXdrObject())
+  });
+  const opAttributes = {
+    sourceAccount: null,
+    body: OperationBody.pathPaymentStrictReceive(paymentOp)
+  };
+  setSourceAccount(opAttributes, opts);
+  return new Operation(opAttributes);
+}
+var init_path_payment_strict_receive = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/path_payment_strict_receive.js"() {
+    init_decode_encode_muxed_account();
+    init_operations();
+    init_path_payment_strict_receive_op();
+    init_operation_body();
+    init_operation();
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/path_payment_strict_send.js
+function pathPaymentStrictSend(opts) {
+  if (!opts.sendAsset) {
+    throw new Error("Must specify a send asset");
+  }
+  if (!isValidAmount(opts.sendAmount)) {
+    throw new TypeError(constructAmountRequirementsError("sendAmount"));
+  }
+  if (!opts.destAsset) {
+    throw new Error("Must provide a destAsset for a payment operation");
+  }
+  if (!isValidAmount(opts.destMin)) {
+    throw new TypeError(constructAmountRequirementsError("destMin"));
+  }
+  const sendAsset = opts.sendAsset.toXdrObject();
+  const sendAmount = toXdrAmount(opts.sendAmount);
+  let destination;
+  try {
+    destination = decodeAddressToMuxedAccount(opts.destination);
+  } catch {
+    throw new Error("destination is invalid");
+  }
+  const destAsset = opts.destAsset.toXdrObject();
+  const destMin = toXdrAmount(opts.destMin);
+  const path = (opts.path ?? []).map((x) => x.toXdrObject());
+  const payment2 = new PathPaymentStrictSendOp({
+    sendAsset,
+    sendAmount,
+    destination,
+    destAsset,
+    destMin,
+    path
+  });
+  const opAttributes = {
+    sourceAccount: null,
+    body: OperationBody.pathPaymentStrictSend(payment2)
+  };
+  setSourceAccount(opAttributes, opts);
+  return new Operation(opAttributes);
+}
+var init_path_payment_strict_send = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/path_payment_strict_send.js"() {
+    init_decode_encode_muxed_account();
+    init_operations();
+    init_path_payment_strict_send_op();
+    init_operation_body();
+    init_operation();
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/payment.js
+function payment(opts) {
+  if (!opts.asset) {
+    throw new Error("Must provide an asset for a payment operation");
+  }
+  if (!isValidAmount(opts.amount)) {
+    throw new TypeError(constructAmountRequirementsError("amount"));
+  }
+  let destination;
+  try {
+    destination = decodeAddressToMuxedAccount(opts.destination);
+  } catch {
+    throw new Error("destination is invalid");
+  }
+  const paymentOp = new PaymentOp({
+    destination,
+    asset: opts.asset.toXdrObject(),
+    amount: toXdrAmount(opts.amount)
+  });
+  const opAttributes = {
+    sourceAccount: null,
+    body: OperationBody.payment(paymentOp)
+  };
+  setSourceAccount(opAttributes, opts);
+  return new Operation(opAttributes);
+}
+var init_payment = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/payment.js"() {
+    init_decode_encode_muxed_account();
+    init_operations();
+    init_payment_op();
+    init_operation_body();
+    init_operation();
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/set_options.js
+function weightCheckFunction(value, name) {
+  if (value >= 0 && value <= 255) {
+    return true;
+  }
+  throw new Error(`${name} value must be between 0 and 255`);
+}
+function setOptions(opts) {
+  let inflationDest = null;
+  if (opts.inflationDest) {
+    if (!StrKey.isValidEd25519PublicKey(opts.inflationDest)) {
+      throw new Error("inflationDest is invalid");
+    }
+    inflationDest = Keypair.fromPublicKey(opts.inflationDest).xdrAccountId();
+  }
+  const clearFlags = checkUnsignedIntValue("clearFlags", opts.clearFlags) ?? null;
+  const setFlags = checkUnsignedIntValue("setFlags", opts.setFlags) ?? null;
+  const masterWeight = checkUnsignedIntValue(
+    "masterWeight",
+    opts.masterWeight,
+    weightCheckFunction
+  ) ?? null;
+  const lowThreshold = checkUnsignedIntValue(
+    "lowThreshold",
+    opts.lowThreshold,
+    weightCheckFunction
+  ) ?? null;
+  const medThreshold = checkUnsignedIntValue(
+    "medThreshold",
+    opts.medThreshold,
+    weightCheckFunction
+  ) ?? null;
+  const highThreshold = checkUnsignedIntValue(
+    "highThreshold",
+    opts.highThreshold,
+    weightCheckFunction
+  ) ?? null;
+  if (opts.homeDomain !== void 0 && typeof opts.homeDomain !== "string") {
+    throw new TypeError("homeDomain argument must be of type String");
+  }
+  const homeDomain = opts.homeDomain;
+  let signer = null;
+  if (opts.signer) {
+    const weight = checkUnsignedIntValue(
+      "signer.weight",
+      opts.signer.weight,
+      weightCheckFunction
+    );
+    let key;
+    let setValues = 0;
+    if (opts.signer.ed25519PublicKey) {
+      if (!StrKey.isValidEd25519PublicKey(opts.signer.ed25519PublicKey)) {
+        throw new Error("signer.ed25519PublicKey is invalid.");
+      }
+      const rawKey = StrKey.decodeEd25519PublicKey(
+        opts.signer.ed25519PublicKey
+      );
+      key = SignerKey$1.signerKeyTypeEd25519(rawKey);
+      setValues += 1;
+    }
+    if (opts.signer.preAuthTx) {
+      let preAuthTx;
+      if (typeof opts.signer.preAuthTx === "string") {
+        preAuthTx = hexToUint8Array(opts.signer.preAuthTx);
+      } else {
+        preAuthTx = opts.signer.preAuthTx;
+      }
+      if (!(preAuthTx instanceof Uint8Array && preAuthTx.length === 32)) {
+        throw new Error("signer.preAuthTx must be 32 bytes Uint8Array.");
+      }
+      key = SignerKey$1.signerKeyTypePreAuthTx(preAuthTx);
+      setValues += 1;
+    }
+    if (opts.signer.sha256Hash) {
+      let sha256Hash;
+      if (typeof opts.signer.sha256Hash === "string") {
+        sha256Hash = hexToUint8Array(opts.signer.sha256Hash);
+      } else {
+        sha256Hash = opts.signer.sha256Hash;
+      }
+      if (!(sha256Hash instanceof Uint8Array && sha256Hash.length === 32)) {
+        throw new Error("signer.sha256Hash must be 32 bytes Uint8Array.");
+      }
+      key = SignerKey$1.signerKeyTypeHashX(sha256Hash);
+      setValues += 1;
+    }
+    if (opts.signer.ed25519SignedPayload) {
+      if (!StrKey.isValidSignedPayload(opts.signer.ed25519SignedPayload)) {
+        throw new Error("signer.ed25519SignedPayload is invalid.");
+      }
+      const rawKey = StrKey.decodeSignedPayload(
+        opts.signer.ed25519SignedPayload
+      );
+      const signedPayloadXdr = SignerKeyEd25519SignedPayload.fromXdr(rawKey);
+      key = SignerKey$1.signerKeyTypeEd25519SignedPayload(signedPayloadXdr);
+      setValues += 1;
+    }
+    if (setValues !== 1) {
+      throw new Error(
+        "Signer object must contain exactly one of signer.ed25519PublicKey, signer.sha256Hash, signer.preAuthTx, or signer.ed25519SignedPayload."
+      );
+    }
+    if (weight === void 0) {
+      throw new Error("signer weight is required.");
+    }
+    if (key === void 0) {
+      throw new Error("signer key is required.");
+    }
+    signer = new Signer({ key, weight });
+  }
+  const setOptionsOp = new SetOptionsOp({
+    inflationDest,
+    clearFlags,
+    setFlags,
+    masterWeight,
+    lowThreshold,
+    medThreshold,
+    highThreshold,
+    homeDomain: homeDomain ?? null,
+    signer
+  });
+  const opAttributes = {
+    sourceAccount: null,
+    body: OperationBody.setOptions(setOptionsOp)
+  };
+  setSourceAccount(opAttributes, opts);
+  return new Operation(opAttributes);
+}
+var init_set_options = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/set_options.js"() {
+    init_uint8array_extras();
+    init_keypair();
+    init_strkey();
+    init_operations();
+    init_signer_key();
+    init_signer_key_ed25519_signed_payload();
+    init_signer();
+    init_set_options_op();
+    init_operation_body();
+    init_operation();
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/begin_sponsoring_future_reserves.js
+function beginSponsoringFutureReserves(opts) {
+  if (!StrKey.isValidEd25519PublicKey(opts.sponsoredId)) {
+    throw new Error("sponsoredId is invalid");
+  }
+  const op = new BeginSponsoringFutureReservesOp({
+    sponsoredId: Keypair.fromPublicKey(opts.sponsoredId).xdrAccountId()
+  });
+  const opAttributes = {
+    sourceAccount: null,
+    body: OperationBody.beginSponsoringFutureReserves(op)
+  };
+  setSourceAccount(opAttributes, opts);
+  return new Operation(opAttributes);
+}
+var init_begin_sponsoring_future_reserves = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/begin_sponsoring_future_reserves.js"() {
+    init_strkey();
+    init_keypair();
+    init_operations();
+    init_begin_sponsoring_future_reserves_op();
+    init_operation_body();
+    init_operation();
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/end_sponsoring_future_reserves.js
+function endSponsoringFutureReserves(opts = {}) {
+  const opAttributes = {
+    sourceAccount: null,
+    body: OperationBody.endSponsoringFutureReserves()
+  };
+  setSourceAccount(opAttributes, opts);
+  return new Operation(opAttributes);
+}
+var init_end_sponsoring_future_reserves = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/end_sponsoring_future_reserves.js"() {
+    init_operations();
+    init_operation_body();
+    init_operation();
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/revoke_sponsorship.js
+function revokeAccountSponsorship(opts = {}) {
+  if (!StrKey.isValidEd25519PublicKey(opts.account)) {
+    throw new Error("account is invalid");
+  }
+  const ledgerKey = LedgerKey.account(
+    new LedgerKeyAccount({
+      accountId: Keypair.fromPublicKey(opts.account).xdrAccountId()
+    })
+  );
+  const op = RevokeSponsorshipOp.revokeSponsorshipLedgerEntry(ledgerKey);
+  const opAttributes = {
+    sourceAccount: null,
+    body: OperationBody.revokeSponsorship(op)
+  };
+  setSourceAccount(opAttributes, opts);
+  return new Operation(opAttributes);
+}
+function revokeTrustlineSponsorship(opts = {}) {
+  if (!StrKey.isValidEd25519PublicKey(opts.account)) {
+    throw new Error("account is invalid");
+  }
+  let asset;
+  if (opts.asset instanceof Asset) {
+    asset = opts.asset.toTrustLineXdrObject();
+  } else if (opts.asset instanceof LiquidityPoolId) {
+    asset = opts.asset.toXdrObject();
+  } else {
+    throw new TypeError("asset must be an Asset or LiquidityPoolId");
+  }
+  const ledgerKey = LedgerKey.trustline(
+    new LedgerKeyTrustLine({
+      accountId: Keypair.fromPublicKey(opts.account).xdrAccountId(),
+      asset
+    })
+  );
+  const op = RevokeSponsorshipOp.revokeSponsorshipLedgerEntry(ledgerKey);
+  const opAttributes = {
+    sourceAccount: null,
+    body: OperationBody.revokeSponsorship(op)
+  };
+  setSourceAccount(opAttributes, opts);
+  return new Operation(opAttributes);
+}
+function revokeOfferSponsorship(opts = {}) {
+  if (!StrKey.isValidEd25519PublicKey(opts.seller)) {
+    throw new Error("seller is invalid");
+  }
+  if (opts.offerId === void 0) {
+    throw new Error("offerId is invalid");
+  }
+  const ledgerKey = LedgerKey.offer(
+    new LedgerKeyOffer({
+      sellerId: Keypair.fromPublicKey(opts.seller).xdrAccountId(),
+      offerId: toXdrOfferId(opts.offerId)
+    })
+  );
+  const op = RevokeSponsorshipOp.revokeSponsorshipLedgerEntry(ledgerKey);
+  const opAttributes = {
+    sourceAccount: null,
+    body: OperationBody.revokeSponsorship(op)
+  };
+  setSourceAccount(opAttributes, opts);
+  return new Operation(opAttributes);
+}
+function revokeDataSponsorship(opts = {}) {
+  if (!StrKey.isValidEd25519PublicKey(opts.account)) {
+    throw new Error("account is invalid");
+  }
+  if (typeof opts.name !== "string" || opts.name.length > 64) {
+    throw new Error("name must be a string, up to 64 characters");
+  }
+  const ledgerKey = LedgerKey.data(
+    new LedgerKeyData({
+      accountId: Keypair.fromPublicKey(opts.account).xdrAccountId(),
+      dataName: opts.name
+    })
+  );
+  const op = RevokeSponsorshipOp.revokeSponsorshipLedgerEntry(ledgerKey);
+  const opAttributes = {
+    sourceAccount: null,
+    body: OperationBody.revokeSponsorship(op)
+  };
+  setSourceAccount(opAttributes, opts);
+  return new Operation(opAttributes);
+}
+function revokeClaimableBalanceSponsorship(opts = {}) {
+  if (typeof opts.balanceId !== "string") {
+    throw new Error("balanceId is invalid");
+  }
+  const ledgerKey = LedgerKey.claimableBalance(
+    new LedgerKeyClaimableBalance({
+      balanceId: ClaimableBalanceId.fromXdr(opts.balanceId, "hex")
+    })
+  );
+  const op = RevokeSponsorshipOp.revokeSponsorshipLedgerEntry(ledgerKey);
+  const opAttributes = {
+    sourceAccount: null,
+    body: OperationBody.revokeSponsorship(op)
+  };
+  setSourceAccount(opAttributes, opts);
+  return new Operation(opAttributes);
+}
+function revokeLiquidityPoolSponsorship(opts = {}) {
+  if (typeof opts.liquidityPoolId !== "string") {
+    throw new Error("liquidityPoolId is invalid");
+  }
+  const ledgerKey = LedgerKey.liquidityPool(
+    new LedgerKeyLiquidityPool({
+      liquidityPoolId: new PoolId(hexToUint8Array(opts.liquidityPoolId))
+    })
+  );
+  const op = RevokeSponsorshipOp.revokeSponsorshipLedgerEntry(ledgerKey);
+  const opAttributes = {
+    sourceAccount: null,
+    body: OperationBody.revokeSponsorship(op)
+  };
+  setSourceAccount(opAttributes, opts);
+  return new Operation(opAttributes);
+}
+function revokeSignerSponsorship(opts = {}) {
+  if (!StrKey.isValidEd25519PublicKey(opts.account)) {
+    throw new Error("account is invalid");
+  }
+  let key;
+  if (opts.signer.ed25519PublicKey) {
+    if (!StrKey.isValidEd25519PublicKey(opts.signer.ed25519PublicKey)) {
+      throw new Error("signer.ed25519PublicKey is invalid.");
+    }
+    const rawKey = StrKey.decodeEd25519PublicKey(opts.signer.ed25519PublicKey);
+    key = SignerKey$1.signerKeyTypeEd25519(rawKey);
+  } else if (opts.signer.preAuthTx) {
+    let buffer;
+    if (typeof opts.signer.preAuthTx === "string") {
+      buffer = hexToUint8Array(opts.signer.preAuthTx);
+    } else {
+      buffer = opts.signer.preAuthTx;
+    }
+    if (!(buffer instanceof Uint8Array && buffer.length === 32)) {
+      throw new Error("signer.preAuthTx must be 32 bytes Uint8Array.");
+    }
+    key = SignerKey$1.signerKeyTypePreAuthTx(buffer);
+  } else if (opts.signer.sha256Hash) {
+    let buffer;
+    if (typeof opts.signer.sha256Hash === "string") {
+      buffer = hexToUint8Array(opts.signer.sha256Hash);
+    } else {
+      buffer = opts.signer.sha256Hash;
+    }
+    if (!(buffer instanceof Uint8Array && buffer.length === 32)) {
+      throw new Error("signer.sha256Hash must be 32 bytes Uint8Array.");
+    }
+    key = SignerKey$1.signerKeyTypeHashX(buffer);
+  } else if (opts.signer.ed25519SignedPayload) {
+    if (!StrKey.isValidSignedPayload(opts.signer.ed25519SignedPayload)) {
+      throw new Error("signer.ed25519SignedPayload is invalid.");
+    }
+    const rawPayload = StrKey.decodeSignedPayload(
+      opts.signer.ed25519SignedPayload
+    );
+    const signedPayloadXdr = SignerKeyEd25519SignedPayload.fromXdr(rawPayload);
+    key = SignerKey$1.signerKeyTypeEd25519SignedPayload(signedPayloadXdr);
+  } else {
+    throw new Error("signer is invalid");
+  }
+  const signer = new RevokeSponsorshipOpSigner({
+    accountId: Keypair.fromPublicKey(opts.account).xdrAccountId(),
+    signerKey: key
+  });
+  const op = RevokeSponsorshipOp.revokeSponsorshipSigner(signer);
+  const opAttributes = {
+    sourceAccount: null,
+    body: OperationBody.revokeSponsorship(op)
+  };
+  setSourceAccount(opAttributes, opts);
+  return new Operation(opAttributes);
+}
+var init_revoke_sponsorship = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/revoke_sponsorship.js"() {
+    init_uint8array_extras();
+    init_strkey();
+    init_keypair();
+    init_asset2();
+    init_liquidity_pool_id();
+    init_operations();
+    init_ledger_key();
+    init_ledger_key_account();
+    init_revoke_sponsorship_op();
+    init_ledger_key_claimable_balance();
+    init_ledger_key_data();
+    init_ledger_key_liquidity_pool();
+    init_ledger_key_offer();
+    init_revoke_sponsorship_op_signer();
+    init_ledger_key_trust_line();
+    init_operation_body();
+    init_operation();
+    init_claimable_balance_id();
+    init_pool_id();
+    init_signer_key();
+    init_signer_key_ed25519_signed_payload();
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/clawback.js
+function clawback(opts) {
+  if (!isValidAmount(opts.amount)) {
+    throw new TypeError(constructAmountRequirementsError("amount"));
+  }
+  let from;
+  try {
+    from = decodeAddressToMuxedAccount(opts.from);
+  } catch {
+    throw new Error("from address is invalid");
+  }
+  const clawbackOp = new ClawbackOp({
+    amount: toXdrAmount(opts.amount),
+    asset: opts.asset.toXdrObject(),
+    from
+  });
+  const opAttributes = {
+    sourceAccount: null,
+    body: OperationBody.clawback(clawbackOp)
+  };
+  setSourceAccount(opAttributes, opts);
+  return new Operation(opAttributes);
+}
+var init_clawback = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/clawback.js"() {
+    init_decode_encode_muxed_account();
+    init_operations();
+    init_clawback_op();
+    init_operation_body();
+    init_operation();
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/set_trustline_flags.js
+function setTrustLineFlags(opts) {
+  if (typeof opts.flags !== "object" || Object.keys(opts.flags).length === 0) {
+    throw new Error("opts.flags must be a map of boolean flags to modify");
+  }
+  const mapping = {
+    authorized: TrustLineFlags.authorizedFlag,
+    authorizedToMaintainLiabilities: TrustLineFlags.authorizedToMaintainLiabilitiesFlag,
+    clawbackEnabled: TrustLineFlags.trustlineClawbackEnabledFlag
+  };
+  let clearFlag = 0;
+  let setFlag = 0;
+  Object.keys(opts.flags).forEach((flagName) => {
+    if (!Object.prototype.hasOwnProperty.call(mapping, flagName)) {
+      throw new Error(`unsupported flag name specified: ${flagName}`);
+    }
+    const flagValue = opts.flags[flagName];
+    const bit = mapping[flagName];
+    if (!bit) {
+      throw new Error(`Invalid flag name: ${flagName}`);
+    }
+    if (typeof flagValue !== "boolean" && typeof flagValue !== "undefined") {
+      throw new TypeError(
+        `opts.flags.${flagName} must be a boolean (got ${typeof flagValue})`
+      );
+    }
+    if (flagValue === true) {
+      setFlag |= bit.value;
+    } else if (flagValue === false) {
+      clearFlag |= bit.value;
+    }
+  });
+  const trustor = Keypair.fromPublicKey(opts.trustor).xdrAccountId();
+  const asset = opts.asset.toXdrObject();
+  const opAttributes = {
+    sourceAccount: null,
+    body: OperationBody.setTrustLineFlags(
+      new SetTrustLineFlagsOp({
+        trustor,
+        asset,
+        clearFlags: clearFlag,
+        setFlags: setFlag
+      })
+    )
+  };
+  setSourceAccount(opAttributes, opts);
+  return new Operation(opAttributes);
+}
+var init_set_trustline_flags = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/set_trustline_flags.js"() {
+    init_keypair();
+    init_operations();
+    init_set_trust_line_flags_op();
+    init_trust_line_flags();
+    init_operation_body();
+    init_operation();
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/liquidity_pool_deposit.js
+function liquidityPoolDeposit(opts = {}) {
+  const { liquidityPoolId, maxAmountA, maxAmountB, minPrice, maxPrice } = opts;
+  if (!liquidityPoolId) {
+    throw new TypeError("liquidityPoolId argument is required");
+  }
+  const liquidityPoolIdXdr = new PoolId(hexToUint8Array(liquidityPoolId));
+  if (!isValidAmount(maxAmountA, true)) {
+    throw new TypeError(constructAmountRequirementsError("maxAmountA"));
+  }
+  const maxAmountAXdr = toXdrAmount(maxAmountA);
+  if (!isValidAmount(maxAmountB, true)) {
+    throw new TypeError(constructAmountRequirementsError("maxAmountB"));
+  }
+  const maxAmountBXdr = toXdrAmount(maxAmountB);
+  if (minPrice === void 0) {
+    throw new TypeError("minPrice argument is required");
+  }
+  const minPriceXdr = toXdrPrice(minPrice);
+  if (maxPrice === void 0) {
+    throw new TypeError("maxPrice argument is required");
+  }
+  const maxPriceXdr = toXdrPrice(maxPrice);
+  const liquidityPoolDepositOp = new LiquidityPoolDepositOp({
+    liquidityPoolId: liquidityPoolIdXdr,
+    maxAmountA: maxAmountAXdr,
+    maxAmountB: maxAmountBXdr,
+    minPrice: minPriceXdr,
+    maxPrice: maxPriceXdr
+  });
+  const opAttributes = {
+    sourceAccount: null,
+    body: OperationBody.liquidityPoolDeposit(liquidityPoolDepositOp)
+  };
+  setSourceAccount(opAttributes, opts);
+  return new Operation(opAttributes);
+}
+var init_liquidity_pool_deposit = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/liquidity_pool_deposit.js"() {
+    init_operations();
+    init_uint8array_extras();
+    init_liquidity_pool_deposit_op();
+    init_pool_id();
+    init_operation_body();
+    init_operation();
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/liquidity_pool_withdraw.js
+function liquidityPoolWithdraw(opts = {}) {
+  if (!opts.liquidityPoolId) {
+    throw new TypeError("liquidityPoolId argument is required");
+  }
+  const liquidityPoolId = new PoolId(hexToUint8Array(opts.liquidityPoolId));
+  if (!isValidAmount(opts.amount)) {
+    throw new TypeError(constructAmountRequirementsError("amount"));
+  }
+  const amount = toXdrAmount(opts.amount);
+  if (!isValidAmount(opts.minAmountA, true)) {
+    throw new TypeError(constructAmountRequirementsError("minAmountA"));
+  }
+  const minAmountA = toXdrAmount(opts.minAmountA);
+  if (!isValidAmount(opts.minAmountB, true)) {
+    throw new TypeError(constructAmountRequirementsError("minAmountB"));
+  }
+  const minAmountB = toXdrAmount(opts.minAmountB);
+  const liquidityPoolWithdrawOp = new LiquidityPoolWithdrawOp({
+    liquidityPoolId,
+    amount,
+    minAmountA,
+    minAmountB
+  });
+  const opAttributes = {
+    sourceAccount: null,
+    body: OperationBody.liquidityPoolWithdraw(liquidityPoolWithdrawOp)
+  };
+  setSourceAccount(opAttributes, opts);
+  return new Operation(opAttributes);
+}
+var init_liquidity_pool_withdraw = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/liquidity_pool_withdraw.js"() {
+    init_operations();
+    init_uint8array_extras();
+    init_liquidity_pool_withdraw_op();
+    init_pool_id();
+    init_operation_body();
+    init_operation();
+  }
+});
+
 // ../../node_modules/@stellar/stellar-sdk/lib/esm/base/address.js
+function assertNotMuxed(address, reason) {
+  const muxed = typeof address === "string" ? StrKey.isValidMed25519PublicKey(address) || StrKey.isValidMuxedContract(address) : address.type === "muxedAccount" || address.type === "muxedContract";
+  if (muxed) {
+    throw new TypeError(`muxed address ${address.toString()} ${reason}`);
+  }
+}
 var Address;
 var init_address = __esm({
   "../../node_modules/@stellar/stellar-sdk/lib/esm/base/address.js"() {
@@ -38453,6 +44629,2119 @@ var init_address = __esm({
        */
       get type() {
         return this._type;
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/invoke_host_function.js
+function invokeHostFunction(opts) {
+  if (!opts.func) {
+    throw new TypeError(
+      `host function invocation ('func') required (got ${JSON.stringify(opts)})`
+    );
+  }
+  if (opts.func.type === "hostFunctionTypeInvokeContract") {
+    opts.func.value.args.forEach((arg) => {
+      let scv;
+      try {
+        scv = Address.fromScVal(arg);
+      } catch {
+        return;
+      }
+      switch (scv.type) {
+        case "claimableBalance":
+        case "liquidityPool":
+          throw new TypeError(
+            `claimable balances and liquidity pools cannot be arguments to invokeHostFunction`
+          );
+      }
+    });
+  }
+  const invokeHostFunctionOp = new InvokeHostFunctionOp({
+    hostFunction: opts.func,
+    auth: opts.auth || []
+  });
+  const opAttributes = {
+    sourceAccount: null,
+    body: OperationBody.invokeHostFunction(invokeHostFunctionOp)
+  };
+  setSourceAccount(opAttributes, opts);
+  return new Operation(opAttributes);
+}
+function invokeContractFunction(opts) {
+  const c = new Address(opts.contract);
+  if (c.type !== "contract") {
+    throw new TypeError(
+      `expected contract strkey instance, got ${c.toString()}`
+    );
+  }
+  return invokeHostFunction({
+    func: HostFunction.hostFunctionTypeInvokeContract(
+      new InvokeContractArgs({
+        contractAddress: c.toScAddress(),
+        functionName: opts.function,
+        args: opts.args
+      })
+    ),
+    ...opts.source !== void 0 && { source: opts.source },
+    ...opts.auth !== void 0 && { auth: opts.auth }
+  });
+}
+function createCustomContract(opts) {
+  const salt = Uint8Array.from(opts.salt || getSalty());
+  let executable;
+  if (opts.externalRef !== void 0) {
+    if (opts.wasmHash !== void 0) {
+      throw new TypeError(
+        `Must provide only one of: 'opts.wasmHash' or 'opts.externalRef'`
+      );
+    }
+    let ref = opts.externalRef;
+    if (!(ref instanceof ContractExecutableExternalRef)) {
+      const owner = ref.owner instanceof Address ? ref.owner : new Address(ref.owner);
+      ref = new ContractExecutableExternalRef({
+        executableOwner: owner.toScAddress(),
+        tag: ref.tag
+      });
+    }
+    if (ref.executableOwner.type !== "scAddressTypeContract") {
+      throw new TypeError(
+        `expected contract address in 'opts.externalRef.owner', got ` + Address.fromScAddress(ref.executableOwner).toString()
+      );
+    }
+    executable = ContractExecutable.contractExecutableExternalRef(ref);
+  } else {
+    if (!opts.wasmHash || opts.wasmHash.length !== 32) {
+      throw new TypeError(
+        `expected hash(contract WASM) in 'opts.wasmHash', got ${String(opts.wasmHash)}`
+      );
+    }
+    executable = ContractExecutable.contractExecutableWasm(
+      new Hash(Uint8Array.from(opts.wasmHash))
+    );
+  }
+  if (salt.length !== 32) {
+    throw new TypeError(
+      `expected 32-byte salt in 'opts.salt', got ${String(opts.salt)}`
+    );
+  }
+  return invokeHostFunction({
+    func: HostFunction.hostFunctionTypeCreateContractV2(
+      new CreateContractArgsV2({
+        executable,
+        contractIdPreimage: ContractIdPreimage.contractIdPreimageFromAddress(
+          new ContractIdPreimageFromAddress({
+            address: opts.address.toScAddress(),
+            salt
+          })
+        ),
+        constructorArgs: opts.constructorArgs ?? []
+      })
+    ),
+    ...opts.source !== void 0 && { source: opts.source },
+    ...opts.auth !== void 0 && { auth: opts.auth }
+  });
+}
+function createStellarAssetContract(opts) {
+  let asset = opts.asset;
+  if (typeof asset === "string") {
+    const parts = asset.split(":");
+    const code = parts[0];
+    if (code === void 0) {
+      throw new TypeError(
+        `expected Asset in 'opts.asset', got ${String(opts.asset)}`
+      );
+    }
+    asset = new Asset(code, parts[1]);
+  }
+  if (!(asset instanceof Asset)) {
+    throw new TypeError(
+      `expected Asset in 'opts.asset', got ${String(opts.asset)}`
+    );
+  }
+  return invokeHostFunction({
+    func: HostFunction.hostFunctionTypeCreateContract(
+      new CreateContractArgs({
+        executable: ContractExecutable.contractExecutableStellarAsset(),
+        contractIdPreimage: ContractIdPreimage.contractIdPreimageFromAsset(
+          asset.toXdrObject()
+        )
+      })
+    ),
+    auth: opts.auth || [],
+    ...opts.source !== void 0 && { source: opts.source }
+  });
+}
+function uploadContractWasm(opts) {
+  return invokeHostFunction({
+    func: HostFunction.hostFunctionTypeUploadContractWasm(
+      Uint8Array.from(opts.wasm)
+      // coalesce subclasses to a plain Uint8Array copy
+    ),
+    auth: opts.auth || [],
+    ...opts.source !== void 0 && { source: opts.source }
+  });
+}
+function getSalty() {
+  return Keypair.random().xdrPublicKey().value.toBytes();
+}
+var init_invoke_host_function = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/invoke_host_function.js"() {
+    init_keypair();
+    init_address();
+    init_asset2();
+    init_operations();
+    init_contract_executable_external_ref();
+    init_contract_executable();
+    init_host_function();
+    init_create_contract_args_v2();
+    init_contract_id_preimage_from_address();
+    init_create_contract_args();
+    init_invoke_contract_args();
+    init_invoke_host_function_op();
+    init_hash();
+    init_contract_id_preimage();
+    init_operation_body();
+    init_operation();
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/extend_footprint_ttl.js
+function extendFootprintTtl(opts) {
+  if ((opts.extendTo ?? -1) <= 0) {
+    throw new RangeError("extendTo has to be positive");
+  }
+  const extendFootprintOp = new ExtendFootprintTtlOp({
+    ext: ExtensionPoint.v0(),
+    extendTo: opts.extendTo
+  });
+  const opAttributes = {
+    sourceAccount: null,
+    body: OperationBody.extendFootprintTtl(extendFootprintOp)
+  };
+  setSourceAccount(opAttributes, opts);
+  return new Operation(opAttributes);
+}
+var init_extend_footprint_ttl = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/extend_footprint_ttl.js"() {
+    init_operations();
+    init_extend_footprint_ttl_op();
+    init_extension_point();
+    init_operation_body();
+    init_operation();
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/restore_footprint.js
+function restoreFootprint(opts = {}) {
+  const op = new RestoreFootprintOp({
+    ext: ExtensionPoint.v0()
+  });
+  const opAttributes = {
+    sourceAccount: null,
+    body: OperationBody.restoreFootprint(op)
+  };
+  setSourceAccount(opAttributes, opts);
+  return new Operation(opAttributes);
+}
+var init_restore_footprint = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/operations/restore_footprint.js"() {
+    init_operations();
+    init_restore_footprint_op();
+    init_extension_point();
+    init_operation_body();
+    init_operation();
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/operation.js
+function extractRevokeSponshipDetails(attrs, result) {
+  switch (attrs.type) {
+    case "revokeSponsorshipLedgerEntry": {
+      const ledgerKey = attrs.ledgerKey;
+      switch (ledgerKey.type) {
+        case "account": {
+          result.type = "revokeAccountSponsorship";
+          result.account = accountIdtoAddress(ledgerKey.account.accountId);
+          break;
+        }
+        case "trustline": {
+          result.type = "revokeTrustlineSponsorship";
+          result.account = accountIdtoAddress(ledgerKey.trustLine.accountId);
+          const xdrAsset = ledgerKey.trustLine.asset;
+          switch (xdrAsset.type) {
+            case "assetTypePoolShare":
+              result.asset = LiquidityPoolId.fromOperation(xdrAsset);
+              break;
+            default:
+              result.asset = Asset.fromOperation(xdrAsset);
+              break;
+          }
+          break;
+        }
+        case "offer": {
+          result.type = "revokeOfferSponsorship";
+          result.seller = accountIdtoAddress(ledgerKey.offer.sellerId);
+          result.offerId = ledgerKey.offer.offerId.toString();
+          break;
+        }
+        case "data": {
+          result.type = "revokeDataSponsorship";
+          result.account = accountIdtoAddress(ledgerKey.data.accountId);
+          result.name = ledgerKey.data.dataName.toString();
+          break;
+        }
+        case "claimableBalance": {
+          result.type = "revokeClaimableBalanceSponsorship";
+          result.balanceId = ledgerKey.claimableBalance.balanceId.toXdr("hex");
+          break;
+        }
+        case "liquidityPool": {
+          result.type = "revokeLiquidityPoolSponsorship";
+          result.liquidityPoolId = uint8ArrayToHex(
+            ledgerKey.liquidityPool.liquidityPoolId.value
+          );
+          break;
+        }
+        default: {
+          throw new Error(`Unknown ledgerKey: ${ledgerKey.type}`);
+        }
+      }
+      break;
+    }
+    case "revokeSponsorshipSigner": {
+      const signer = attrs.signer;
+      result.type = "revokeSignerSponsorship";
+      result.account = accountIdtoAddress(signer.accountId);
+      result.signer = convertXdrSignerKeyToObject(signer.signerKey);
+      break;
+    }
+    default: {
+      throw new Error(`Unknown revokeSponsorship: ${attrs.type}`);
+    }
+  }
+}
+function convertXdrSignerKeyToObject(signerKey) {
+  const attrs = {};
+  switch (signerKey.type) {
+    case "signerKeyTypeEd25519": {
+      attrs.ed25519PublicKey = StrKey.encodeEd25519PublicKey(
+        signerKey.value.toBytes()
+      );
+      break;
+    }
+    case "signerKeyTypePreAuthTx": {
+      attrs.preAuthTx = uint8ArrayToHex(signerKey.value.toBytes());
+      break;
+    }
+    case "signerKeyTypeHashX": {
+      attrs.sha256Hash = uint8ArrayToHex(signerKey.value.toBytes());
+      break;
+    }
+    case "signerKeyTypeEd25519SignedPayload": {
+      const signedPayload = signerKey.value;
+      attrs.ed25519SignedPayload = StrKey.encodeSignedPayload(
+        signedPayload.toXdr()
+      );
+      break;
+    }
+    default: {
+      throw new Error("Unknown signerKey type: " + signerKey.type);
+    }
+  }
+  return attrs;
+}
+function accountIdtoAddress(accountId) {
+  return StrKey.encodeEd25519PublicKey(accountId.value.toBytes());
+}
+var AuthRequiredFlag, AuthRevocableFlag, AuthImmutableFlag, AuthClawbackEnabledFlag, Operation2;
+var init_operation2 = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/operation.js"() {
+    init_asset2();
+    init_liquidity_pool_asset();
+    init_claimant2();
+    init_strkey();
+    init_liquidity_pool_id();
+    init_uint8array_extras();
+    init_util2();
+    init_decode_encode_muxed_account();
+    init_manage_sell_offer();
+    init_create_passive_sell_offer();
+    init_account_merge();
+    init_allow_trust();
+    init_bump_sequence();
+    init_change_trust();
+    init_create_account();
+    init_create_claimable_balance();
+    init_claim_claimable_balance();
+    init_clawback_claimable_balance();
+    init_inflation();
+    init_manage_data();
+    init_manage_buy_offer();
+    init_path_payment_strict_receive();
+    init_path_payment_strict_send();
+    init_payment();
+    init_set_options();
+    init_begin_sponsoring_future_reserves();
+    init_end_sponsoring_future_reserves();
+    init_revoke_sponsorship();
+    init_clawback();
+    init_set_trustline_flags();
+    init_liquidity_pool_deposit();
+    init_liquidity_pool_withdraw();
+    init_invoke_host_function();
+    init_extend_footprint_ttl();
+    init_restore_footprint();
+    init_operations();
+    init_trust_line_flags();
+    AuthRequiredFlag = 1 << 0;
+    AuthRevocableFlag = 1 << 1;
+    AuthImmutableFlag = 1 << 2;
+    AuthClawbackEnabledFlag = 1 << 3;
+    Operation2 = class _Operation {
+      /**
+       * @deprecated Use {@link Operation.fromXdrObject} instead.
+       * Deprecated in version v17.0.0
+       */
+      static fromXDRObject(operation) {
+        return _Operation.fromXdrObject(operation);
+      }
+      /**
+       * Deconstructs the raw XDR operation object into the structured object that
+       * was used to create the operation (i.e. the `opts` parameter to most ops).
+       *
+       * @param operation - An XDR Operation.
+       */
+      static fromXdrObject(operation) {
+        const result = {};
+        const sourceAccount = operation.sourceAccount;
+        if (sourceAccount) {
+          result.source = encodeMuxedAccountToAddress(sourceAccount);
+        }
+        const attrs = "value" in operation.body ? operation.body.value : void 0;
+        const operationName = operation.body.type;
+        switch (operationName) {
+          case "createAccount": {
+            result.type = "createAccount";
+            result.destination = accountIdtoAddress(attrs.destination);
+            result.startingBalance = fromXdrAmount(attrs.startingBalance);
+            break;
+          }
+          case "payment": {
+            result.type = "payment";
+            result.destination = encodeMuxedAccountToAddress(attrs.destination);
+            result.asset = Asset.fromOperation(attrs.asset);
+            result.amount = fromXdrAmount(attrs.amount);
+            break;
+          }
+          case "pathPaymentStrictReceive": {
+            result.type = "pathPaymentStrictReceive";
+            result.sendAsset = Asset.fromOperation(attrs.sendAsset);
+            result.sendMax = fromXdrAmount(attrs.sendMax);
+            result.destination = encodeMuxedAccountToAddress(attrs.destination);
+            result.destAsset = Asset.fromOperation(attrs.destAsset);
+            result.destAmount = fromXdrAmount(attrs.destAmount);
+            result.path = attrs.path.map(
+              (a) => Asset.fromOperation(a)
+            );
+            break;
+          }
+          case "pathPaymentStrictSend": {
+            result.type = "pathPaymentStrictSend";
+            result.sendAsset = Asset.fromOperation(attrs.sendAsset);
+            result.sendAmount = fromXdrAmount(attrs.sendAmount);
+            result.destination = encodeMuxedAccountToAddress(attrs.destination);
+            result.destAsset = Asset.fromOperation(attrs.destAsset);
+            result.destMin = fromXdrAmount(attrs.destMin);
+            result.path = attrs.path.map(
+              (a) => Asset.fromOperation(a)
+            );
+            break;
+          }
+          case "changeTrust": {
+            result.type = "changeTrust";
+            switch (attrs.line.type) {
+              case "assetTypePoolShare":
+                result.line = LiquidityPoolAsset.fromOperation(attrs.line);
+                break;
+              default:
+                result.line = Asset.fromOperation(attrs.line);
+                break;
+            }
+            result.limit = fromXdrAmount(attrs.limit);
+            break;
+          }
+          case "allowTrust": {
+            result.type = "allowTrust";
+            result.trustor = accountIdtoAddress(attrs.trustor);
+            result.assetCode = trimEnd(
+              uint8ArrayToString(attrs.asset.value.value),
+              "\0"
+            );
+            result.authorize = attrs.authorize;
+            break;
+          }
+          case "setOptions": {
+            result.type = "setOptions";
+            if (attrs.inflationDest) {
+              result.inflationDest = accountIdtoAddress(attrs.inflationDest);
+            }
+            result.clearFlags = attrs.clearFlags ?? void 0;
+            result.setFlags = attrs.setFlags ?? void 0;
+            result.masterWeight = attrs.masterWeight ?? void 0;
+            result.lowThreshold = attrs.lowThreshold ?? void 0;
+            result.medThreshold = attrs.medThreshold ?? void 0;
+            result.highThreshold = attrs.highThreshold ?? void 0;
+            result.homeDomain = attrs.homeDomain === null ? void 0 : attrs.homeDomain.toString();
+            if (attrs.signer) {
+              const signer = {};
+              const key = attrs.signer.key;
+              switch (key.type) {
+                case "signerKeyTypeEd25519":
+                  signer.ed25519PublicKey = StrKey.encodeEd25519PublicKey(
+                    key.ed25519.toBytes()
+                  );
+                  break;
+                case "signerKeyTypePreAuthTx":
+                  signer.preAuthTx = key.preAuthTx.toBytes().slice();
+                  break;
+                case "signerKeyTypeHashX":
+                  signer.sha256Hash = key.hashX.toBytes().slice();
+                  break;
+                case "signerKeyTypeEd25519SignedPayload":
+                  signer.ed25519SignedPayload = StrKey.encodeSignedPayload(
+                    key.ed25519SignedPayload.toXdr()
+                  );
+                  break;
+              }
+              signer.weight = attrs.signer.weight;
+              result.signer = signer;
+            }
+            break;
+          }
+          // the next case intentionally falls through!
+          case "manageOffer":
+          case "manageSellOffer": {
+            result.type = "manageSellOffer";
+            result.selling = Asset.fromOperation(attrs.selling);
+            result.buying = Asset.fromOperation(attrs.buying);
+            result.amount = fromXdrAmount(attrs.amount);
+            result.price = fromXdrPrice(attrs.price);
+            result.offerId = attrs.offerId.toString();
+            break;
+          }
+          case "manageBuyOffer": {
+            result.type = "manageBuyOffer";
+            result.selling = Asset.fromOperation(attrs.selling);
+            result.buying = Asset.fromOperation(attrs.buying);
+            result.buyAmount = fromXdrAmount(attrs.buyAmount);
+            result.price = fromXdrPrice(attrs.price);
+            result.offerId = attrs.offerId.toString();
+            break;
+          }
+          // the next case intentionally falls through!
+          case "createPassiveOffer":
+          case "createPassiveSellOffer": {
+            result.type = "createPassiveSellOffer";
+            result.selling = Asset.fromOperation(attrs.selling);
+            result.buying = Asset.fromOperation(attrs.buying);
+            result.amount = fromXdrAmount(attrs.amount);
+            result.price = fromXdrPrice(attrs.price);
+            break;
+          }
+          case "accountMerge": {
+            result.type = "accountMerge";
+            result.destination = encodeMuxedAccountToAddress(attrs);
+            break;
+          }
+          case "manageData": {
+            result.type = "manageData";
+            result.name = attrs.dataName.toString();
+            result.value = attrs.dataValue === null ? void 0 : attrs.dataValue.value.slice();
+            break;
+          }
+          case "inflation": {
+            result.type = "inflation";
+            break;
+          }
+          case "bumpSequence": {
+            result.type = "bumpSequence";
+            result.bumpTo = attrs.bumpTo.toString();
+            break;
+          }
+          case "createClaimableBalance": {
+            result.type = "createClaimableBalance";
+            result.asset = Asset.fromOperation(attrs.asset);
+            result.amount = fromXdrAmount(attrs.amount);
+            result.claimants = [];
+            attrs.claimants.forEach((claimant) => {
+              result.claimants.push(Claimant.fromXdr(claimant));
+            });
+            break;
+          }
+          case "claimClaimableBalance": {
+            result.type = "claimClaimableBalance";
+            result.balanceId = attrs.toXdr("hex");
+            break;
+          }
+          case "beginSponsoringFutureReserves": {
+            result.type = "beginSponsoringFutureReserves";
+            result.sponsoredId = accountIdtoAddress(attrs.sponsoredId);
+            break;
+          }
+          case "endSponsoringFutureReserves": {
+            result.type = "endSponsoringFutureReserves";
+            break;
+          }
+          case "revokeSponsorship": {
+            extractRevokeSponshipDetails(attrs, result);
+            break;
+          }
+          case "clawback": {
+            result.type = "clawback";
+            result.amount = fromXdrAmount(attrs.amount);
+            result.from = encodeMuxedAccountToAddress(attrs.from);
+            result.asset = Asset.fromOperation(attrs.asset);
+            break;
+          }
+          case "clawbackClaimableBalance": {
+            result.type = "clawbackClaimableBalance";
+            result.balanceId = attrs.toXdr("hex");
+            break;
+          }
+          case "setTrustLineFlags": {
+            result.type = "setTrustLineFlags";
+            result.asset = Asset.fromOperation(attrs.asset);
+            result.trustor = accountIdtoAddress(attrs.trustor);
+            const clears = attrs.clearFlags;
+            const sets = attrs.setFlags;
+            const mapping = {
+              authorized: TrustLineFlags.authorizedFlag,
+              authorizedToMaintainLiabilities: TrustLineFlags.authorizedToMaintainLiabilitiesFlag,
+              clawbackEnabled: TrustLineFlags.trustlineClawbackEnabledFlag
+            };
+            const getFlagValue = (key) => {
+              const bit = mapping[key]?.value ?? 0;
+              if (sets & bit) {
+                return true;
+              }
+              if (clears & bit) {
+                return false;
+              }
+              return void 0;
+            };
+            const flags = {};
+            Object.keys(mapping).forEach((flagName) => {
+              flags[flagName] = getFlagValue(flagName);
+            });
+            result.flags = flags;
+            break;
+          }
+          case "liquidityPoolDeposit": {
+            result.type = "liquidityPoolDeposit";
+            result.liquidityPoolId = uint8ArrayToHex(attrs.liquidityPoolId.value);
+            result.maxAmountA = fromXdrAmount(attrs.maxAmountA);
+            result.maxAmountB = fromXdrAmount(attrs.maxAmountB);
+            result.minPrice = fromXdrPrice(attrs.minPrice);
+            result.maxPrice = fromXdrPrice(attrs.maxPrice);
+            break;
+          }
+          case "liquidityPoolWithdraw": {
+            result.type = "liquidityPoolWithdraw";
+            result.liquidityPoolId = uint8ArrayToHex(attrs.liquidityPoolId.value);
+            result.amount = fromXdrAmount(attrs.amount);
+            result.minAmountA = fromXdrAmount(attrs.minAmountA);
+            result.minAmountB = fromXdrAmount(attrs.minAmountB);
+            break;
+          }
+          case "invokeHostFunction": {
+            result.type = "invokeHostFunction";
+            result.func = attrs.hostFunction;
+            result.auth = attrs.auth ?? [];
+            break;
+          }
+          case "extendFootprintTtl": {
+            result.type = "extendFootprintTtl";
+            result.extendTo = attrs.extendTo;
+            break;
+          }
+          case "restoreFootprint": {
+            result.type = "restoreFootprint";
+            break;
+          }
+          default: {
+            throw new Error(`Unknown operation: ${operationName}`);
+          }
+        }
+        return result;
+      }
+      // Attach all imported operations as static methods on the Operation class
+      static accountMerge = accountMerge;
+      static allowTrust = allowTrust;
+      static bumpSequence = bumpSequence;
+      static changeTrust = changeTrust;
+      static createAccount = createAccount;
+      static createClaimableBalance = createClaimableBalance;
+      static claimClaimableBalance = claimClaimableBalance;
+      static clawbackClaimableBalance = clawbackClaimableBalance;
+      static createPassiveSellOffer = createPassiveSellOffer;
+      static inflation = inflation;
+      static manageData = manageData;
+      static manageSellOffer = manageSellOffer;
+      static manageBuyOffer = manageBuyOffer;
+      static pathPaymentStrictReceive = pathPaymentStrictReceive;
+      static pathPaymentStrictSend = pathPaymentStrictSend;
+      static payment = payment;
+      static setOptions = setOptions;
+      static beginSponsoringFutureReserves = beginSponsoringFutureReserves;
+      static endSponsoringFutureReserves = endSponsoringFutureReserves;
+      static revokeAccountSponsorship = revokeAccountSponsorship;
+      static revokeTrustlineSponsorship = revokeTrustlineSponsorship;
+      static revokeOfferSponsorship = revokeOfferSponsorship;
+      static revokeDataSponsorship = revokeDataSponsorship;
+      static revokeClaimableBalanceSponsorship = revokeClaimableBalanceSponsorship;
+      static revokeLiquidityPoolSponsorship = revokeLiquidityPoolSponsorship;
+      static revokeSignerSponsorship = revokeSignerSponsorship;
+      static clawback = clawback;
+      static setTrustLineFlags = setTrustLineFlags;
+      static liquidityPoolDeposit = liquidityPoolDeposit;
+      static liquidityPoolWithdraw = liquidityPoolWithdraw;
+      static invokeHostFunction = invokeHostFunction;
+      static extendFootprintTtl = extendFootprintTtl;
+      static restoreFootprint = restoreFootprint;
+      // These are not `xdr.Operation`s directly, but proxies for common
+      // versions of `Operation.invokeHostFunction`
+      static createStellarAssetContract = createStellarAssetContract;
+      static invokeContractFunction = invokeContractFunction;
+      static createCustomContract = createCustomContract;
+      static uploadContractWasm = uploadContractWasm;
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/memo.js
+var MemoNone2, MemoID, MemoText2, MemoHash2, MemoReturn2, Memo;
+var init_memo2 = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/memo.js"() {
+    init_uint8array_extras();
+    init_bignumber2();
+    init_xdr();
+    init_memo();
+    init_hash();
+    MemoNone2 = "none";
+    MemoID = "id";
+    MemoText2 = "text";
+    MemoHash2 = "hash";
+    MemoReturn2 = "return";
+    Memo = class _Memo {
+      _type;
+      _value;
+      /**
+       * @param type - `MemoNone`, `MemoID`, `MemoText`, `MemoHash` or `MemoReturn`
+       * @param value - `string` for `MemoID`, `MemoText`, `Uint8Array` or hex string for `MemoHash` or `MemoReturn`
+       */
+      constructor(type, value = null) {
+        this._type = type;
+        this._value = value;
+        switch (this._type) {
+          case MemoNone2:
+            break;
+          case MemoID:
+            _Memo._validateIdValue(value);
+            break;
+          case MemoText2:
+            _Memo._validateTextValue(value);
+            break;
+          case MemoHash2:
+          case MemoReturn2:
+            _Memo._validateHashValue(value);
+            if (typeof value === "string") {
+              this._value = hexToUint8Array(value);
+            }
+            break;
+          default:
+            throw new Error("Invalid memo type");
+        }
+      }
+      /**
+       * Contains memo type: `MemoNone`, `MemoID`, `MemoText`, `MemoHash` or `MemoReturn`
+       */
+      get type() {
+        return this._type;
+      }
+      set type(_type) {
+        throw new Error("Memo is immutable");
+      }
+      /**
+       * Contains memo value:
+       * * `null` for `MemoNone`,
+       * * `string` for `MemoID`,
+       * * `Uint8Array` for `MemoText` after decoding using `fromXdrObject`, original value otherwise,
+       * * `Uint8Array` for `MemoHash`, `MemoReturn`.
+       */
+      get value() {
+        switch (this._type) {
+          case MemoNone2:
+            return null;
+          case MemoID:
+          case MemoText2:
+            return this._value;
+          case MemoHash2:
+          case MemoReturn2:
+            return Uint8Array.from(this._value);
+          default:
+            throw new Error("Invalid memo type");
+        }
+      }
+      set value(_value) {
+        throw new Error("Memo is immutable");
+      }
+      static _validateIdValue(value) {
+        const error = new Error(`Expects a uint64 as a string. Got ${value}`);
+        if (typeof value !== "string") {
+          throw error;
+        }
+        if (!/^[0-9]+$/.test(value)) {
+          throw error;
+        }
+        let number;
+        try {
+          number = new BigNumber2(value);
+        } catch {
+          throw error;
+        }
+        if (!number.isFinite()) {
+          throw error;
+        }
+        if (number.isNaN()) {
+          throw error;
+        }
+        if (number.isNegative()) {
+          throw error;
+        }
+        if (!number.isInteger()) {
+          throw error;
+        }
+        if (number.isGreaterThan("18446744073709551615")) {
+          throw error;
+        }
+      }
+      static _validateTextValue(value) {
+        if (typeof value === "string") {
+          if (stringToUint8Array(value).length > 28) {
+            throw new Error("Expects string or Uint8Array, max 28 bytes");
+          }
+        } else if (value instanceof Uint8Array) {
+          if (value.length > 28) {
+            throw new Error("Expects string or Uint8Array, max 28 bytes");
+          }
+        } else {
+          throw new Error("Expects string or Uint8Array, max 28 bytes");
+        }
+      }
+      static _validateHashValue(value) {
+        const error = new Error(
+          `Expects a 32 byte hash value or hex encoded string. Got ${String(value)}`
+        );
+        if (value === null || typeof value === "undefined") {
+          throw error;
+        }
+        let valueBytes;
+        if (typeof value === "string") {
+          if (!/^[0-9A-Fa-f]{64}$/g.test(value)) {
+            throw error;
+          }
+          valueBytes = hexToUint8Array(value);
+        } else if (value instanceof Uint8Array) {
+          valueBytes = value;
+        } else {
+          throw error;
+        }
+        if (!valueBytes.length || valueBytes.length !== 32) {
+          throw error;
+        }
+      }
+      /**
+       * Returns an empty memo (`MemoNone`).
+       */
+      static none() {
+        return new _Memo(MemoNone2);
+      }
+      /**
+       * Creates and returns a `MemoText` memo.
+       *
+       * @param text - memo text. A JS string is UTF-8 encoded on the wire, and
+       *   a lone surrogate becomes U+FFFD with no error; pass a `Uint8Array`
+       *   for byte-exact content. A plain `number[]` is not
+       *   accepted (16.2.0 and earlier took one); wrap it: `new Uint8Array(arr)`.
+       */
+      static text(text) {
+        return new _Memo(MemoText2, text);
+      }
+      /**
+       * Creates and returns a `MemoID` memo.
+       *
+       * @param id - 64-bit number represented as a string
+       */
+      static id(id) {
+        return new _Memo(MemoID, id);
+      }
+      /**
+       * Creates and returns a `MemoHash` memo.
+       *
+       * @param hash - 32 byte hash or hex encoded string
+       */
+      static hash(hash2) {
+        return new _Memo(MemoHash2, hash2);
+      }
+      /**
+       * Creates and returns a `MemoReturn` memo.
+       *
+       * @param hash - 32 byte hash or hex encoded string
+       */
+      static return(hash2) {
+        return new _Memo(MemoReturn2, hash2);
+      }
+      /**
+       * Returns XDR memo object.
+       */
+      toXdrObject() {
+        switch (this._type) {
+          case MemoNone2:
+            return Memo$1.memoNone();
+          case MemoID:
+            return Memo$1.memoId(Uint64.fromString(this._value));
+          case MemoText2:
+            return Memo$1.memoText(this._value);
+          case MemoHash2:
+            return Memo$1.memoHash(new Hash(this._value));
+          case MemoReturn2:
+            return Memo$1.memoReturn(new Hash(this._value));
+          default:
+            throw new Error("Invalid memo type");
+        }
+      }
+      /**
+       * Returns {@link Memo} from XDR memo object.
+       *
+       * @param object - XDR memo object
+       */
+      static fromXdrObject(object) {
+        switch (object.type) {
+          case "memoId":
+            return _Memo.id(object.value.toString());
+          case "memoText":
+            return _Memo.text(Uint8Array.from(object.text.bytes));
+          case "memoHash":
+            return _Memo.hash(object.value.toBytes());
+          case "memoReturn":
+            return _Memo.return(object.value.toBytes());
+          case "memoNone":
+            return _Memo.none();
+        }
+        throw new Error("Unknown type");
+      }
+      /**
+       * @deprecated Use {@link toXdrObject} instead.
+       * Deprecated in version v17.0.0
+       */
+      toXDRObject() {
+        return this.toXdrObject();
+      }
+      /**
+       * @deprecated Use {@link Memo.fromXdrObject} instead.
+       * Deprecated in version v17.0.0
+       */
+      static fromXDRObject(object) {
+        return _Memo.fromXdrObject(object);
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/transaction_base.js
+function markSdkOwned(envelope) {
+  sdkOwned.add(envelope);
+  return envelope;
+}
+function ownEnvelope(envelope, isExpected, expected) {
+  const isString = typeof envelope === "string";
+  const input = isString ? TransactionEnvelope.fromXdr(base64ToUint8Array(envelope)) : envelope;
+  if (!isExpected(input)) {
+    throw new Error(
+      `Invalid TransactionEnvelope: expected an ${expected} but received an ${input.type}.`
+    );
+  }
+  if (isString || sdkOwned.has(input)) {
+    return input;
+  }
+  let own;
+  try {
+    own = TransactionEnvelope.fromXdr(input.toXdr());
+  } catch (error) {
+    throw new Error(
+      `Invalid TransactionEnvelope: ${error instanceof Error ? error.message : String(error)}`
+    );
+  }
+  if (!isExpected(own)) {
+    throw new Error(
+      `TransactionEnvelope changed type in the copy: ${input.type} became ${own.type}.`
+    );
+  }
+  return own;
+}
+var sdkOwned, TransactionBase;
+var init_transaction_base = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/transaction_base.js"() {
+    init_uint8array_extras();
+    init_base64();
+    init_hashing();
+    init_keypair();
+    init_transaction();
+    init_transaction_v0();
+    init_fee_bump_transaction();
+    init_transaction_envelope();
+    init_decorated_signature();
+    sdkOwned = /* @__PURE__ */ new WeakSet();
+    TransactionBase = class {
+      _tx;
+      _signatures;
+      _fee;
+      _networkPassphrase;
+      constructor(tx, signatures, fee, networkPassphrase) {
+        if (typeof networkPassphrase !== "string") {
+          throw new Error(
+            `Invalid passphrase provided to Transaction: expected a string but got a ${typeof networkPassphrase}`
+          );
+        }
+        this._networkPassphrase = networkPassphrase;
+        this._tx = tx;
+        this._signatures = signatures;
+        this._fee = fee;
+      }
+      /** The list of signatures for this transaction. */
+      get signatures() {
+        return this._signatures;
+      }
+      set signatures(_value) {
+        throw new Error("Transaction is immutable");
+      }
+      /**
+       * The underlying XDR transaction object.
+       *
+       * Returns a defensive copy so that external mutations cannot alter the
+       * transaction that will be signed or serialized.
+       *
+       * @throws if the internal transaction is not a recognized XDR type
+       */
+      get tx() {
+        const buf = this._tx.toXdr();
+        if (this._tx instanceof Transaction$1) {
+          return Transaction$1.fromXdr(buf);
+        }
+        if (this._tx instanceof TransactionV0) {
+          return TransactionV0.fromXdr(buf);
+        }
+        if (this._tx instanceof FeeBumpTransaction$1) {
+          return FeeBumpTransaction$1.fromXdr(buf);
+        }
+        throw new Error("Unknown transaction type");
+      }
+      set tx(_value) {
+        throw new Error("Transaction is immutable");
+      }
+      /** The total fee for this transaction, in stroops. */
+      get fee() {
+        return this._fee;
+      }
+      set fee(_value) {
+        throw new Error("Transaction is immutable");
+      }
+      /** The network passphrase for this transaction. */
+      get networkPassphrase() {
+        return this._networkPassphrase;
+      }
+      set networkPassphrase(_networkPassphrase) {
+        throw new Error("Transaction is immutable");
+      }
+      /**
+       * Signs the transaction with the given {@link Keypair}.
+       * @param keypairs - Keypairs of signers
+       */
+      sign(...keypairs) {
+        const txHash = this.hash();
+        keypairs.forEach((kp) => {
+          const sig = kp.signDecorated(txHash);
+          this.signatures.push(sig);
+        });
+      }
+      /**
+       * Signs a transaction with the given {@link Keypair}. Useful if someone sends
+       * you a transaction XDR for you to sign and return (see
+       * {@link addSignature} for more information).
+       *
+       * When you get a transaction XDR to sign....
+       * - Instantiate a `Transaction` object with the XDR
+       * - Use {@link Keypair} to generate a keypair object for your Stellar seed.
+       * - Run `getKeypairSignature` with that keypair
+       * - Send back the signature along with your publicKey (not your secret seed!)
+       *
+       * Example:
+       * ```javascript
+       * // `transactionXDR` is a string from the person generating the transaction
+       * const transaction = new Transaction(transactionXDR, networkPassphrase);
+       * const keypair = Keypair.fromSecret(myStellarSeed);
+       * return transaction.getKeypairSignature(keypair);
+       * ```
+       *
+       * Returns the base64-encoded signature string for the given keypair.
+       *
+       * @param keypair - Keypair of signer
+       */
+      getKeypairSignature(keypair) {
+        return uint8ArrayToBase64(keypair.sign(this.hash()));
+      }
+      /**
+       * Add a signature to the transaction. Useful when a party wants to pre-sign
+       * a transaction but doesn't want to give access to their secret keys.
+       * This will also verify whether the signature is valid.
+       *
+       * Here's how you would use this feature to solicit multiple signatures.
+       * - Use `TransactionBuilder` to build a new transaction.
+       * - Make sure to set a long enough timeout on that transaction to give your
+       * signers enough time to sign!
+       * - Once you build the transaction, use `transaction.toXdr()` to get the
+       * base64-encoded XDR string.
+       * - _Warning!_ Once you've built this transaction, don't submit any other
+       * transactions onto your account! Doing so will invalidate this pre-compiled
+       * transaction!
+       * - Send this XDR string to your other parties. They can use the instructions
+       * for {@link getKeypairSignature} to sign the transaction.
+       * - They should send you back their `publicKey` and the `signature` string
+       * from {@link getKeypairSignature}, both of which you pass to
+       * this function.
+       *
+       * @param publicKey - the public key of the signer
+       * @param signature - the base64 value of the signature XDR
+       */
+      addSignature(publicKey = "", signature = "") {
+        if (!signature || typeof signature !== "string") {
+          throw new Error("Invalid signature");
+        }
+        if (!publicKey || typeof publicKey !== "string") {
+          throw new Error("Invalid publicKey");
+        }
+        let keypair;
+        let hint;
+        const signatureBytes = base64ToUint8Array(signature);
+        try {
+          keypair = Keypair.fromPublicKey(publicKey);
+          hint = keypair.signatureHint();
+        } catch {
+          throw new Error("Invalid publicKey");
+        }
+        if (!keypair.verify(this.hash(), signatureBytes)) {
+          throw new Error("Invalid signature");
+        }
+        this.signatures.push(
+          new DecoratedSignature({
+            hint,
+            signature: signatureBytes
+          })
+        );
+      }
+      /**
+       * Add a decorated signature directly to the transaction envelope.
+       *
+       * @param signature - raw signature to add
+       *
+       * @see Keypair.signDecorated
+       * @see Keypair.signPayloadDecorated
+       */
+      addDecoratedSignature(signature) {
+        this.signatures.push(signature);
+      }
+      /**
+       * Add `hashX` signer preimage as signature.
+       * @param preimage - preimage of hash used as signer
+       */
+      signHashX(preimage) {
+        if (typeof preimage === "string") {
+          preimage = hexToUint8Array(preimage);
+        }
+        if (preimage.length > 64) {
+          throw new Error("preimage cannot be longer than 64 bytes");
+        }
+        const signature = preimage;
+        const hashX = hash(preimage);
+        const hint = hashX.subarray(hashX.length - 4);
+        this.signatures.push(new DecoratedSignature({ hint, signature }));
+      }
+      /**
+       * Returns a hash for this transaction, suitable for signing.
+       */
+      hash() {
+        return hash(this.signatureBase());
+      }
+      /** Returns the signature base for this transaction, to be overridden by subclasses. */
+      signatureBase() {
+        throw new Error("Implement in subclass");
+      }
+      /** Returns the XDR transaction envelope, to be overridden by subclasses. */
+      toEnvelope() {
+        throw new Error("Implement in subclass");
+      }
+      /**
+       * Returns the transaction envelope as a base64-encoded XDR string.
+       */
+      toXdr() {
+        return this.toEnvelope().toXdr("base64");
+      }
+      /**
+       * @deprecated Use {@link toXdr} instead.
+       * Deprecated in version v17.0.0
+       */
+      toXDR() {
+        return this.toXdr();
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/transaction.js
+var Transaction2;
+var init_transaction2 = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/transaction.js"() {
+    init_uint8array_extras();
+    init_xdr();
+    init_hashing();
+    init_strkey();
+    init_operation2();
+    init_memo2();
+    init_transaction_base();
+    init_util();
+    init_decode_encode_muxed_account();
+    init_transaction_signature_payload_tagged_transaction();
+    init_transaction_signature_payload();
+    init_transaction_v1_envelope();
+    init_transaction_v0_envelope();
+    init_hash_id_preimage_operation_id();
+    init_transaction();
+    init_hash();
+    init_transaction_envelope();
+    init_transaction_v0();
+    init_hash_id_preimage();
+    init_public_key();
+    init_claimable_balance_id();
+    Transaction2 = class extends TransactionBase {
+      _envelopeType;
+      _source = "";
+      _memo;
+      _sequence;
+      _operations;
+      _timeBounds;
+      _ledgerBounds;
+      _minAccountSequence;
+      _minAccountSequenceAge;
+      _minAccountSequenceLedgerGap;
+      _extraSigners;
+      /**
+       * @param envelope - transaction envelope object or base64 encoded string
+       * @param networkPassphrase - passphrase of the target stellar network
+       *     (e.g. "Public Global Stellar Network ; September 2015")
+       */
+      constructor(envelope, networkPassphrase) {
+        const own = ownEnvelope(
+          envelope,
+          (value) => isUnionVariant(value, "envelopeTypeTxV0") || isUnionVariant(value, "envelopeTypeTx"),
+          "envelopeTypeTxV0 or envelopeTypeTx"
+        );
+        const envelopeType = own.type;
+        const txEnvelope = own.value;
+        const tx = txEnvelope.tx;
+        const fee = tx.fee.toString();
+        const signatures = (txEnvelope.signatures || []).slice();
+        super(tx, signatures, fee, networkPassphrase);
+        this._envelopeType = envelopeType;
+        this._memo = tx.memo;
+        this._sequence = tx.seqNum.toString();
+        switch (this._envelopeType) {
+          case "envelopeTypeTxV0":
+            this._source = StrKey.encodeEd25519PublicKey(
+              tx.sourceAccountEd25519.toBytes()
+            );
+            break;
+          default:
+            this._source = encodeMuxedAccountToAddress(
+              tx.sourceAccount
+            );
+            break;
+        }
+        let condV2 = null;
+        let timeBounds = null;
+        switch (this._envelopeType) {
+          case "envelopeTypeTxV0":
+            timeBounds = tx.timeBounds;
+            break;
+          case "envelopeTypeTx": {
+            const cond = tx.cond;
+            switch (cond.type) {
+              case "precondTime":
+                timeBounds = cond.value;
+                break;
+              case "precondV2":
+                condV2 = cond.value;
+                timeBounds = condV2.timeBounds;
+                break;
+            }
+            break;
+          }
+        }
+        if (timeBounds) {
+          this._timeBounds = {
+            minTime: timeBounds.minTime.toString(),
+            maxTime: timeBounds.maxTime.toString()
+          };
+        }
+        if (condV2) {
+          const ledgerBounds = condV2.ledgerBounds;
+          if (ledgerBounds) {
+            this._ledgerBounds = {
+              minLedger: ledgerBounds.minLedger,
+              maxLedger: ledgerBounds.maxLedger
+            };
+          }
+          const minSeq = condV2.minSeqNum;
+          if (minSeq) {
+            this._minAccountSequence = minSeq.toString();
+          }
+          this._minAccountSequenceAge = condV2.minSeqAge;
+          this._minAccountSequenceLedgerGap = condV2.minSeqLedgerGap;
+          this._extraSigners = condV2.extraSigners;
+        }
+        const operations = tx.operations || [];
+        this._operations = operations.map(
+          (op) => Operation2.fromXdrObject(op)
+        );
+      }
+      /**
+       * The time bounds for this transaction, with `minTime` and `maxTime` as
+       * 64-bit unix timestamps (strings).
+       */
+      get timeBounds() {
+        return this._timeBounds;
+      }
+      set timeBounds(_value) {
+        throw new Error("Transaction is immutable");
+      }
+      /**
+       * The ledger bounds for this transaction, with `minLedger` (uint32) and
+       * `maxLedger` (uint32, or 0 for no upper bound).
+       */
+      get ledgerBounds() {
+        return this._ledgerBounds;
+      }
+      set ledgerBounds(_value) {
+        throw new Error("Transaction is immutable");
+      }
+      /** The minimum account sequence (64-bit, as a string). */
+      get minAccountSequence() {
+        return this._minAccountSequence;
+      }
+      set minAccountSequence(_value) {
+        throw new Error("Transaction is immutable");
+      }
+      /** The minimum account sequence age (64-bit number of seconds). */
+      get minAccountSequenceAge() {
+        return this._minAccountSequenceAge;
+      }
+      set minAccountSequenceAge(_value) {
+        throw new Error("Transaction is immutable");
+      }
+      /** The minimum account sequence ledger gap (32-bit number of ledgers). */
+      get minAccountSequenceLedgerGap() {
+        return this._minAccountSequenceLedgerGap;
+      }
+      set minAccountSequenceLedgerGap(_value) {
+        throw new Error("Transaction is immutable");
+      }
+      /**
+       * Array of extra signers as XDR objects; use {@link SignerKey.encodeSignerKey}
+       * to convert to StrKey strings.
+       */
+      get extraSigners() {
+        return this._extraSigners;
+      }
+      set extraSigners(_value) {
+        throw new Error("Transaction is immutable");
+      }
+      /** The sequence number for this transaction. */
+      get sequence() {
+        return this._sequence;
+      }
+      set sequence(_value) {
+        throw new Error("Transaction is immutable");
+      }
+      /** The source account for this transaction. */
+      get source() {
+        return this._source;
+      }
+      set source(_value) {
+        throw new Error("Transaction is immutable");
+      }
+      /** The list of operations in this transaction. */
+      get operations() {
+        return this._operations;
+      }
+      set operations(_value) {
+        throw new Error("Transaction is immutable");
+      }
+      /** The memo attached to this transaction. */
+      get memo() {
+        return Memo.fromXdrObject(this._memo);
+      }
+      set memo(_value) {
+        throw new Error("Transaction is immutable");
+      }
+      /**
+       * Returns the "signature base" of this transaction, which is the value
+       * that, when hashed, should be signed to create a signature that
+       * validators on the Stellar Network will accept.
+       *
+       * It is composed of a 4 prefix bytes followed by the xdr-encoded form
+       * of this transaction.
+       */
+      signatureBase() {
+        let tx = this.tx;
+        if (this._envelopeType === "envelopeTypeTxV0") {
+          tx = Transaction$1.fromXdr(
+            concatUint8Arrays([
+              // TransactionV0 is a transaction with the AccountID discriminant
+              // stripped off, we need to put it back to build a valid transaction
+              // which we can use to build a TransactionSignaturePayloadTaggedTransaction
+              new Uint8Array(4),
+              // AccountID discriminant: publicKeyTypeEd25519 = 0
+              tx.toXdr()
+            ])
+          );
+        }
+        const taggedTransaction = TransactionSignaturePayloadTaggedTransaction.envelopeTypeTx(
+          tx
+        );
+        const txSignature = new TransactionSignaturePayload({
+          networkId: Hash.fromXdr(hash(this.networkPassphrase)),
+          taggedTransaction
+        });
+        return txSignature.toXdr();
+      }
+      /**
+       * To envelope returns a xdr.TransactionEnvelope which can be submitted to the network.
+       */
+      toEnvelope() {
+        const rawTx = this.tx.toXdr();
+        const signatures = this.signatures.slice();
+        let envelope;
+        switch (this._envelopeType) {
+          case "envelopeTypeTxV0":
+            envelope = TransactionEnvelope.envelopeTypeTxV0(
+              new TransactionV0Envelope({
+                tx: TransactionV0.fromXdr(rawTx),
+                // make a copy of tx
+                signatures
+              })
+            );
+            break;
+          case "envelopeTypeTx":
+            envelope = TransactionEnvelope.envelopeTypeTx(
+              new TransactionV1Envelope({
+                tx: Transaction$1.fromXdr(rawTx),
+                // make a copy of tx
+                signatures
+              })
+            );
+            break;
+          default:
+            throw new Error(
+              `Invalid TransactionEnvelope: expected an envelopeTypeTxV0 or envelopeTypeTx but received an ${this._envelopeType}.`
+            );
+        }
+        return envelope;
+      }
+      /**
+       * Calculate the claimable balance ID for an operation within the transaction.
+       *
+       * @param opIndex - the index of the CreateClaimableBalance op
+       *
+       * @throws for invalid `opIndex` value, if op at `opIndex` is not
+       *    `CreateClaimableBalance`, or for general XDR un/marshalling failures
+       *
+       * @see https://github.com/stellar/go/blob/d712346e61e288d450b0c08038c158f8848cc3e4/txnbuild/transaction.go#L392-L435
+       *
+       */
+      getClaimableBalanceId(opIndex) {
+        if (!Number.isInteger(opIndex) || opIndex < 0 || opIndex >= this.operations.length) {
+          throw new RangeError("invalid operation index");
+        }
+        const op = this.operations[opIndex];
+        if (op === void 0) {
+          throw new RangeError("invalid operation index");
+        }
+        try {
+          Operation2.createClaimableBalance(
+            op
+          );
+        } catch (err) {
+          throw new TypeError(
+            `expected createClaimableBalance, got ${op.type}: ${String(err)}`
+          );
+        }
+        const account = StrKey.decodeEd25519PublicKey(
+          extractBaseAddress(this.source)
+        );
+        const operationId = HashIdPreimage.envelopeTypeOpId(
+          new HashIdPreimageOperationId({
+            sourceAccount: PublicKey.publicKeyTypeEd25519(account),
+            seqNum: Int64.fromString(this.sequence),
+            opNum: opIndex
+          })
+        );
+        const opIdHash = hash(operationId.toXdr("raw"));
+        const balanceId = ClaimableBalanceId.claimableBalanceIdTypeV0(
+          new Hash(opIdHash)
+        );
+        return balanceId.toXdr("hex");
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/fee_bump_transaction.js
+var FeeBumpTransaction2;
+var init_fee_bump_transaction2 = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/fee_bump_transaction.js"() {
+    init_hashing();
+    init_transaction2();
+    init_transaction_base();
+    init_util();
+    init_decode_encode_muxed_account();
+    init_fee_bump_transaction_envelope();
+    init_transaction_envelope();
+    init_transaction_signature_payload_tagged_transaction();
+    init_transaction_signature_payload();
+    init_hash();
+    init_fee_bump_transaction();
+    FeeBumpTransaction2 = class extends TransactionBase {
+      _feeSource;
+      _innerTransaction;
+      /**
+       * @param envelope - transaction envelope object or base64 encoded string.
+       * @param networkPassphrase - passphrase of the target Stellar network
+       *     (e.g. "Public Global Stellar Network ; September 2015").
+       */
+      constructor(envelope, networkPassphrase) {
+        const own = ownEnvelope(
+          envelope,
+          (value) => isUnionVariant(value, "envelopeTypeTxFeeBump"),
+          "envelopeTypeTxFeeBump"
+        );
+        const txEnvelope = own.value;
+        const tx = txEnvelope.tx;
+        const fee = tx.fee.toString();
+        const signatures = (txEnvelope.signatures || []).slice();
+        super(tx, signatures, fee, networkPassphrase);
+        const innerTxEnvelope = TransactionEnvelope.envelopeTypeTx(
+          tx.innerTx.value
+        );
+        this._feeSource = encodeMuxedAccountToAddress(this.tx.feeSource);
+        this._innerTransaction = new Transaction2(
+          markSdkOwned(innerTxEnvelope),
+          networkPassphrase
+        );
+      }
+      /**
+       * The inner transaction that this fee bump wraps.
+       */
+      get innerTransaction() {
+        return this._innerTransaction;
+      }
+      /**
+       * The operations from the inner transaction.
+       */
+      get operations() {
+        return this._innerTransaction.operations;
+      }
+      /**
+       * The account paying the fee for this transaction.
+       */
+      get feeSource() {
+        return this._feeSource;
+      }
+      /**
+       * Returns the "signature base" of this transaction, which is the value
+       * that, when hashed, should be signed to create a signature that
+       * validators on the Stellar Network will accept.
+       *
+       * It is composed of a 4 prefix bytes followed by the xdr-encoded form
+       * of this transaction.
+       */
+      signatureBase() {
+        const taggedTransaction = TransactionSignaturePayloadTaggedTransaction.envelopeTypeTxFeeBump(
+          this.tx
+        );
+        const txSignature = new TransactionSignaturePayload({
+          networkId: Hash.fromXdr(hash(this.networkPassphrase)),
+          taggedTransaction
+        });
+        return txSignature.toXdr();
+      }
+      /**
+       * To envelope returns a xdr.TransactionEnvelope which can be submitted to the network.
+       */
+      toEnvelope() {
+        const envelope = new FeeBumpTransactionEnvelope({
+          tx: FeeBumpTransaction$1.fromXdr(this.tx.toXdr()),
+          // make a copy of the tx
+          signatures: this.signatures.slice()
+          // make a copy of the signatures
+        });
+        return TransactionEnvelope.envelopeTypeTxFeeBump(envelope);
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/account.js
+var Account;
+var init_account = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/account.js"() {
+    init_bignumber2();
+    init_strkey();
+    Account = class {
+      _accountId;
+      sequence;
+      /**
+       * @param accountId - ID of the account (ex.
+       *     `GB3KJPLFUYN5VL6R3GU3EGCGVCKFDSD7BEDX42HWG5BWFKB3KQGJJRMA`). If you
+       *     provide a muxed account address, this will throw; use {@link
+       *     MuxedAccount} instead.
+       * @param sequence - current sequence number of the account
+       */
+      constructor(accountId, sequence) {
+        if (StrKey.isValidMed25519PublicKey(accountId)) {
+          throw new Error("accountId is an M-address; use MuxedAccount instead");
+        }
+        if (!StrKey.isValidEd25519PublicKey(accountId)) {
+          throw new Error("accountId is invalid");
+        }
+        if (!(typeof sequence === "string")) {
+          throw new Error("sequence must be of type string");
+        }
+        let parsed;
+        try {
+          parsed = new BigNumber2(sequence);
+        } catch {
+          throw new Error("sequence is not a valid number");
+        }
+        if (parsed.isNaN()) {
+          throw new Error("sequence is not a valid number");
+        }
+        this._accountId = accountId;
+        this.sequence = parsed;
+      }
+      /**
+       * Returns Stellar account ID, ex.
+       * `GB3KJPLFUYN5VL6R3GU3EGCGVCKFDSD7BEDX42HWG5BWFKB3KQGJJRMA`.
+       */
+      accountId() {
+        return this._accountId;
+      }
+      /**
+       * Returns sequence number for the account as a string
+       */
+      sequenceNumber() {
+        return this.sequence.toString();
+      }
+      /**
+       * Increments sequence number in this object by one.
+       */
+      incrementSequenceNumber() {
+        this.sequence = this.sequence.plus(1);
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/muxed_account.js
+var MuxedAccount2;
+var init_muxed_account2 = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/muxed_account.js"() {
+    init_account();
+    init_strkey();
+    init_decode_encode_muxed_account();
+    MuxedAccount2 = class _MuxedAccount {
+      account;
+      _muxedXdr;
+      _mAddress;
+      _id;
+      /**
+       * @param baseAccount - the {@link Account} instance representing the
+       *     underlying G... address
+       * @param id - the ID of the muxed account, as a uint64 in decimal digits.
+       *     Leading zeros are removed. At most 22 digits.
+       */
+      constructor(baseAccount, id) {
+        const accountId = baseAccount.accountId();
+        if (!StrKey.isValidEd25519PublicKey(accountId)) {
+          throw new Error("accountId is invalid");
+        }
+        const canonicalId = canonicalUint64Id(id);
+        this.account = baseAccount;
+        this._muxedXdr = encodeMuxedAccount(accountId, canonicalId);
+        this._mAddress = encodeMuxedAccountToAddress(this._muxedXdr);
+        this._id = canonicalId;
+      }
+      /**
+       * Parses an M-address into a MuxedAccount object.
+       *
+       * @param  mAddress    - an M-address to transform
+       * @param  sequenceNum - the sequence number of the underlying {@link
+       *     Account}, to use for the underlying base account {@link
+       *     MuxedAccount.baseAccount}. If you're using the SDK, you can use
+       *     `server.loadAccount` to fetch this if you don't know it.
+       */
+      static fromAddress(mAddress, sequenceNum) {
+        const muxedAccount = decodeAddressToMuxedAccount(mAddress);
+        const gAddress = extractBaseAddress(mAddress);
+        if (muxedAccount.type !== "keyTypeMuxedEd25519") {
+          throw new Error("accountId is invalid");
+        }
+        const id = muxedAccount.value.id.toString();
+        return new _MuxedAccount(new Account(gAddress, sequenceNum), id);
+      }
+      /**
+       * Returns the underlying account object shared among all muxed
+       * accounts with this Stellar address.
+       */
+      baseAccount() {
+        return this.account;
+      }
+      /**
+       * Returns the M-address representing this account's (G-address, ID).
+       */
+      accountId() {
+        return this._mAddress;
+      }
+      /**
+       * Returns the uint64 ID of this muxed account as a string.
+       */
+      id() {
+        return this._id;
+      }
+      /**
+       * Updates the muxed account's ID, regenerating the M-address accordingly.
+       *
+       * @param id - the new muxed account ID, as a uint64 in decimal digits.
+       *     Leading zeros are removed. At most 22 digits.
+       */
+      setId(id) {
+        const canonicalId = canonicalUint64Id(id);
+        this._muxedXdr = encodeMuxedAccount(this.account.accountId(), canonicalId);
+        this._mAddress = encodeMuxedAccountToAddress(this._muxedXdr);
+        this._id = canonicalId;
+        return this;
+      }
+      /**
+       * Returns the stringified sequence number for the underlying account.
+       */
+      sequenceNumber() {
+        return this.account.sequenceNumber();
+      }
+      /**
+       * Increments the underlying account's sequence number by one.
+       */
+      incrementSequenceNumber() {
+        this.account.incrementSequenceNumber();
+      }
+      /**
+       * Returns the XDR object representing this muxed account's
+       * G-address and uint64 ID.
+       */
+      toXdrObject() {
+        return this._muxedXdr;
+      }
+      /**
+       * @deprecated Use {@link toXdrObject} instead.
+       * Deprecated in version v17.0.0
+       */
+      toXDRObject() {
+        return this.toXdrObject();
+      }
+      /**
+       * Checks whether two muxed accounts are equal by comparing their M-addresses.
+       *
+       * @param otherMuxedAccount - the MuxedAccount to compare against
+       */
+      equals(otherMuxedAccount) {
+        return this.accountId() === otherMuxedAccount.accountId();
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/sorobandata_builder.js
+var SorobanDataBuilder;
+var init_sorobandata_builder = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/sorobandata_builder.js"() {
+    init_xdr();
+    init_soroban_transaction_data();
+    init_soroban_resources();
+    init_soroban_transaction_data_ext();
+    init_ledger_footprint();
+    SorobanDataBuilder = class _SorobanDataBuilder {
+      _data;
+      /**
+       * @param sorobanData - either a base64-encoded string that represents an
+       *      {@link xdr.SorobanTransactionData} instance or an XDR instance itself
+       *      (it will be copied); if omitted or "falsy" (e.g. an empty string), it
+       *      starts with an empty instance
+       */
+      constructor(sorobanData) {
+        let data;
+        if (!sorobanData) {
+          data = new SorobanTransactionData({
+            resources: new SorobanResources({
+              footprint: new LedgerFootprint({ readOnly: [], readWrite: [] }),
+              instructions: 0,
+              diskReadBytes: 0,
+              writeBytes: 0
+            }),
+            ext: SorobanTransactionDataExt.v0(),
+            resourceFee: Int64(0)
+          });
+        } else if (typeof sorobanData === "string" || sorobanData instanceof Uint8Array) {
+          data = _SorobanDataBuilder.fromXdr(sorobanData);
+        } else {
+          data = _SorobanDataBuilder.fromXdr(sorobanData.toXdr());
+        }
+        this._data = data;
+      }
+      /**
+       * Decodes and builds a {@link xdr.SorobanTransactionData} instance.
+       *
+       * @param data - raw input to decode
+       */
+      static fromXdr(data) {
+        if (typeof data === "string") {
+          return SorobanTransactionData.fromXdr(data, "base64");
+        } else {
+          return SorobanTransactionData.fromXdr(data);
+        }
+      }
+      /**
+       * @deprecated Use {@link SorobanDataBuilder.fromXdr} instead.
+       * Deprecated in version v17.0.0
+       */
+      static fromXDR(data) {
+        return _SorobanDataBuilder.fromXdr(data);
+      }
+      replaceResources(next) {
+        this._data = new SorobanTransactionData({
+          resources: next,
+          ext: this._data.ext,
+          resourceFee: this._data.resourceFee
+        });
+      }
+      /**
+       * Sets the resource fee portion of the Soroban data.
+       *
+       * @param fee - the resource fee to set (int64)
+       */
+      setResourceFee(fee) {
+        this._data = new SorobanTransactionData({
+          resources: this._data.resources,
+          ext: this._data.ext,
+          resourceFee: Int64(fee)
+        });
+        return this;
+      }
+      /**
+       * Sets up the resource metrics.
+       *
+       * You should almost NEVER need this, as its often generated / provided to you
+       * by transaction simulation/preflight from a Soroban RPC server.
+       *
+       * @param cpuInstrs - number of CPU instructions
+       * @param diskReadBytes - number of bytes being read from disk
+       * @param writeBytes - number of bytes being written to disk/memory
+       */
+      setResources(cpuInstrs, diskReadBytes, writeBytes) {
+        this.replaceResources(
+          new SorobanResources({
+            footprint: this._data.resources.footprint,
+            instructions: cpuInstrs,
+            diskReadBytes,
+            writeBytes
+          })
+        );
+        return this;
+      }
+      /**
+       * Appends the given ledger keys to the existing storage access footprint.
+       *
+       * @param readOnly - read-only keys to add
+       * @param readWrite - read-write keys to add
+       */
+      appendFootprint(readOnly, readWrite) {
+        return this.setFootprint(
+          this.getReadOnly().concat(readOnly),
+          this.getReadWrite().concat(readWrite)
+        );
+      }
+      /**
+       * Sets the storage access footprint to be a certain set of ledger keys.
+       *
+       * You can also set each field explicitly via
+       * {@link SorobanDataBuilder.setReadOnly} and
+       * {@link SorobanDataBuilder.setReadWrite} or add to the existing footprint
+       * via {@link SorobanDataBuilder.appendFootprint}.
+       *
+       * Passing `null|undefined` to either parameter will IGNORE the existing
+       * values. If you want to clear them, pass `[]`, instead.
+       *
+       * @param readOnly - the set of ledger keys to set in the read-only portion of the transaction's `sorobanData`, or `null | undefined` to keep the existing keys
+       * @param readWrite - the set of ledger keys to set in the read-write portion of the transaction's `sorobanData`, or `null | undefined` to keep the existing keys
+       */
+      setFootprint(readOnly, readWrite) {
+        if (readOnly !== null) {
+          this.setReadOnly(readOnly);
+        }
+        if (readWrite !== null) {
+          this.setReadWrite(readWrite);
+        }
+        return this;
+      }
+      /**
+       * Sets the read-only keys in the access footprint.
+       *
+       * @param readOnly - read-only keys in the access footprint
+       */
+      setReadOnly(readOnly) {
+        this.replaceResources(
+          new SorobanResources({
+            footprint: new LedgerFootprint({
+              readOnly: readOnly ?? [],
+              readWrite: this._data.resources.footprint.readWrite
+            }),
+            instructions: this._data.resources.instructions,
+            diskReadBytes: this._data.resources.diskReadBytes,
+            writeBytes: this._data.resources.writeBytes
+          })
+        );
+        return this;
+      }
+      /**
+       * Sets the read-write keys in the access footprint.
+       *
+       * @param readWrite - read-write keys in the access footprint
+       */
+      setReadWrite(readWrite) {
+        this.replaceResources(
+          new SorobanResources({
+            footprint: new LedgerFootprint({
+              readOnly: this._data.resources.footprint.readOnly,
+              readWrite: readWrite ?? []
+            }),
+            instructions: this._data.resources.instructions,
+            diskReadBytes: this._data.resources.diskReadBytes,
+            writeBytes: this._data.resources.writeBytes
+          })
+        );
+        return this;
+      }
+      /**
+       * Returns a copy of the final data structure.
+       */
+      build() {
+        return SorobanTransactionData.fromXdr(this._data.toXdr());
+      }
+      //
+      // getters follow
+      //
+      /** Returns the read-only storage access pattern. */
+      getReadOnly() {
+        return this.getFootprint().readOnly;
+      }
+      /** Returns the read-write storage access pattern. */
+      getReadWrite() {
+        return this.getFootprint().readWrite;
+      }
+      /** Returns the storage access pattern. */
+      getFootprint() {
+        return this._data.resources.footprint;
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/signerkey.js
+var SignerKey;
+var init_signerkey = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/signerkey.js"() {
+    init_strkey();
+    init_signer_key();
+    init_signer_key_ed25519_signed_payload();
+    SignerKey = class {
+      /**
+       * Decodes a StrKey address into an xdr.SignerKey instance.
+       *
+       * Only ED25519 public keys (G...), pre-auth transactions (T...), hashes
+       * (H...), and signed payloads (P...) can be signer keys.
+       *
+       * @param address - a StrKey-encoded signer address
+       */
+      static decodeAddress(address) {
+        const vb = StrKey.getVersionByteForPrefix(address);
+        if (vb === void 0) {
+          throw new Error(`invalid signer key type (${vb})`);
+        }
+        const raw = decodeCheck(vb, address);
+        switch (vb) {
+          case "signedPayload": {
+            const payloadLength = new DataView(
+              raw.buffer,
+              raw.byteOffset,
+              raw.byteLength
+            ).getUint32(32);
+            return SignerKey$1.signerKeyTypeEd25519SignedPayload(
+              new SignerKeyEd25519SignedPayload({
+                ed25519: raw.subarray(0, 32),
+                payload: raw.subarray(36, 36 + payloadLength)
+              })
+            );
+          }
+          case "ed25519PublicKey":
+            return SignerKey$1.signerKeyTypeEd25519(raw);
+          case "preAuthTx":
+            return SignerKey$1.signerKeyTypePreAuthTx(raw);
+          case "sha256Hash":
+            return SignerKey$1.signerKeyTypeHashX(raw);
+          default:
+            throw new Error(`invalid signer key type (${vb})`);
+        }
+      }
+      /**
+       * Encodes a signer key into its StrKey equivalent.
+       *
+       * @param signerKey - the signer
+       */
+      static encodeSignerKey(signerKey) {
+        let strkeyType;
+        let raw;
+        switch (signerKey.type) {
+          case "signerKeyTypeEd25519":
+            strkeyType = "ed25519PublicKey";
+            raw = signerKey.value.toBytes();
+            break;
+          case "signerKeyTypePreAuthTx":
+            strkeyType = "preAuthTx";
+            raw = signerKey.value.toBytes();
+            break;
+          case "signerKeyTypeHashX":
+            strkeyType = "sha256Hash";
+            raw = signerKey.value.toBytes();
+            break;
+          case "signerKeyTypeEd25519SignedPayload":
+            strkeyType = "signedPayload";
+            raw = signerKey.value.toXdr("raw");
+            break;
+          default:
+            throw new Error(
+              `invalid SignerKey (type: ${signerKey.type})`
+            );
+        }
+        return encodeCheck(strkeyType, raw);
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/contract.js
+var Contract;
+var init_contract = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/contract.js"() {
+    init_address();
+    init_operation2();
+    init_strkey();
+    init_ledger_key_contract_data();
+    init_contract_data_durability();
+    init_ledger_key();
+    init_sc_val();
+    Contract = class {
+      _id;
+      /**
+       * @param contractId - ID of the contract (ex.
+       *     `CA3D5KRYM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY6YQGAXE`).
+       */
+      constructor(contractId) {
+        try {
+          this._id = StrKey.decodeContract(contractId);
+        } catch {
+          if (StrKey.isValidMuxedContract(contractId)) {
+            throw new Error(
+              `Invalid contract ID: ${contractId} is a muxed contract address; use its base address (C...)`
+            );
+          }
+          throw new Error(`Invalid contract ID: ${contractId}`);
+        }
+      }
+      /**
+       * Returns Stellar contract ID as a strkey, ex.
+       * `CA3D5KRYM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY6YQGAXE`.
+       */
+      contractId() {
+        return StrKey.encodeContract(this._id);
+      }
+      /** Returns the ID as a strkey (C...). */
+      toString() {
+        return this.contractId();
+      }
+      /** Returns the wrapped address of this contract. */
+      address() {
+        return Address.contract(this._id);
+      }
+      /**
+       * Returns an operation that will invoke this contract call.
+       *
+       * @param method - name of the method to call
+       * @param params - arguments to pass to the method, as an array of xdr.ScVal
+       *
+       * @see Operation.invokeHostFunction
+       * @see Operation.invokeContractFunction
+       * @see Operation.createCustomContract
+       * @see Operation.createStellarAssetContract
+       * @see Operation.uploadContractWasm
+       */
+      call(method, ...params) {
+        return Operation2.invokeContractFunction({
+          contract: this.address().toString(),
+          function: method,
+          args: params
+        });
+      }
+      /**
+       * Returns the read-only footprint entries necessary for any invocations to
+       * this contract, for convenience when manually adding it to your
+       * transaction's overall footprint or doing bump/restore operations.
+       */
+      getFootprint() {
+        return LedgerKey.contractData(
+          new LedgerKeyContractData({
+            contract: this.address().toScAddress(),
+            key: ScVal.scvLedgerKeyContractInstance(),
+            durability: ContractDataDurability.persistent
+          })
+        );
       }
     };
   }
@@ -38802,7 +47091,228 @@ var init_numbers = __esm({
   }
 });
 
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/numbers/sc_int.js
+function nearestBigIntSize(bigI) {
+  if (bigI < 0n) {
+    const abs = -bigI;
+    const bitlen2 = (abs - 1n).toString(2).length + 1;
+    return [64, 128, 256].find((len) => bitlen2 <= len) ?? bitlen2;
+  }
+  const bitlen = bigI.toString(2).length;
+  return [64, 128, 256].find((len) => bitlen <= len) ?? bitlen;
+}
+var ScInt;
+var init_sc_int = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/numbers/sc_int.js"() {
+    init_xdr_large_int();
+    ScInt = class extends XdrLargeInt {
+      /**
+       * @param value - a single, integer-like value which will
+       *    be interpreted in the smallest appropriate XDR type supported by Stellar
+       *    (64, 128, or 256 bit integer values). signed values are supported, though
+       *    they are sanity-checked against `opts.type`. if you need 32-bit values,
+       *    you can construct them directly without needing this wrapper, e.g.
+       *    `xdr.ScVal.scvU32(1234)`.
+       * @param opts - an optional object controlling optional parameters
+       *   - `type`: specify a type ('i64', 'u64', 'i128', 'u128', 'i256',
+       *     or 'u256') to override the default type selection. If not specified, the
+       *     smallest type that fits the value is used.
+       */
+      constructor(value, opts) {
+        const bigValue = BigInt(value);
+        const signed = bigValue < 0n;
+        let type = opts?.type ?? "";
+        if (type.startsWith("u") && signed) {
+          throw TypeError(`specified type ${opts?.type} yet negative (${value})`);
+        }
+        if (type === "") {
+          type = signed ? "i" : "u";
+          const bitlen = nearestBigIntSize(bigValue);
+          switch (bitlen) {
+            case 64:
+            case 128:
+            case 256:
+              type += bitlen.toString();
+              break;
+            default:
+              throw RangeError(
+                `expected 64/128/256 bits for input (${value}), got ${bitlen}`
+              );
+          }
+        }
+        super(type, bigValue);
+      }
+    };
+  }
+});
+
 // ../../node_modules/@stellar/stellar-sdk/lib/esm/base/scval.js
+function nativeToScVal(val, opts = {}) {
+  switch (typeof val) {
+    case "object": {
+      if (val === null) {
+        return ScVal.scvVoid();
+      }
+      if (ScVal.is(val)) {
+        return val;
+      }
+      if (val instanceof Address) {
+        return val.toScVal();
+      }
+      if (val instanceof Keypair) {
+        return nativeToScVal(val.publicKey(), { type: "address" });
+      }
+      if (val instanceof Contract) {
+        return val.address().toScVal();
+      }
+      if (val instanceof Uint8Array) {
+        const copy = Uint8Array.from(val);
+        switch (opts?.type ?? "bytes") {
+          case "bytes":
+            return ScVal.scvBytes(new ScBytes(copy));
+          // Pass the bytes through unchanged — the string factories accept
+          // Uint8Array, and decoding to a JS string first would mangle
+          // non-UTF-8 content into U+FFFD replacement characters.
+          case "symbol":
+            return ScVal.scvSymbol(copy);
+          case "string":
+            return ScVal.scvString(copy);
+          default:
+            throw new TypeError(
+              `invalid type (${JSON.stringify(opts.type)}) specified for bytes-like value`
+            );
+        }
+      }
+      if (Array.isArray(val)) {
+        return ScVal.scvVec(
+          val.map((v, idx) => {
+            if (Array.isArray(opts.type)) {
+              return nativeToScVal(
+                v,
+                // only include a `{ type: ... }` if it's present (safer than
+                // `{type: undefined}`)
+                {
+                  ...opts.type.length > idx && {
+                    type: opts.type[idx]
+                  }
+                }
+              );
+            }
+            return nativeToScVal(v, opts);
+          })
+        );
+      }
+      if (val instanceof Map) {
+        let uniformKeyType = null;
+        let uniformValType = null;
+        let perKeySpec = null;
+        if (Array.isArray(opts.type)) {
+          if (opts.type.length > 2) {
+            throw new TypeError(
+              `expected a [keyType, valType] pair for a Map, got ${JSON.stringify(opts.type)}`
+            );
+          }
+          [uniformKeyType = null, uniformValType = null] = opts.type;
+        } else if (typeof opts.type === "object" && opts.type !== null) {
+          perKeySpec = opts.type;
+        } else if (opts.type !== void 0) {
+          throw new TypeError(
+            `invalid type (${JSON.stringify(opts.type)}) specified for a Map`
+          );
+        }
+        const entries = [];
+        for (const [k, v] of val) {
+          let keyType = uniformKeyType;
+          let valType = uniformValType;
+          if (perKeySpec && typeof k === "string" && Object.hasOwn(perKeySpec, k)) {
+            [keyType = null, valType = null] = perKeySpec[k] ?? [];
+          }
+          entries.push(
+            new ScMapEntry({
+              key: nativeToScVal(k, keyType ? { type: keyType } : {}),
+              val: nativeToScVal(v, valType ? { type: valType } : {})
+            })
+          );
+        }
+        return scvSortedMap(entries);
+      }
+      if (Object.getPrototypeOf(val) !== Object.prototype) {
+        throw new TypeError(
+          `cannot interpret ${val.constructor?.name} value as ScVal (${JSON.stringify(val)})`
+        );
+      }
+      const mapTypeSpec = opts?.type ?? {};
+      return scvSortedMap(
+        Object.entries(val).map(([k, v]) => {
+          const [keyType, valType] = Object.hasOwn(mapTypeSpec, k) ? mapTypeSpec[k] ?? [null, null] : [null, null];
+          const keyOpts = keyType ? { type: keyType } : {};
+          const valOpts = valType ? { type: valType } : {};
+          return new ScMapEntry({
+            key: nativeToScVal(k, keyOpts),
+            val: nativeToScVal(v, valOpts)
+          });
+        })
+      );
+    }
+    case "number":
+    case "bigint": {
+      const bigintVal = BigInt(val);
+      switch (opts?.type) {
+        case "u32":
+          if (bigintVal < BigInt(Uint32.MIN_VALUE) || bigintVal > BigInt(Uint32.MAX_VALUE)) {
+            throw new TypeError(`invalid value (${val}) for type u32`);
+          }
+          return ScVal.scvU32(Number(val));
+        case "i32":
+          if (bigintVal < BigInt(Int32.MIN_VALUE) || bigintVal > BigInt(Int32.MAX_VALUE)) {
+            throw new TypeError(`invalid value (${val}) for type i32`);
+          }
+          return ScVal.scvI32(Number(val));
+      }
+      return new ScInt(val, { type: opts?.type }).toScVal();
+    }
+    case "string": {
+      const optType = opts?.type ?? "string";
+      switch (optType) {
+        case "string":
+          return ScVal.scvString(val);
+        case "symbol":
+          return ScVal.scvSymbol(val);
+        case "address":
+          return new Address(val).toScVal();
+        case "u32": {
+          const bigintVal = BigInt(val);
+          if (bigintVal < BigInt(Uint32.MIN_VALUE) || bigintVal > BigInt(Uint32.MAX_VALUE)) {
+            throw new TypeError(`invalid value (${val}) for type u32`);
+          }
+          return ScVal.scvU32(Number(bigintVal));
+        }
+        case "i32": {
+          const bigintVal = BigInt(val);
+          if (bigintVal < BigInt(Int32.MIN_VALUE) || bigintVal > BigInt(Int32.MAX_VALUE)) {
+            throw new TypeError(`invalid value (${val}) for type i32`);
+          }
+          return ScVal.scvI32(Number(bigintVal));
+        }
+        default:
+          if (XdrLargeInt.isType(optType)) {
+            return new XdrLargeInt(optType, val).toScVal();
+          }
+          throw new TypeError(
+            `invalid type (${JSON.stringify(opts.type)}) specified for string value`
+          );
+      }
+    }
+    case "boolean":
+      return ScVal.scvBool(val);
+    case "undefined":
+      return ScVal.scvVoid();
+    default:
+      throw new TypeError(
+        `failed to convert typeof ${typeof val} (${JSON.stringify(val)})`
+      );
+  }
+}
 function scValToNative(scv) {
   switch (scv.type) {
     case "scvVoid":
@@ -38888,20 +47398,6940 @@ function scValToNative(scv) {
       return scv.value;
   }
 }
+function scvSortedMap(items) {
+  const sorted = Array.from(items).sort((a, b) => compareScVal(a.key, b.key));
+  return ScVal.scvMap(sorted);
+}
+function compareScVal(a, b) {
+  if (a.type !== b.type) {
+    return ScValType[a.type].value - ScValType[b.type].value;
+  }
+  switch (a.type) {
+    case "scvBool":
+      return Number(a.b) - Number(b.b);
+    case "scvVoid":
+    case "scvLedgerKeyContractInstance":
+      return 0;
+    case "scvU32":
+    case "scvI32":
+    case "scvU64":
+    case "scvI64":
+    case "scvTimepoint":
+    case "scvDuration":
+    case "scvU128":
+    case "scvI128":
+    case "scvU256":
+    case "scvI256":
+      return compareBigInts(scValToBigInt(a), scValToBigInt(b));
+    case "scvBytes":
+      return compareUint8Arrays(a.bytes.value, b.bytes.value);
+    case "scvString":
+      return compareUint8Arrays(a.str.bytes, b.str.bytes);
+    case "scvSymbol":
+      return compareUint8Arrays(a.sym.bytes, b.sym.bytes);
+    case "scvExecutableTag":
+      return compareUint8Arrays(
+        a.executableTag.bytes,
+        b.executableTag.bytes
+      );
+    case "scvVec":
+      return compareOptionalLists(a.vec, b.vec, compareScVal);
+    case "scvMap":
+      return compareOptionalLists(
+        a.map,
+        b.map,
+        (x, y) => compareScVal(x.key, y.key) || compareScVal(x.val, y.val)
+      );
+    case "scvLedgerKeyNonce":
+      return compareBigInts(a.nonceKey.nonce, b.nonceKey.nonce);
+    // Errors and addresses hold only fixed-size unsigned fields, so their XDR
+    // bytes sort the same as their values. Contract instances are never
+    // sensible map keys, so best-effort byte order is enough there.
+    default:
+      return compareUint8Arrays(a.toXdr(), b.toXdr());
+  }
+}
+function compareBigInts(a, b) {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+function compareOptionalLists(a, b, compare2) {
+  if (a === null || b === null) {
+    return Number(a !== null) - Number(b !== null);
+  }
+  for (let i = 0; i < Math.min(a.length, b.length); i++) {
+    const result = compare2(a[i], b[i]);
+    if (result !== 0) return result;
+  }
+  return a.length - b.length;
+}
 var init_scval = __esm({
   "../../node_modules/@stellar/stellar-sdk/lib/esm/base/scval.js"() {
+    init_uint8array_extras();
+    init_xdr();
+    init_keypair();
     init_address();
+    init_contract();
     init_numbers();
+    init_xdr_large_int();
+    init_sc_int();
+    init_sc_bytes();
+    init_sc_val();
+    init_sc_val_type();
   }
 });
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/transaction_builder.js
+function checkResourceFee(resourceFee2) {
+  if (resourceFee2 < 0n || resourceFee2 > MAX_RESOURCE_FEE) {
+    throw new Error(
+      `Invalid resourceFee ${resourceFee2}: must be between 0 and ${MAX_RESOURCE_FEE}`
+    );
+  }
+}
+function isValidDate(d) {
+  return d instanceof Date && !Number.isNaN(d.getTime());
+}
+function toEpochSeconds(value) {
+  if (value === void 0) {
+    return void 0;
+  }
+  const num = value instanceof Date ? Math.floor(value.getTime() / 1e3) : Number(value);
+  if (!Number.isFinite(num) || num % 1 !== 0) {
+    throw new Error("timebounds value must be a finite integer or Date");
+  }
+  return num;
+}
+var UINT32_MAX, MAX_RESOURCE_FEE, SOROBAN_OPERATION_TYPES, BASE_FEE, TransactionBuilder;
+var init_transaction_builder = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/transaction_builder.js"() {
+    init_bignumber2();
+    init_xdr();
+    init_account();
+    init_muxed_account2();
+    init_decode_encode_muxed_account();
+    init_transaction2();
+    init_fee_bump_transaction2();
+    init_transaction_base();
+    init_sorobandata_builder();
+    init_strkey();
+    init_signerkey();
+    init_memo2();
+    init_scval();
+    init_operation2();
+    init_address();
+    init_keypair();
+    init_soroban_authorization_entry();
+    init_soroban_authorized_invocation();
+    init_soroban_authorized_function();
+    init_soroban_credentials();
+    init_time_bounds();
+    init_ledger_bounds();
+    init_preconditions();
+    init_preconditions_v2();
+    init_transaction_ext();
+    init_fee_bump_transaction_ext();
+    init_fee_bump_transaction_inner_tx();
+    init_invoke_contract_args();
+    init_ledger_footprint();
+    init_ledger_key();
+    init_ledger_key_contract_data();
+    init_contract_data_durability();
+    init_sc_val();
+    init_ledger_key_account();
+    init_ledger_key_trust_line();
+    init_soroban_transaction_data();
+    init_soroban_resources();
+    init_soroban_transaction_data_ext();
+    init_transaction();
+    init_transaction_envelope();
+    init_transaction_v1_envelope();
+    init_muxed_account();
+    init_fee_bump_transaction();
+    init_fee_bump_transaction_envelope();
+    UINT32_MAX = 4294967295;
+    MAX_RESOURCE_FEE = 2n ** 50n;
+    SOROBAN_OPERATION_TYPES = /* @__PURE__ */ new Set([
+      "invokeHostFunction",
+      "extendFootprintTtl",
+      "restoreFootprint"
+    ]);
+    BASE_FEE = "100";
+    TransactionBuilder = class _TransactionBuilder {
+      source;
+      operations;
+      baseFee;
+      timebounds;
+      ledgerbounds;
+      minAccountSequence;
+      minAccountSequenceAge;
+      minAccountSequenceLedgerGap;
+      extraSigners;
+      memo;
+      networkPassphrase;
+      sorobanData;
+      /**
+       * @param sourceAccount - source account for this transaction
+       * @param opts - options object (see {@link TransactionBuilderOptions})
+       */
+      constructor(sourceAccount, opts = {}) {
+        if (!sourceAccount) {
+          throw new Error("must specify source account for the transaction");
+        }
+        if (opts.fee === void 0) {
+          throw new Error("must specify fee for the transaction (in stroops)");
+        }
+        this.source = sourceAccount;
+        this.operations = [];
+        this.baseFee = opts.fee;
+        if (opts.timebounds) {
+          const minTime = toEpochSeconds(opts.timebounds.minTime);
+          const maxTime = toEpochSeconds(opts.timebounds.maxTime);
+          if (minTime !== void 0 && minTime < 0) {
+            throw new Error("min_time cannot be negative");
+          }
+          if (maxTime !== void 0 && maxTime < 0) {
+            throw new Error("max_time cannot be negative");
+          }
+          if (minTime !== void 0 && maxTime !== void 0 && maxTime > 0 && minTime > maxTime) {
+            throw new Error("min_time cannot be greater than max_time");
+          }
+          this.timebounds = { ...opts.timebounds };
+        } else {
+          this.timebounds = null;
+        }
+        if (opts.ledgerbounds) {
+          const minLedger = opts.ledgerbounds.minLedger;
+          const maxLedger = opts.ledgerbounds.maxLedger;
+          if (minLedger !== void 0 && minLedger < 0) {
+            throw new Error("min_ledger cannot be negative");
+          }
+          if (maxLedger !== void 0 && maxLedger < 0) {
+            throw new Error("max_ledger cannot be negative");
+          }
+          if (minLedger !== void 0 && maxLedger !== void 0 && maxLedger > 0 && minLedger > maxLedger) {
+            throw new Error("min_ledger cannot be greater than max_ledger");
+          }
+          this.ledgerbounds = { ...opts.ledgerbounds };
+        } else {
+          this.ledgerbounds = null;
+        }
+        this.minAccountSequence = opts.minAccountSequence || null;
+        this.minAccountSequenceAge = opts.minAccountSequenceAge !== void 0 ? opts.minAccountSequenceAge : null;
+        this.minAccountSequenceLedgerGap = opts.minAccountSequenceLedgerGap !== void 0 ? opts.minAccountSequenceLedgerGap : null;
+        this.extraSigners = opts.extraSigners ? [...opts.extraSigners] : null;
+        this.memo = opts.memo || Memo.none();
+        this.networkPassphrase = opts.networkPassphrase || null;
+        this.sorobanData = opts.sorobanData ? new SorobanDataBuilder(opts.sorobanData).build() : null;
+      }
+      /**
+       * Creates a builder instance using an existing {@link Transaction} as a
+       * template, ignoring any existing envelope signatures.
+       *
+       * Note that the sequence number WILL be cloned, so EITHER this transaction or
+       * the one it was cloned from will be valid. This is useful in situations
+       * where you are constructing a transaction in pieces and need to make
+       * adjustments as you go (for example, when filling out Soroban resource
+       * information).
+       *
+       * @param tx - a "template" transaction to clone exactly
+       * @param opts - additional options to override the clone, e.g.
+       *    `{fee: '1000'}` will override the existing base fee derived from `tx` (see
+       *    the {@link TransactionBuilder} constructor for detailed options)
+       *
+       * @remarks
+       * **Warning:** This does not clone the transaction's
+       *    {@link xdr.SorobanTransactionData} (if applicable), use
+       *    {@link SorobanDataBuilder} and {@link TransactionBuilder.setSorobanData}
+       *    as needed, instead..
+       *
+       * **TODO:** This cannot clone {@link FeeBumpTransaction}s, yet.
+       *
+       * @throws If the transaction's `resourceFee` is below 0 or above 2^50.
+       */
+      static cloneFrom(tx, opts = {}) {
+        if (!(tx instanceof Transaction2)) {
+          throw new TypeError(`expected a 'Transaction', got: ${String(tx)}`);
+        }
+        const sequenceNum = (BigInt(tx.sequence) - 1n).toString();
+        let source;
+        if (StrKey.isValidMed25519PublicKey(tx.source)) {
+          source = MuxedAccount2.fromAddress(tx.source, sequenceNum);
+        } else if (StrKey.isValidEd25519PublicKey(tx.source)) {
+          source = new Account(tx.source, sequenceNum);
+        } else {
+          throw new TypeError(`unsupported tx source account: ${tx.source}`);
+        }
+        if (tx.operations.length === 0) {
+          throw new Error(
+            "cannot clone a transaction with no operations: per-operation base fee cannot be determined"
+          );
+        }
+        let sorobanData;
+        const envelope = tx.toEnvelope();
+        if (envelope.type === "envelopeTypeTx") {
+          const ext = envelope.value.tx.ext;
+          sorobanData = ext.type === "sorobanData" ? ext.value : void 0;
+        }
+        let totalFee = parseInt(tx.fee, 10);
+        let zeroInclusionFee = false;
+        if (sorobanData) {
+          checkResourceFee(sorobanData.resourceFee);
+          const resourceFee2 = Number(sorobanData.resourceFee);
+          zeroInclusionFee = totalFee === resourceFee2;
+          if (totalFee - resourceFee2 > 0) {
+            totalFee -= resourceFee2;
+          }
+        }
+        const unscaledFee = Math.floor(totalFee / tx.operations.length);
+        const builderOpts = {
+          fee: (zeroInclusionFee ? 0 : unscaledFee || BASE_FEE).toString(),
+          memo: tx.memo,
+          networkPassphrase: tx.networkPassphrase
+        };
+        if (tx.timeBounds) {
+          builderOpts.timebounds = tx.timeBounds;
+        }
+        if (tx.ledgerBounds) {
+          builderOpts.ledgerbounds = tx.ledgerBounds;
+        }
+        if (tx.minAccountSequence) {
+          builderOpts.minAccountSequence = tx.minAccountSequence;
+        }
+        if (tx.minAccountSequenceAge !== void 0) {
+          builderOpts.minAccountSequenceAge = tx.minAccountSequenceAge;
+        }
+        if (tx.minAccountSequenceLedgerGap !== void 0) {
+          builderOpts.minAccountSequenceLedgerGap = tx.minAccountSequenceLedgerGap;
+        }
+        if (tx.extraSigners) {
+          builderOpts.extraSigners = tx.extraSigners.map(
+            (s) => SignerKey.encodeSignerKey(s)
+          );
+        }
+        Object.assign(builderOpts, opts);
+        const builder = new _TransactionBuilder(source, builderOpts);
+        tx.tx.operations.forEach((op) => builder.addOperation(op));
+        return builder;
+      }
+      /**
+       * Adds an operation to the transaction.
+       *
+       * @param operation - The xdr operation object, use {@link
+       *     Operation} static methods.
+       */
+      addOperation(operation) {
+        this.operations.push(operation);
+        return this;
+      }
+      /**
+       * Adds an operation to the transaction at a specific index.
+       *
+       * @param operation - The xdr operation object to add, use {@link Operation} static methods.
+       * @param index - The index at which to insert the operation.
+       */
+      addOperationAt(operation, index) {
+        this.operations.splice(index, 0, operation);
+        return this;
+      }
+      /**
+       * Removes the operations from the builder (useful when cloning).
+       */
+      clearOperations() {
+        this.operations = [];
+        return this;
+      }
+      /**
+       * Removes the operation at the specified index from the transaction.
+       *
+       * @param index - The index of the operation to remove.
+       */
+      clearOperationAt(index) {
+        this.operations.splice(index, 1);
+        return this;
+      }
+      /**
+       * Adds a memo to the transaction.
+       * @param memo - {@link Memo} object
+       */
+      addMemo(memo) {
+        this.memo = memo;
+        return this;
+      }
+      /**
+       * Sets a timeout precondition on the transaction.
+       *
+       *  Because of the distributed nature of the Stellar network it is possible
+       *  that the status of your transaction will be determined after a long time
+       *  if the network is highly congested. If you want to be sure to receive the
+       *  status of the transaction within a given period you should set the
+       *  {@link xdr.TimeBounds} with `maxTime` on the transaction (this is what `setTimeout`
+       *  does internally; if there's `minTime` set but no `maxTime` it will be
+       *  added).
+       *
+       *  A call to `TransactionBuilder.setTimeout` is **required** if Transaction
+       *  does not have `max_time` set. If you don't want to set timeout, use
+       *  {@link TimeoutInfinite}. In general you should set
+       *  {@link TimeoutInfinite} only in smart contracts.
+       *
+       *  Please note that Horizon may still return <code>504 Gateway Timeout</code>
+       *  error, even for short timeouts. In such case you need to resubmit the same
+       *  transaction again without making any changes to receive a status. This
+       *  method is using the machine system time (UTC), make sure it is set
+       *  correctly.
+       *
+       * @param timeoutSeconds - Number of seconds the transaction is good.
+       *     Can't be negative. If the value is {@link TimeoutInfinite}, the
+       *     transaction is good indefinitely. An existing `minTime` is kept in
+       *     both cases, and a timeout that ends before it throws.
+       *
+       * @see {@link TimeoutInfinite}
+       * @see https://developers.stellar.org/docs/tutorials/handling-errors/
+       */
+      setTimeout(timeoutSeconds) {
+        if (this.timebounds !== null && Number(this.timebounds.maxTime) > 0) {
+          throw new Error(
+            "TimeBounds.max_time has been already set - setting timeout would overwrite it."
+          );
+        }
+        if (timeoutSeconds < 0) {
+          throw new Error("timeout cannot be negative");
+        }
+        const minTime = this.timebounds?.minTime ?? 0;
+        if (timeoutSeconds > 0) {
+          const timeoutTimestamp = Math.floor(Date.now() / 1e3) + timeoutSeconds;
+          const minSeconds = toEpochSeconds(minTime) ?? 0;
+          if (minSeconds > timeoutTimestamp) {
+            throw new Error(
+              `timeout ends before min_time (${timeoutTimestamp} < ${minSeconds})`
+            );
+          }
+          this.timebounds = { minTime, maxTime: timeoutTimestamp };
+        } else {
+          this.timebounds = { minTime, maxTime: 0 };
+        }
+        return this;
+      }
+      /**
+       * If you want to prepare a transaction which will become valid at some point
+       * in the future, or be invalid after some time, you can set a timebounds
+       * precondition. Internally this will set the `minTime`, and `maxTime`
+       * preconditions. Conflicts with `setTimeout`, so use one or the other.
+       *
+       * @param minEpochOrDate - Either a JS Date object, or a number
+       *     of UNIX epoch seconds. The transaction is valid after this timestamp.
+       *     Can't be negative. If the value is `0`, the transaction is valid
+       *     immediately.
+       * @param maxEpochOrDate - Either a JS Date object, or a number
+       *     of UNIX epoch seconds. The transaction is valid until this timestamp.
+       *     Can't be negative. If the value is `0`, the transaction is valid
+       *     indefinitely.
+       */
+      setTimebounds(minEpochOrDate, maxEpochOrDate) {
+        if (typeof minEpochOrDate === "number") {
+          minEpochOrDate = new Date(minEpochOrDate * 1e3);
+        }
+        if (typeof maxEpochOrDate === "number") {
+          maxEpochOrDate = new Date(maxEpochOrDate * 1e3);
+        }
+        if (this.timebounds !== null) {
+          throw new Error(
+            "TimeBounds has been already set - setting timebounds would overwrite it."
+          );
+        }
+        const minTime = Math.floor(minEpochOrDate.valueOf() / 1e3);
+        const maxTime = Math.floor(maxEpochOrDate.valueOf() / 1e3);
+        if (minTime < 0) {
+          throw new Error("min_time cannot be negative");
+        }
+        if (maxTime < 0) {
+          throw new Error("max_time cannot be negative");
+        }
+        if (maxTime > 0 && minTime > maxTime) {
+          throw new Error("min_time cannot be greater than max_time");
+        }
+        this.timebounds = { minTime, maxTime };
+        return this;
+      }
+      /**
+       * If you want to prepare a transaction which will only be valid within some
+       * range of ledgers, you can set a ledgerbounds precondition.
+       * Internally this will set the `minLedger` and `maxLedger` preconditions.
+       *
+       * @param minLedger - The minimum ledger this transaction is valid at
+       *     or after. Cannot be negative. If the value is `0` (the default), the
+       *     transaction is valid immediately.
+       *
+       * @param maxLedger - The maximum ledger this transaction is valid
+       *     before. Cannot be negative. If the value is `0`, the transaction is
+       *     valid indefinitely.
+       */
+      setLedgerbounds(minLedger, maxLedger) {
+        if (this.ledgerbounds !== null) {
+          throw new Error(
+            "LedgerBounds has been already set - setting ledgerbounds would overwrite it."
+          );
+        }
+        if (minLedger < 0) {
+          throw new Error("min_ledger cannot be negative");
+        }
+        if (maxLedger < 0) {
+          throw new Error("max_ledger cannot be negative");
+        }
+        if (maxLedger > 0 && minLedger > maxLedger) {
+          throw new Error("min_ledger cannot be greater than max_ledger");
+        }
+        this.ledgerbounds = { minLedger, maxLedger };
+        return this;
+      }
+      /**
+       * If you want to prepare a transaction which will be valid only while the
+       * account sequence number is
+       *
+       * ```
+       * minAccountSequence <= sourceAccountSequence < tx.seqNum
+       * ```
+       *
+       * Note that after execution the account's sequence number is always raised to
+       * `tx.seqNum`. Internally this will set the `minAccountSequence`
+       * precondition.
+       *
+       * @param minAccountSequence - The minimum source account sequence
+       *     number this transaction is valid for. If the value is `0` (the
+       *     default), the transaction is valid when
+       *     `sourceAccount's sequence number == tx.seqNum - 1`.
+       */
+      setMinAccountSequence(minAccountSequence) {
+        if (this.minAccountSequence !== null) {
+          throw new Error(
+            "min_account_sequence has been already set - setting min_account_sequence would overwrite it."
+          );
+        }
+        this.minAccountSequence = minAccountSequence;
+        return this;
+      }
+      /**
+       * For the transaction to be valid, the current ledger time must be at least
+       * `minAccountSequenceAge` greater than sourceAccount's `sequenceTime`.
+       * Internally this will set the `minAccountSequenceAge` precondition.
+       *
+       * @param durationInSeconds - The minimum amount of time between
+       *     source account sequence time and the ledger time when this transaction
+       *     will become valid. If the value is `0`, the transaction is unrestricted
+       *     by the account sequence age. Cannot be negative.
+       */
+      setMinAccountSequenceAge(durationInSeconds) {
+        if (typeof durationInSeconds !== "bigint") {
+          throw new Error("min_account_sequence_age must be a bigint");
+        }
+        if (this.minAccountSequenceAge !== null) {
+          throw new Error(
+            "min_account_sequence_age has been already set - setting min_account_sequence_age would overwrite it."
+          );
+        }
+        if (durationInSeconds < 0) {
+          throw new Error("min_account_sequence_age cannot be negative");
+        }
+        this.minAccountSequenceAge = durationInSeconds;
+        return this;
+      }
+      /**
+       * For the transaction to be valid, the current ledger number must be at least
+       * `minAccountSequenceLedgerGap` greater than sourceAccount's ledger sequence.
+       * Internally this will set the `minAccountSequenceLedgerGap` precondition.
+       *
+       * @param gap - The minimum number of ledgers between source account
+       *     sequence and the ledger number when this transaction will become valid.
+       *     If the value is `0`, the transaction is unrestricted by the account
+       *     sequence ledger. Cannot be negative.
+       */
+      setMinAccountSequenceLedgerGap(gap) {
+        if (this.minAccountSequenceLedgerGap !== null) {
+          throw new Error(
+            "min_account_sequence_ledger_gap has been already set - setting min_account_sequence_ledger_gap would overwrite it."
+          );
+        }
+        if (gap < 0) {
+          throw new Error("min_account_sequence_ledger_gap cannot be negative");
+        }
+        this.minAccountSequenceLedgerGap = gap;
+        return this;
+      }
+      /**
+       * For the transaction to be valid, there must be a signature corresponding to
+       * every Signer in this array, even if the signature is not otherwise required
+       * by the sourceAccount or operations. Internally this will set the
+       * `extraSigners` precondition.
+       *
+       * @param extraSigners - required extra signers (as {@link StrKey}s)
+       */
+      setExtraSigners(extraSigners) {
+        if (!Array.isArray(extraSigners)) {
+          throw new Error("extra_signers must be an array of strings.");
+        }
+        if (this.extraSigners !== null) {
+          throw new Error(
+            "extra_signers has been already set - setting extra_signers would overwrite it."
+          );
+        }
+        if (extraSigners.length > 2) {
+          throw new Error("extra_signers cannot be longer than 2 elements.");
+        }
+        this.extraSigners = [...extraSigners];
+        return this;
+      }
+      /**
+       * Set network passphrase for the Transaction that will be built.
+       *
+       * @param networkPassphrase - passphrase of the target Stellar
+       *     network (e.g. "Public Global Stellar Network ; September 2015").
+       */
+      setNetworkPassphrase(networkPassphrase) {
+        this.networkPassphrase = networkPassphrase;
+        return this;
+      }
+      /**
+       * Sets the transaction's internal Soroban transaction data (resources,
+       * footprint, etc.).
+       *
+       * For non-contract(non-Soroban) transactions, this setting has no effect. In
+       * the case of Soroban transactions, this is either an instance of
+       * {@link xdr.SorobanTransactionData} or a base64-encoded string of said
+       * structure. This is usually obtained from the simulation response based on a
+       * transaction with a Soroban operation (e.g.
+       * {@link Operation.invokeHostFunction}, providing necessary resource
+       * and storage footprint estimations for contract invocation.
+       *
+       * @param sorobanData - the {@link xdr.SorobanTransactionData} as a raw xdr
+       *    object or a base64 string to be decoded
+       *
+       * @see {@link SorobanDataBuilder}
+       */
+      setSorobanData(sorobanData) {
+        this.sorobanData = new SorobanDataBuilder(sorobanData).build();
+        return this;
+      }
+      /**
+       * Creates and adds an invoke host function operation for transferring SAC tokens.
+       * This method removes the need for simulation by handling the creation of the
+       * appropriate authorization entries and ledger footprint for the transfer operation.
+       *
+       * @param destination - the address of the recipient of the SAC transfer (a G, M, C or W address)
+       * @param asset - the SAC asset to be transferred
+       * @param amount - the amount of tokens to be transferred in 7 decimals. IE 1 token with 7 decimals of precision would be represented as "1_0000000"
+       * @param sorobanFees - optional Soroban fees for the transaction to override the default fees used
+       *
+       * @throws If the builder's source is a muxed (`M...`) account.
+       */
+      addSacTransferOperation(destination, asset, amount, sorobanFees) {
+        this.assertSorobanSourceNotMuxed();
+        if (BigInt(amount) <= 0n) {
+          throw new Error("Amount must be a positive integer");
+        } else if (BigInt(amount) > Int64.MAX_VALUE) {
+          throw new Error("Amount exceeds maximum value for i64");
+        }
+        if (sorobanFees) {
+          const { instructions, readBytes, writeBytes, resourceFee: resourceFee2 } = sorobanFees;
+          const U32_MAX = 4294967295;
+          if (instructions <= 0 || instructions > U32_MAX) {
+            throw new Error(
+              `instructions must be greater than 0 and at most ${U32_MAX}`
+            );
+          }
+          if (readBytes <= 0 || readBytes > U32_MAX) {
+            throw new Error(
+              `readBytes must be greater than 0 and at most ${U32_MAX}`
+            );
+          }
+          if (writeBytes <= 0 || writeBytes > U32_MAX) {
+            throw new Error(
+              `writeBytes must be greater than 0 and at most ${U32_MAX}`
+            );
+          }
+          if (resourceFee2 <= 0n || resourceFee2 > Int64.MAX_VALUE) {
+            throw new Error(
+              "resourceFee must be greater than 0 and at most i64 max"
+            );
+          }
+        }
+        const isDestinationContract = StrKey.isValidContract(destination) || StrKey.isValidMuxedContract(destination);
+        if (!isDestinationContract) {
+          if (!StrKey.isValidEd25519PublicKey(destination) && !StrKey.isValidMed25519PublicKey(destination)) {
+            throw new Error(
+              "Invalid destination address. Must be a valid Stellar address or contract ID."
+            );
+          }
+        }
+        const destinationBaseAddress = extractBaseAddress(destination);
+        const source = this.source.accountId();
+        if (destinationBaseAddress === source) {
+          throw new Error("Destination cannot be the same as the source account.");
+        }
+        if (this.networkPassphrase === null) {
+          throw new Error(
+            "networkPassphrase must be set to add a SAC transfer operation"
+          );
+        }
+        const contractId = asset.contractId(this.networkPassphrase);
+        const functionName = "transfer";
+        const args = [
+          nativeToScVal(source, { type: "address" }),
+          nativeToScVal(destination, { type: "address" }),
+          nativeToScVal(amount, { type: "i128" })
+        ];
+        const isAssetNative = asset.isNative();
+        const auths = new SorobanAuthorizationEntry({
+          credentials: SorobanCredentials.sorobanCredentialsSourceAccount(),
+          rootInvocation: new SorobanAuthorizedInvocation({
+            function: SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(
+              new InvokeContractArgs({
+                contractAddress: Address.fromString(contractId).toScAddress(),
+                functionName,
+                args
+              })
+            ),
+            subInvocations: []
+          })
+        });
+        const footprint = new LedgerFootprint({
+          readOnly: [
+            LedgerKey.contractData(
+              new LedgerKeyContractData({
+                contract: Address.fromString(contractId).toScAddress(),
+                key: ScVal.scvLedgerKeyContractInstance(),
+                durability: ContractDataDurability.persistent
+              })
+            )
+          ],
+          readWrite: []
+        });
+        if (isDestinationContract) {
+          footprint.readWrite.push(
+            LedgerKey.contractData(
+              new LedgerKeyContractData({
+                contract: Address.fromString(contractId).toScAddress(),
+                key: ScVal.scvVec([
+                  nativeToScVal("Balance", { type: "symbol" }),
+                  nativeToScVal(destinationBaseAddress, { type: "address" })
+                ]),
+                durability: ContractDataDurability.persistent
+              })
+            )
+          );
+          if (!isAssetNative) {
+            const assetIssuer = asset.getIssuer();
+            if (!assetIssuer) {
+              throw new Error("Asset issuer must be set for non-native assets.");
+            }
+            footprint.readOnly.push(
+              LedgerKey.account(
+                new LedgerKeyAccount({
+                  accountId: Keypair.fromPublicKey(assetIssuer).xdrPublicKey()
+                })
+              )
+            );
+          }
+        } else if (isAssetNative) {
+          footprint.readWrite.push(
+            LedgerKey.account(
+              new LedgerKeyAccount({
+                accountId: Keypair.fromPublicKey(
+                  destinationBaseAddress
+                ).xdrPublicKey()
+              })
+            )
+          );
+        } else if (asset.getIssuer() !== destinationBaseAddress) {
+          footprint.readWrite.push(
+            LedgerKey.trustline(
+              new LedgerKeyTrustLine({
+                accountId: Keypair.fromPublicKey(
+                  destinationBaseAddress
+                ).xdrPublicKey(),
+                asset: asset.toTrustLineXdrObject()
+              })
+            )
+          );
+        }
+        if (asset.isNative()) {
+          footprint.readWrite.push(
+            LedgerKey.account(
+              new LedgerKeyAccount({
+                accountId: Keypair.fromPublicKey(source).xdrPublicKey()
+              })
+            )
+          );
+        } else if (asset.getIssuer() !== source) {
+          footprint.readWrite.push(
+            LedgerKey.trustline(
+              new LedgerKeyTrustLine({
+                accountId: Keypair.fromPublicKey(source).xdrPublicKey(),
+                asset: asset.toTrustLineXdrObject()
+              })
+            )
+          );
+        }
+        const defaultPaymentFees = {
+          instructions: 4e5,
+          readBytes: 1e3,
+          writeBytes: 1e3,
+          resourceFee: BigInt(5e6)
+        };
+        const sorobanData = new SorobanTransactionData({
+          resources: new SorobanResources({
+            footprint,
+            instructions: sorobanFees ? sorobanFees.instructions : defaultPaymentFees.instructions,
+            diskReadBytes: sorobanFees ? sorobanFees.readBytes : defaultPaymentFees.readBytes,
+            writeBytes: sorobanFees ? sorobanFees.writeBytes : defaultPaymentFees.writeBytes
+          }),
+          ext: SorobanTransactionDataExt.v0(),
+          resourceFee: Int64(
+            sorobanFees ? sorobanFees.resourceFee : defaultPaymentFees.resourceFee
+          )
+        });
+        const operation = Operation2.invokeContractFunction({
+          contract: contractId,
+          function: functionName,
+          args,
+          auth: [auths]
+        });
+        this.setSorobanData(sorobanData);
+        return this.addOperation(operation);
+      }
+      // Core rejects any Soroban transaction with a muxed source account.
+      assertSorobanSourceNotMuxed() {
+        if (StrKey.isValidMed25519PublicKey(this.source.accountId())) {
+          throw new Error(
+            "Soroban transactions cannot use a muxed source account; use the base account"
+          );
+        }
+      }
+      // Core also rejects a muxed operation source and a memo.
+      assertValidSoroban() {
+        this.assertSorobanSourceNotMuxed();
+        if (this.operations.some(
+          (op) => op.sourceAccount?.type === "keyTypeMuxedEd25519"
+        )) {
+          throw new Error(
+            "Soroban operations cannot use a muxed source account; use the base account"
+          );
+        }
+        if (this.memo.type !== "none") {
+          throw new Error("Soroban transactions cannot have a memo");
+        }
+      }
+      /**
+       * Builds the transaction and increments the source account's sequence
+       * number by 1.
+       *
+       * @throws If a Soroban transaction has a muxed (`M...`) source account,
+       *    on the transaction or an operation, or has a memo. Also if the Soroban
+       *    data's `resourceFee` is below 0, or if the total fee is above the uint32
+       *    maximum.
+       */
+      build() {
+        const isSoroban = this.sorobanData !== null || this.operations.some((op) => SOROBAN_OPERATION_TYPES.has(op.body.type));
+        if (isSoroban) {
+          this.assertValidSoroban();
+        }
+        const sequenceNumber = new BigNumber2(this.source.sequenceNumber()).plus(1);
+        const fee = new BigNumber2(this.baseFee).times(this.operations.length).toNumber();
+        if (fee > UINT32_MAX) {
+          throw new Error(
+            `Total fee (baseFee * operations) exceeds the maximum uint32 value (${UINT32_MAX}). Got ${fee} from baseFee=${this.baseFee} and ${this.operations.length} operation(s).`
+          );
+        }
+        const attrs = {
+          fee,
+          seqNum: Int64.fromString(sequenceNumber.toString()),
+          memo: this.memo ? this.memo.toXdrObject() : null
+        };
+        if (this.timebounds === null || typeof this.timebounds.minTime === "undefined" || typeof this.timebounds.maxTime === "undefined") {
+          throw new Error(
+            "TimeBounds has to be set or you must call setTimeout(TimeoutInfinite)."
+          );
+        }
+        if (isValidDate(this.timebounds.minTime)) {
+          this.timebounds.minTime = Math.floor(
+            this.timebounds.minTime.getTime() / 1e3
+          );
+        }
+        if (isValidDate(this.timebounds.maxTime)) {
+          this.timebounds.maxTime = Math.floor(
+            this.timebounds.maxTime.getTime() / 1e3
+          );
+        }
+        const minTime = Uint64.fromString(this.timebounds.minTime.toString());
+        const maxTime = Uint64.fromString(this.timebounds.maxTime.toString());
+        const timeBounds = new TimeBounds({ minTime, maxTime });
+        if (this.hasV2Preconditions()) {
+          let ledgerBounds = null;
+          if (this.ledgerbounds !== null) {
+            ledgerBounds = new LedgerBounds({
+              minLedger: this.ledgerbounds.minLedger ?? 0,
+              maxLedger: this.ledgerbounds.maxLedger ?? 0
+            });
+          }
+          const minSeqNum = this.minAccountSequence ? Int64.fromString(this.minAccountSequence) : null;
+          const minSeqAge = Uint64.fromString(
+            this.minAccountSequenceAge !== null ? this.minAccountSequenceAge.toString() : "0"
+          );
+          const minSeqLedgerGap = this.minAccountSequenceLedgerGap || 0;
+          const extraSigners = this.extraSigners !== null ? this.extraSigners.map((s) => SignerKey.decodeAddress(s)) : [];
+          attrs.cond = Preconditions.precondV2(
+            new PreconditionsV2({
+              timeBounds,
+              ledgerBounds,
+              minSeqNum,
+              minSeqAge,
+              minSeqLedgerGap,
+              extraSigners
+            })
+          );
+        } else {
+          attrs.cond = Preconditions.precondTime(timeBounds);
+        }
+        attrs.sourceAccount = decodeAddressToMuxedAccount(this.source.accountId());
+        if (this.sorobanData) {
+          attrs.ext = TransactionExt.sorobanData(this.sorobanData);
+          attrs.fee = new BigNumber2(attrs.fee).plus(this.sorobanData.resourceFee.toString()).toNumber();
+          if (attrs.fee > UINT32_MAX) {
+            throw new Error(
+              `Total fee (baseFee * operations + resourceFee) exceeds the maximum uint32 value (${UINT32_MAX}). Got ${attrs.fee}.`
+            );
+          }
+          checkResourceFee(this.sorobanData.resourceFee);
+        } else {
+          attrs.ext = TransactionExt.v0();
+        }
+        const xtx = new Transaction$1({
+          ...attrs,
+          operations: this.operations
+        });
+        const txEnvelope = TransactionEnvelope.envelopeTypeTx(
+          new TransactionV1Envelope({ tx: xtx, signatures: [] })
+        );
+        if (this.networkPassphrase === null) {
+          throw new Error("networkPassphrase must be set to build a transaction");
+        }
+        const tx = new Transaction2(txEnvelope, this.networkPassphrase);
+        this.source.incrementSequenceNumber();
+        return tx;
+      }
+      /**
+       * Checks whether any v2 preconditions have been set on this builder.
+       */
+      hasV2Preconditions() {
+        return this.ledgerbounds !== null || this.minAccountSequence !== null || this.minAccountSequenceAge !== null || this.minAccountSequenceLedgerGap !== null || this.extraSigners !== null && this.extraSigners.length > 0;
+      }
+      /**
+       * Builds a {@link FeeBumpTransaction}, enabling you to resubmit an existing
+       * transaction with a higher fee.
+       *
+       * @param feeSource - account paying for the transaction,
+       *     in the form of either a Keypair (only the public key is used) or
+       *     an account ID (in G... or M... form, but refer to `withMuxing`)
+       * @param baseFee - max fee willing to pay per operation
+       *     in inner transaction (**in stroops**)
+       * @param innerTx - {@link Transaction} to be bumped by
+       *     the fee bump transaction
+       * @param networkPassphrase - passphrase of the target
+       *     Stellar network (e.g. "Public Global Stellar Network ; September 2015",
+       *     see {@link Networks})
+       *
+       * @remarks
+       * **TODO:** Alongside the next major version bump, this type signature can be
+       *       changed to be less awkward: accept a MuxedAccount as the `feeSource`
+       *       rather than a keypair or string.
+       *
+       * Your fee-bump amount should be `>= 10x` the original fee.
+       * @see  https://developers.stellar.org/docs/glossary/fee-bumps/#replace-by-fee
+       *
+       * @throws If the inner transaction's `resourceFee` is below 0 or above 2^50.
+       */
+      static buildFeeBumpTransaction(feeSource, baseFee, innerTx, networkPassphrase) {
+        const innerOps = innerTx.operations.length;
+        const minBaseFee = new BigNumber2(BASE_FEE);
+        let resourceFee2 = new BigNumber2(0);
+        const env = innerTx.toEnvelope();
+        switch (env.type) {
+          case "envelopeTypeTx": {
+            const ext = env.value.tx.ext;
+            const sorobanData = ext.type === "sorobanData" ? ext.value : void 0;
+            if (sorobanData) {
+              checkResourceFee(sorobanData.resourceFee);
+              resourceFee2 = new BigNumber2(sorobanData.resourceFee.toString());
+            }
+            break;
+          }
+        }
+        const innerInclusionFee = new BigNumber2(innerTx.fee).minus(resourceFee2).div(innerOps);
+        const base = new BigNumber2(baseFee);
+        if (base.lt(innerInclusionFee)) {
+          throw new Error(
+            `Invalid baseFee, it should be at least ${innerInclusionFee.toString()} stroops.`
+          );
+        }
+        if (base.lt(minBaseFee)) {
+          throw new Error(
+            `Invalid baseFee, it should be at least ${minBaseFee.toString()} stroops.`
+          );
+        }
+        let innerTxEnvelope = innerTx.toEnvelope();
+        if (innerTxEnvelope.type === "envelopeTypeTxV0") {
+          const v0Envelope = innerTxEnvelope.value;
+          const v0Tx = v0Envelope.tx;
+          const v0TimeBounds = v0Tx.timeBounds;
+          if (v0TimeBounds === null) {
+            throw new Error("Inner transaction must have time bounds");
+          }
+          const v1Tx = new Transaction$1({
+            sourceAccount: MuxedAccount.keyTypeEd25519(
+              v0Tx.sourceAccountEd25519
+            ),
+            fee: v0Tx.fee,
+            seqNum: v0Tx.seqNum,
+            cond: Preconditions.precondTime(v0TimeBounds),
+            memo: v0Tx.memo,
+            operations: v0Tx.operations,
+            ext: TransactionExt.v0()
+          });
+          innerTxEnvelope = TransactionEnvelope.envelopeTypeTx(
+            new TransactionV1Envelope({
+              tx: v1Tx,
+              signatures: v0Envelope.signatures
+            })
+          );
+        }
+        let feeSourceAccount;
+        if (typeof feeSource === "string") {
+          feeSourceAccount = decodeAddressToMuxedAccount(feeSource);
+        } else {
+          feeSourceAccount = feeSource.xdrMuxedAccount();
+        }
+        const tx = new FeeBumpTransaction$1({
+          feeSource: feeSourceAccount,
+          fee: Int64.fromString(
+            base.times(innerOps + 1).plus(resourceFee2).toString()
+          ),
+          innerTx: FeeBumpTransactionInnerTx.envelopeTypeTx(
+            innerTxEnvelope.value
+          ),
+          ext: FeeBumpTransactionExt.v0()
+        });
+        const feeBumpTxEnvelope = new FeeBumpTransactionEnvelope({
+          tx,
+          signatures: []
+        });
+        const envelope = TransactionEnvelope.envelopeTypeTxFeeBump(feeBumpTxEnvelope);
+        return new FeeBumpTransaction2(envelope, networkPassphrase);
+      }
+      /**
+       * Build a {@link Transaction} or {@link FeeBumpTransaction} from an
+       * xdr.TransactionEnvelope.
+       *
+       * @param envelope - The transaction envelope
+       *     object or base64 encoded string.
+       * @param networkPassphrase - The network passphrase of the target
+       *     Stellar network (e.g. "Public Global Stellar Network ; September
+       *     2015"), see {@link Networks}.
+       */
+      static fromXdr(envelope, networkPassphrase) {
+        if (typeof envelope === "string") {
+          envelope = markSdkOwned(TransactionEnvelope.fromXdr(envelope, "base64"));
+        }
+        if (envelope.type === "envelopeTypeTxFeeBump") {
+          return new FeeBumpTransaction2(envelope, networkPassphrase);
+        }
+        return new Transaction2(envelope, networkPassphrase);
+      }
+      /**
+       * @deprecated Use {@link TransactionBuilder.fromXdr} instead.
+       * Deprecated in version v17.0.0
+       */
+      static fromXDR(envelope, networkPassphrase) {
+        return _TransactionBuilder.fromXdr(envelope, networkPassphrase);
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/rpc/api.js
+var Api;
+var init_api = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/rpc/api.js"() {
+    ((Api2) => {
+      ((GetTransactionStatus2) => {
+        GetTransactionStatus2["SUCCESS"] = "SUCCESS";
+        GetTransactionStatus2["NOT_FOUND"] = "NOT_FOUND";
+        GetTransactionStatus2["FAILED"] = "FAILED";
+      })(Api2.GetTransactionStatus || (Api2.GetTransactionStatus = {}));
+      ((QueryEventsScanStatus2) => {
+        QueryEventsScanStatus2["HAS_MORE"] = "HAS_MORE";
+        QueryEventsScanStatus2["WAITING_FOR_LEDGERS"] = "WAITING_FOR_LEDGERS";
+        QueryEventsScanStatus2["OLDEST_REACHED"] = "OLDEST_REACHED";
+        QueryEventsScanStatus2["COMPLETE"] = "COMPLETE";
+      })(Api2.QueryEventsScanStatus || (Api2.QueryEventsScanStatus = {}));
+      Api2.QUERY_EVENTS_INVALID_PARAMS = -32602;
+      const QUERY_EVENTS_ERROR_REASONS = /* @__PURE__ */ new Set([
+        "invalid_params",
+        "ledger_out_of_range",
+        "cursor_malformed"
+      ]);
+      function isQueryEventsError(err) {
+        if (typeof err !== "object" || err === null) {
+          return false;
+        }
+        const { code, data } = err;
+        if (code !== Api2.QUERY_EVENTS_INVALID_PARAMS || typeof data !== "object" || data === null) {
+          return false;
+        }
+        const { reason } = data;
+        return typeof reason === "string" && QUERY_EVENTS_ERROR_REASONS.has(reason);
+      }
+      Api2.isQueryEventsError = isQueryEventsError;
+      function isSimulationError(sim) {
+        return "error" in sim;
+      }
+      Api2.isSimulationError = isSimulationError;
+      function isSimulationSuccess(sim) {
+        return "transactionData" in sim;
+      }
+      Api2.isSimulationSuccess = isSimulationSuccess;
+      function isSimulationRestore(sim) {
+        return isSimulationSuccess(sim) && "restorePreamble" in sim && !!sim.restorePreamble.transactionData;
+      }
+      Api2.isSimulationRestore = isSimulationRestore;
+      function isSimulationRaw(sim) {
+        return !sim._parsed;
+      }
+      Api2.isSimulationRaw = isSimulationRaw;
+    })(Api || (Api = {}));
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/rpc/axios.js
+function createHttpClient(headers, timeout) {
+  return createFetchClient({
+    headers: {
+      ...headers,
+      "X-Client-Name": "js-stellar-sdk",
+      "X-Client-Version": version
+    },
+    timeout
+  });
+}
+var version;
+var init_axios = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/rpc/axios.js"() {
+    init_fetch_client();
+    version = "17.5.0";
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/rpc/jsonrpc.js
+function hasOwnProperty(obj, prop) {
+  return Object.prototype.hasOwnProperty.call(obj, prop);
+}
+async function postObject(client, url, method, param = null) {
+  const response = await client.post(url, {
+    jsonrpc: "2.0",
+    // TODO: Generate a unique request id
+    id: 1,
+    method,
+    params: param
+  });
+  if (hasOwnProperty(response.data, "error")) {
+    throw response.data.error;
+  } else {
+    return response.data?.result;
+  }
+}
+var init_jsonrpc = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/rpc/jsonrpc.js"() {
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/rpc/parsers.js
+function parseRawSendTransaction(raw) {
+  const { errorResultXdr, diagnosticEventsXdr } = raw;
+  delete raw.errorResultXdr;
+  delete raw.diagnosticEventsXdr;
+  if (errorResultXdr) {
+    return {
+      ...raw,
+      ...diagnosticEventsXdr !== void 0 && diagnosticEventsXdr.length > 0 && {
+        diagnosticEvents: diagnosticEventsXdr.map(
+          (evt) => DiagnosticEvent.fromXdr(evt, "base64")
+        )
+      },
+      errorResult: TransactionResult.fromXdr(errorResultXdr, "base64")
+    };
+  }
+  return { ...raw };
+}
+function parseTransactionInfo(raw) {
+  const meta = TransactionMeta.fromXdr(raw.resultMetaXdr, "base64");
+  const info = {
+    ledger: raw.ledger,
+    createdAt: raw.createdAt,
+    applicationOrder: raw.applicationOrder,
+    feeBump: raw.feeBump,
+    envelopeXdr: TransactionEnvelope.fromXdr(raw.envelopeXdr, "base64"),
+    resultXdr: TransactionResult.fromXdr(raw.resultXdr, "base64"),
+    resultMetaXdr: meta,
+    events: {
+      contractEventsXdr: (raw.events?.contractEventsXdr ?? []).map(
+        (lst) => lst.map((e) => ContractEvent.fromXdr(e, "base64"))
+      ),
+      transactionEventsXdr: (raw.events?.transactionEventsXdr ?? []).map(
+        (e) => TransactionEvent.fromXdr(e, "base64")
+      )
+    }
+  };
+  switch (meta.type) {
+    case "v3":
+    case "v4": {
+      const metaV = meta.value;
+      if (metaV.sorobanMeta !== null) {
+        info.returnValue = metaV.sorobanMeta.returnValue ?? void 0;
+      }
+    }
+  }
+  if (raw.diagnosticEventsXdr) {
+    info.diagnosticEventsXdr = raw.diagnosticEventsXdr.map(
+      (e) => DiagnosticEvent.fromXdr(e, "base64")
+    );
+  }
+  return info;
+}
+function parseRawTransactions(r) {
+  return {
+    status: r.status,
+    txHash: r.txHash,
+    ...parseTransactionInfo(r)
+  };
+}
+function parseRawEvents(raw) {
+  return {
+    latestLedger: raw.latestLedger,
+    oldestLedger: raw.oldestLedger,
+    latestLedgerCloseTime: raw.latestLedgerCloseTime,
+    oldestLedgerCloseTime: raw.oldestLedgerCloseTime,
+    cursor: raw.cursor,
+    events: (raw.events ?? []).map(parseRawEvent)
+  };
+}
+function parseRawEvent(evt) {
+  const clone2 = { ...evt };
+  delete clone2.contractId;
+  return {
+    ...clone2,
+    ...evt.contractId !== "" && {
+      contractId: new Contract(evt.contractId)
+    },
+    topic: (evt.topic ?? []).map((topic) => ScVal.fromXdr(topic, "base64")),
+    value: ScVal.fromXdr(evt.value, "base64")
+  };
+}
+function parseRawQueryEvents(raw) {
+  return {
+    events: (raw.events ?? []).map((evt) => {
+      const { value } = evt;
+      if (typeof value !== "string") {
+        throw new Error(
+          'queryEvents event has no base64 value; was xdrFormat "json"?'
+        );
+      }
+      return parseRawEvent({ ...evt, value });
+    }),
+    ...raw.cursor !== void 0 && { cursor: raw.cursor },
+    scanStatus: raw.scanStatus,
+    scannedLedger: raw.scannedLedger,
+    oldestLedger: raw.oldestLedger,
+    latestLedger: raw.latestLedger
+  };
+}
+function parseRawLedgerEntries(raw) {
+  return {
+    latestLedger: raw.latestLedger,
+    entries: (raw.entries ?? []).map((rawEntry) => {
+      if (!rawEntry.key || !rawEntry.xdr) {
+        throw new TypeError(
+          `invalid ledger entry: ${JSON.stringify(rawEntry)}`
+        );
+      }
+      return {
+        lastModifiedLedgerSeq: rawEntry.lastModifiedLedgerSeq,
+        key: LedgerKey.fromXdr(rawEntry.key, "base64"),
+        val: LedgerEntryData.fromXdr(rawEntry.xdr, "base64"),
+        ...rawEntry.liveUntilLedgerSeq !== void 0 && {
+          liveUntilLedgerSeq: rawEntry.liveUntilLedgerSeq
+        }
+      };
+    })
+  };
+}
+function parseSuccessful(sim, partial) {
+  const success = {
+    ...partial,
+    transactionData: new SorobanDataBuilder(sim.transactionData),
+    minResourceFee: sim.minResourceFee,
+    // coalesce 0-or-1-element results[] list into a single result struct
+    // with decoded fields if present
+    ...(sim.results?.length ?? 0) > 0 && {
+      result: sim.results.map((row) => ({
+        auth: (row.auth ?? []).map(
+          (entry) => SorobanAuthorizationEntry.fromXdr(entry, "base64")
+        ),
+        // if return value is missing ("falsy") we coalesce to void
+        retval: row.xdr ? ScVal.fromXdr(row.xdr, "base64") : ScVal.scvVoid()
+      }))[0]
+    },
+    ...(sim.stateChanges?.length ?? 0) > 0 && {
+      stateChanges: sim.stateChanges?.map((entryChange) => ({
+        type: entryChange.type,
+        key: LedgerKey.fromXdr(entryChange.key, "base64"),
+        before: entryChange.before ? LedgerEntry.fromXdr(entryChange.before, "base64") : null,
+        after: entryChange.after ? LedgerEntry.fromXdr(entryChange.after, "base64") : null
+      }))
+    }
+  };
+  if (!sim.restorePreamble || sim.restorePreamble.transactionData === "") {
+    return success;
+  }
+  return {
+    ...success,
+    restorePreamble: {
+      minResourceFee: sim.restorePreamble.minResourceFee,
+      transactionData: new SorobanDataBuilder(
+        sim.restorePreamble.transactionData
+      )
+    }
+  };
+}
+function parseRawSimulation(sim) {
+  const looksRaw = Api.isSimulationRaw(sim);
+  if (!looksRaw) {
+    return sim;
+  }
+  const base = {
+    _parsed: true,
+    id: sim.id,
+    latestLedger: sim.latestLedger,
+    events: sim.events?.map((evt) => DiagnosticEvent.fromXdr(evt, "base64")) ?? []
+  };
+  if (typeof sim.error === "string") {
+    return {
+      ...base,
+      error: sim.error
+    };
+  }
+  return parseSuccessful(sim, base);
+}
+function parseRawLedger(raw) {
+  if (!raw.metadataXdr || !raw.headerXdr) {
+    let missingFields;
+    if (!raw.metadataXdr && !raw.headerXdr) {
+      missingFields = "metadataXdr and headerXdr";
+    } else if (!raw.metadataXdr) {
+      missingFields = "metadataXdr";
+    } else {
+      missingFields = "headerXdr";
+    }
+    throw new TypeError(`invalid ledger missing fields: ${missingFields}`);
+  }
+  const metadataXdr = LedgerCloseMeta.fromXdr(raw.metadataXdr, "base64");
+  const headerXdr = LedgerHeaderHistoryEntry.fromXdr(raw.headerXdr, "base64");
+  return {
+    hash: raw.hash,
+    sequence: raw.sequence,
+    ledgerCloseTime: raw.ledgerCloseTime,
+    metadataXdr,
+    headerXdr
+  };
+}
+function parseRawLatestLedger(raw) {
+  const headerXdr = LedgerHeader.fromXdr(raw.headerXdr, "base64");
+  const metadataXdr = LedgerCloseMeta.fromXdr(raw.metadataXdr, "base64");
+  let missingFields;
+  if (!raw.metadataXdr && !raw.headerXdr) {
+    missingFields = "metadataXdr and headerXdr";
+  } else if (!raw.metadataXdr) {
+    missingFields = "metadataXdr";
+  } else if (!raw.headerXdr) {
+    missingFields = "headerXdr";
+  }
+  if (missingFields) {
+    throw new TypeError(
+      `invalid getLatestLedger response missing fields: ${missingFields}`
+    );
+  }
+  return {
+    id: raw.id,
+    sequence: raw.sequence,
+    protocolVersion: raw.protocolVersion,
+    closeTime: raw.closeTime,
+    headerXdr,
+    metadataXdr
+  };
+}
+var init_parsers = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/rpc/parsers.js"() {
+    init_sorobandata_builder();
+    init_contract();
+    init_api();
+    init_diagnostic_event();
+    init_ledger_entry_data();
+    init_transaction_meta();
+    init_transaction_event();
+    init_contract_event();
+    init_ledger_header();
+    init_ledger_close_meta();
+    init_ledger_header_history_entry();
+    init_ledger_entry();
+    init_ledger_key();
+    init_transaction_result();
+    init_transaction_envelope();
+    init_sc_val();
+    init_soroban_authorization_entry();
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/rpc/transaction.js
+function isSorobanTransaction(tx) {
+  if (tx.operations.length !== 1) {
+    return false;
+  }
+  switch (tx.operations[0].type) {
+    case "invokeHostFunction":
+    case "extendFootprintTtl":
+    case "restoreFootprint":
+      return true;
+    default:
+      return false;
+  }
+}
+function assembleTransaction(raw, simulation) {
+  if ("innerTransaction" in raw) {
+    return assembleTransaction(raw.innerTransaction, simulation);
+  }
+  if (!isSorobanTransaction(raw)) {
+    throw new TypeError(
+      "unsupported transaction: must contain exactly one invokeHostFunction, extendFootprintTtl, or restoreFootprint operation"
+    );
+  }
+  const success = parseRawSimulation(simulation);
+  if (!Api.isSimulationSuccess(success)) {
+    throw new Error(`simulation incorrect: ${JSON.stringify(success)}`);
+  }
+  let classicFeeNum;
+  try {
+    classicFeeNum = BigInt(raw.fee);
+  } catch {
+    classicFeeNum = BigInt(0);
+  }
+  const envelope = raw.toEnvelope();
+  let rawSorobanData;
+  if (envelope.type === "envelopeTypeTx") {
+    const ext = envelope.value.tx.ext;
+    if (ext.type === "sorobanData") {
+      rawSorobanData = ext.value;
+    }
+  }
+  if (rawSorobanData) {
+    if (classicFeeNum >= rawSorobanData.resourceFee) {
+      classicFeeNum -= rawSorobanData.resourceFee;
+    }
+  }
+  const txnBuilder = TransactionBuilder.cloneFrom(raw, {
+    // automatically update the tx fee that will be set on the resulting tx to
+    // the sum of 'classic' fee provided from incoming tx.fee and minResourceFee
+    // provided by simulation.
+    //
+    // 'classic' tx fees are measured as the product of tx.fee * 'number of
+    // operations', In soroban contract tx, there can only be single operation
+    // in the tx, so can make simplification of total classic fees for the
+    // soroban transaction will be equal to incoming tx.fee + minResourceFee.
+    fee: classicFeeNum.toString(),
+    // apply the pre-built Soroban Tx Data from simulation onto the Tx
+    sorobanData: success.transactionData.build(),
+    networkPassphrase: raw.networkPassphrase
+  });
+  if (raw.operations[0].type === "invokeHostFunction") {
+    txnBuilder.clearOperations();
+    const invokeOp = raw.operations[0];
+    const existingAuth = invokeOp.auth ?? [];
+    txnBuilder.addOperation(
+      Operation2.invokeHostFunction({
+        source: invokeOp.source,
+        func: invokeOp.func,
+        // if auth entries are already present, we consider this "advanced
+        // usage" and disregard ALL auth entries from the simulation
+        //
+        // the intuition is "if auth exists, this tx has probably been
+        // simulated before"
+        auth: existingAuth.length > 0 ? existingAuth : success.result.auth
+      })
+    );
+  }
+  return txnBuilder;
+}
+var init_transaction3 = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/rpc/transaction.js"() {
+    init_operation2();
+    init_transaction_builder();
+    init_api();
+    init_parsers();
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/bindings/utils.js
+function isNameReserved(name) {
+  const reservedNames = [
+    // Keywords
+    "break",
+    "case",
+    "catch",
+    "class",
+    "const",
+    "continue",
+    "debugger",
+    "default",
+    "delete",
+    "do",
+    "else",
+    "export",
+    "extends",
+    "finally",
+    "for",
+    "function",
+    "if",
+    "import",
+    "in",
+    "instanceof",
+    "new",
+    "return",
+    "super",
+    "switch",
+    "this",
+    "throw",
+    "try",
+    "typeof",
+    "var",
+    "void",
+    "while",
+    "with",
+    "yield",
+    // Future reserved words
+    "enum",
+    // Strict mode reserved words
+    "implements",
+    "interface",
+    "let",
+    "package",
+    "private",
+    "protected",
+    "public",
+    "static",
+    // Contextual keywords
+    "async",
+    "await",
+    "constructor",
+    // Literals
+    "null",
+    "true",
+    "false"
+  ];
+  return reservedNames.includes(name);
+}
+function sanitizeIdentifier(identifier) {
+  const sanitized = identifier.replace(/[^a-zA-Z0-9_$]/g, "_");
+  if (isNameReserved(sanitized)) {
+    return sanitized + "_";
+  }
+  if (/^\d/.test(sanitized)) {
+    return "_" + sanitized;
+  }
+  if (sanitized === "" || /^_+$/.test(sanitized)) {
+    return "_unnamed";
+  }
+  return sanitized;
+}
+function clientMethodNames(names, reserved = RESERVED_CLIENT_NAMES) {
+  const methods = /* @__PURE__ */ new Map();
+  const skipped = /* @__PURE__ */ new Map();
+  const shared2 = /* @__PURE__ */ new Set();
+  for (const name of names) {
+    const property = sanitizeIdentifier(name);
+    if (name === "__constructor") {
+      skipped.set(name, "constructor");
+      continue;
+    }
+    if (reserved.has(property)) {
+      skipped.set(name, "reserved");
+      continue;
+    }
+    if (shared2.has(property)) {
+      skipped.set(name, "shared");
+      continue;
+    }
+    const owner = methods.get(property);
+    if (owner === void 0) {
+      methods.set(property, name);
+    } else if (owner !== name) {
+      methods.delete(property);
+      shared2.add(property);
+      skipped.set(owner, "shared");
+      skipped.set(name, "shared");
+    }
+  }
+  return { methods, skipped };
+}
+var RESERVED_CLIENT_NAMES;
+var init_utils4 = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/bindings/utils.js"() {
+    RESERVED_CLIENT_NAMES = /* @__PURE__ */ new Set([
+      "spec",
+      "options",
+      "txFromJson",
+      "txFromJSON",
+      "txFromXDR",
+      "then",
+      "toJSON",
+      // Missing from the list below under `node --disable-proto=delete`, but a
+      // generated `__proto__:` literal key still sets the prototype.
+      "__proto__",
+      ...Object.getOwnPropertyNames(Object.prototype)
+    ]);
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/contract/rust_result.js
+var Ok, Err;
+var init_rust_result = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/contract/rust_result.js"() {
+    Ok = class {
+      constructor(value) {
+        this.value = value;
+      }
+      value;
+      unwrapErr() {
+        throw new Error("No error");
+      }
+      unwrap() {
+        return this.value;
+      }
+      isOk() {
+        return true;
+      }
+      isErr() {
+        return false;
+      }
+    };
+    Err = class {
+      constructor(error) {
+        this.error = error;
+      }
+      error;
+      unwrapErr() {
+        return this.error;
+      }
+      unwrap() {
+        throw new Error(this.error.message);
+      }
+      isOk() {
+        return false;
+      }
+      isErr() {
+        return true;
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/auth.js
+function toScVal(value) {
+  if (ScVal.is(value)) return value;
+  if (typeof value !== "object" || value === null) return null;
+  const ctor = value.constructor;
+  if (ctor?.schema?.name !== ScVal.schema.name) return null;
+  const toXdrObject = value.toXdrObject;
+  if (typeof toXdrObject !== "function") return null;
+  try {
+    return ScVal.fromXdr(ScVal.schema.encode(toXdrObject.call(value)));
+  } catch {
+    return null;
+  }
+}
+async function authorizeEntry(entry, signer, validUntilLedgerSeq, networkPassphrase, forAddress) {
+  if (entry.credentials.type === "sorobanCredentialsSourceAccount") {
+    return entry;
+  }
+  const credentials = entry.credentials;
+  const addrAuth = getAddressCredentials(credentials);
+  if (addrAuth === null) {
+    throw new Error(`unsupported credential type ${credentials.type}`);
+  }
+  const addresses = collectSignatureNodes(credentials).map(
+    (node) => Address.fromScAddress(node.address)
+  );
+  addresses.forEach(
+    (address) => assertNotMuxed(address, MUXED_CREDENTIAL_REASON)
+  );
+  if (forAddress !== void 0 && !addresses.some((address) => address.toString() === forAddress)) {
+    throw new Error(
+      `the authorization entry has no credential node for address ${forAddress}`
+    );
+  }
+  const preimage = buildAuthorizationEntryPreimage(
+    entry,
+    validUntilLedgerSeq,
+    networkPassphrase
+  );
+  const payload = hash(preimage.toXdr());
+  let signatureScVal;
+  let targetAddress = forAddress;
+  let sigResult = null;
+  if (typeof signer === "function") {
+    sigResult = await signer(preimage, Uint8Array.from(payload));
+  }
+  if (sigResult !== null && typeof sigResult === "object" && "signatureScVal" in sigResult) {
+    const candidate = sigResult.signatureScVal;
+    const asScVal = toScVal(candidate);
+    if (asScVal === null) {
+      throw new TypeError(
+        `signatureScVal must be an xdr.ScVal, got ${candidate === null ? "null" : typeof candidate}`
+      );
+    }
+    signatureScVal = asScVal;
+    targetAddress ??= sigResult.address;
+  } else {
+    let signature;
+    let publicKey;
+    if (typeof signer === "function") {
+      if (sigResult !== null && typeof sigResult === "object" && "signature" in sigResult) {
+        signature = sigResult.signature;
+        publicKey = sigResult.publicKey;
+      } else if (isUint8Array(sigResult)) {
+        signature = sigResult;
+        publicKey = targetAddress ?? Address.fromScAddress(addrAuth.address).toString();
+      } else {
+        throw new TypeError(
+          `SigningCallback must resolve to a Uint8Array, { signature, publicKey }, or { signatureScVal }; got ${sigResult === null ? "null" : typeof sigResult}`
+        );
+      }
+    } else {
+      signature = signer.sign(payload);
+      publicKey = signer.publicKey();
+    }
+    if (typeof publicKey !== "string") {
+      throw new TypeError(
+        `expected a public key string from the signer, got ${typeof publicKey}`
+      );
+    }
+    if (!isUint8Array(signature)) {
+      throw new TypeError(
+        `expected a Uint8Array signature from the signer, got ${signature === null ? "null" : typeof signature}`
+      );
+    }
+    if (!StrKey.isValidEd25519PublicKey(publicKey)) {
+      throw new TypeError(
+        StrKey.isValidContract(publicKey) || StrKey.isValidMuxedContract(publicKey) ? `cannot verify an Ed25519 signature against contract ${publicKey}; sign for a contract address with a callback returning { signatureScVal }, or with a custom \`authorizeEntry\` when signing through signAuthEntries` : `expected an Ed25519 public key (G...) to verify the signature against, got ${JSON.stringify(publicKey)}`
+      );
+    }
+    if (!Keypair.fromPublicKey(publicKey).verify(payload, signature)) {
+      throw new Error(`signature doesn't match payload`);
+    }
+    const sigScVal = nativeToScVal(
+      {
+        public_key: StrKey.decodeEd25519PublicKey(publicKey),
+        signature
+      },
+      {
+        type: {
+          public_key: ["symbol", null],
+          signature: ["symbol", null]
+        }
+      }
+    );
+    signatureScVal = ScVal.scvVec([sigScVal]);
+  }
+  const { credentials: signedCredentials, matched } = applyExpirationAndSignature(
+    credentials,
+    validUntilLedgerSeq,
+    signatureScVal,
+    payload,
+    targetAddress
+  );
+  if (matched === 0) {
+    throw new Error(
+      `the authorization entry has no credential node for address ${targetAddress}`
+    );
+  }
+  return new SorobanAuthorizationEntry({
+    credentials: signedCredentials,
+    rootInvocation: entry.rootInvocation
+  });
+}
+function buildAuthorizationEntryPreimage(entry, validUntilLedgerSeq, networkPassphrase) {
+  const credentials = entry.credentials;
+  const addrAuth = getAddressCredentials(credentials);
+  if (addrAuth === null) {
+    throw new Error(
+      `cannot build a signature payload for credential type ${credentials.type}`
+    );
+  }
+  const networkId = hash(networkPassphrase);
+  switch (credentials.type) {
+    // legacy address credentials are not address-bound
+    case "sorobanCredentialsAddress":
+      return HashIdPreimage.envelopeTypeSorobanAuthorization(
+        new HashIdPreimageSorobanAuthorization({
+          networkId,
+          nonce: addrAuth.nonce,
+          invocation: entry.rootInvocation,
+          signatureExpirationLedger: validUntilLedgerSeq
+        })
+      );
+    // ADDRESS_V2 and ADDRESS_WITH_DELEGATES bind the address into the signed
+    // payload via the WithAddress preimage (CAP-71)
+    case "sorobanCredentialsAddressV2":
+    case "sorobanCredentialsAddressWithDelegates":
+      return HashIdPreimage.envelopeTypeSorobanAuthorizationWithAddress(
+        new HashIdPreimageSorobanAuthorizationWithAddress({
+          networkId,
+          nonce: addrAuth.nonce,
+          invocation: entry.rootInvocation,
+          address: addrAuth.address,
+          signatureExpirationLedger: validUntilLedgerSeq
+        })
+      );
+    default:
+      throw new Error(`unsupported credential type ${credentials.type}`);
+  }
+}
+function getAddressCredentials(credentials) {
+  switch (credentials.type) {
+    case "sorobanCredentialsAddress":
+      return credentials.address;
+    case "sorobanCredentialsAddressV2":
+      return credentials.addressV2;
+    case "sorobanCredentialsAddressWithDelegates":
+      return credentials.addressWithDelegates.addressCredentials;
+    default:
+      return null;
+  }
+}
+function applyExpirationAndSignature(credentials, validUntilLedgerSeq, signature, payload, forAddress) {
+  const topAddr = getAddressCredentials(credentials);
+  if (topAddr === null) {
+    return { credentials, matched: 0 };
+  }
+  let matched = 0;
+  const topIsTarget = forAddress === void 0 || Address.fromScAddress(topAddr.address).toString() === forAddress;
+  if (topIsTarget) {
+    matched++;
+  }
+  const stored = topAddr.signatureExpirationLedger;
+  const keepOther = (other) => {
+    if (stored === validUntilLedgerSeq || !signaturePresent(other)) {
+      return true;
+    }
+    if (stored !== 0) {
+      return false;
+    }
+    const pairs = parseEd25519Signatures(other);
+    return pairs === null || pairs.every(
+      (pair) => Keypair.fromPublicKey(pair.publicKey).verify(payload, pair.signature)
+    );
+  };
+  const newTopAddr = new SorobanAddressCredentials({
+    address: topAddr.address,
+    nonce: topAddr.nonce,
+    signatureExpirationLedger: validUntilLedgerSeq,
+    signature: topIsTarget ? signature : carryOver(topAddr.signature, keepOther)
+  });
+  switch (credentials.type) {
+    case "sorobanCredentialsAddress":
+      return {
+        credentials: SorobanCredentials.sorobanCredentialsAddress(newTopAddr),
+        matched
+      };
+    case "sorobanCredentialsAddressV2":
+      return {
+        credentials: SorobanCredentials.sorobanCredentialsAddressV2(newTopAddr),
+        matched
+      };
+    case "sorobanCredentialsAddressWithDelegates": {
+      const withDelegates = credentials.addressWithDelegates;
+      const newDelegates = forAddress === void 0 && stored === validUntilLedgerSeq ? withDelegates.delegates : rebuildDelegatesWithSignature(
+        withDelegates.delegates,
+        forAddress,
+        signature,
+        keepOther,
+        () => {
+          matched++;
+        }
+      );
+      return {
+        credentials: SorobanCredentials.sorobanCredentialsAddressWithDelegates(
+          new SorobanAddressCredentialsWithDelegates({
+            addressCredentials: newTopAddr,
+            delegates: newDelegates
+          })
+        ),
+        matched
+      };
+    }
+    default:
+      return { credentials, matched };
+  }
+}
+function carryOver(signature, keep) {
+  return keep(signature) ? signature : ScVal.scvVoid();
+}
+function rebuildDelegatesWithSignature(delegates, forAddress, signature, keepOther, onMatch) {
+  return delegates.map((delegate) => {
+    const isMatch = forAddress !== void 0 && Address.fromScAddress(delegate.address).toString() === forAddress;
+    if (isMatch) {
+      onMatch();
+    }
+    return new SorobanDelegateSignature({
+      address: delegate.address,
+      signature: isMatch ? signature : carryOver(delegate.signature, keepOther),
+      nestedDelegates: rebuildDelegatesWithSignature(
+        delegate.nestedDelegates,
+        forAddress,
+        signature,
+        keepOther,
+        onMatch
+      )
+    });
+  });
+}
+function collectSignatureNodes(credentials) {
+  const addrAuth = getAddressCredentials(credentials);
+  if (addrAuth === null) {
+    return [];
+  }
+  const nodes = [
+    { address: addrAuth.address, signature: addrAuth.signature }
+  ];
+  if (credentials.type === "sorobanCredentialsAddressWithDelegates") {
+    const walk = (delegates) => {
+      delegates.forEach((delegate) => {
+        nodes.push({
+          address: delegate.address,
+          signature: delegate.signature
+        });
+        walk(delegate.nestedDelegates);
+      });
+    };
+    walk(credentials.addressWithDelegates.delegates);
+  }
+  return nodes;
+}
+function signaturePresent(signature) {
+  switch (signature.type) {
+    case "scvVoid":
+      return false;
+    case "scvVec":
+      return (signature.value ?? []).length > 0;
+    default:
+      return true;
+  }
+}
+function parseEd25519Signatures(signature) {
+  if (signature.type !== "scvVec") {
+    return null;
+  }
+  const parsed = [];
+  for (const element of signature.value ?? []) {
+    if (element.type !== "scvMap") {
+      return null;
+    }
+    let publicKey = null;
+    let sig = null;
+    for (const mapEntry of element.value ?? []) {
+      const { key, val } = mapEntry;
+      if (key.type !== "scvSymbol" || val.type !== "scvBytes") {
+        return null;
+      }
+      switch (key.value.toString()) {
+        case "public_key":
+          publicKey = val.value.value;
+          break;
+        case "signature":
+          sig = val.value.value;
+          break;
+        default:
+          return null;
+      }
+    }
+    if (publicKey === null || sig === null || publicKey.length !== 32 || sig.length !== 64) {
+      return null;
+    }
+    parsed.push({
+      publicKey: StrKey.encodeEd25519PublicKey(publicKey),
+      signature: sig
+    });
+  }
+  return parsed;
+}
+var MUXED_CREDENTIAL_REASON;
+var init_auth2 = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/base/auth.js"() {
+    init_uint8array_extras();
+    init_keypair();
+    init_strkey();
+    init_hashing();
+    init_address();
+    init_scval();
+    init_soroban_address_credentials();
+    init_hash_id_preimage_soroban_authorization_with_address();
+    init_hash_id_preimage_soroban_authorization();
+    init_soroban_address_credentials_with_delegates();
+    init_soroban_delegate_signature();
+    init_sc_val();
+    init_soroban_authorization_entry();
+    init_soroban_credentials();
+    init_hash_id_preimage();
+    MUXED_CREDENTIAL_REASON = "cannot sign authorization entries; use its base address";
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/contract/types.js
+var DEFAULT_TIMEOUT, NULL_ACCOUNT;
+var init_types2 = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/contract/types.js"() {
+    DEFAULT_TIMEOUT = 5 * 60;
+    NULL_ACCOUNT = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/contract/utils.js
+async function withExponentialBackoff(fn, keepWaitingIf, timeoutInSeconds, exponentialFactor = 1.5, verbose = false) {
+  const attempts = [];
+  let count = 0;
+  attempts.push(await fn());
+  if (!keepWaitingIf(attempts[attempts.length - 1])) return attempts;
+  const waitUntil = new Date(Date.now() + timeoutInSeconds * 1e3).valueOf();
+  let waitTime = 1e3;
+  let totalWaitTime = waitTime;
+  while (Date.now() < waitUntil && keepWaitingIf(attempts[attempts.length - 1])) {
+    count += 1;
+    if (verbose) {
+      console.info(
+        `Waiting ${waitTime}ms before trying again (bringing the total wait time to ${totalWaitTime}ms so far, of total ${timeoutInSeconds * 1e3}ms)`
+      );
+    }
+    await new Promise((res) => setTimeout(res, waitTime));
+    waitTime *= exponentialFactor;
+    if (new Date(Date.now() + waitTime).valueOf() > waitUntil) {
+      waitTime = waitUntil - Date.now();
+      if (verbose) {
+        console.info(`was gonna wait too long; new waitTime: ${waitTime}ms`);
+      }
+    }
+    totalWaitTime = waitTime + totalWaitTime;
+    attempts.push(await fn(attempts[attempts.length - 1]));
+    if (verbose && keepWaitingIf(attempts[attempts.length - 1])) {
+      console.info(
+        `${count}. Called ${fn}; ${attempts.length} prev attempts. Most recent: ${JSON.stringify(
+          attempts[attempts.length - 1],
+          null,
+          2
+        )}`
+      );
+    }
+  }
+  return attempts;
+}
+function implementsToString(obj) {
+  return typeof obj === "object" && obj !== null && "toString" in obj;
+}
+function parseWasmCustomSections(buffer) {
+  const sections = /* @__PURE__ */ new Map();
+  let offset = 0;
+  const read = (length) => {
+    if (offset + length > buffer.byteLength)
+      throw new Error("WASM read out of bounds");
+    const bytes = buffer.subarray(offset, offset + length);
+    offset += length;
+    return bytes;
+  };
+  function readVarUint32() {
+    let value = 0;
+    let shift = 0;
+    while (true) {
+      const byte = read(1)[0];
+      value |= (byte & 127) << shift;
+      if ((byte & 128) === 0) break;
+      if ((shift += 7) >= 32) throw new Error("Invalid WASM value");
+    }
+    return value >>> 0;
+  }
+  if ([...read(4)].join() !== "0,97,115,109")
+    throw new Error("Invalid WASM magic");
+  if ([...read(4)].join() !== "1,0,0,0")
+    throw new Error("Invalid WASM version");
+  const nameDecoder = new TextDecoder("utf-8", {
+    fatal: true,
+    ignoreBOM: true
+  });
+  while (offset < buffer.byteLength) {
+    const sectionId = read(1)[0];
+    const sectionLength = readVarUint32();
+    const start = offset;
+    if (sectionId === 0) {
+      const nameLen = readVarUint32();
+      if (nameLen > 0 && offset + nameLen <= start + sectionLength) {
+        const nameBytes = read(nameLen);
+        const payload = read(sectionLength - (offset - start));
+        try {
+          const name = nameDecoder.decode(nameBytes);
+          sections.set(name, (sections.get(name) || []).concat(payload));
+        } catch {
+        }
+      }
+    }
+    offset = start + sectionLength;
+  }
+  return sections;
+}
+function processSpecEntryStream(buffer) {
+  return decodeStream(ScSpecEntry, buffer);
+}
+async function getAccount(options, server) {
+  return options.publicKey ? server.getAccount(options.publicKey) : new Account(NULL_ACCOUNT, "0");
+}
+function pendingSigners(credentials, { includeSigned = false, includeDelegates = true } = {}) {
+  const addrAuth = getAddressCredentials(credentials);
+  if (addrAuth === null) return [];
+  const delegates = includeDelegates && credentials.type === "sorobanCredentialsAddressWithDelegates" ? credentials.addressWithDelegates.delegates : [];
+  return pendingAt(
+    addrAuth.address,
+    addrAuth.signature,
+    delegates,
+    includeSigned
+  );
+}
+var contractErrorPattern, pendingAt;
+var init_utils5 = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/contract/utils.js"() {
+    init_address();
+    init_account();
+    init_auth2();
+    init_types2();
+    init_xdr_value();
+    init_sc_spec_entry();
+    contractErrorPattern = /Error\(Contract, #(\d+)\)/;
+    pendingAt = (address, signature, delegates, includeSigned) => {
+      const self = includeSigned || !signaturePresent(signature) ? [Address.fromScAddress(address).toString()] : [];
+      if (address.type !== "scAddressTypeContract") return self;
+      return [
+        ...self,
+        ...delegates.flatMap(
+          (d) => pendingAt(d.address, d.signature, d.nestedDelegates, includeSigned)
+        )
+      ];
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/contract/wasm_spec_parser.js
+function specFromWasm(wasm) {
+  const customData = parseWasmCustomSections(wasm);
+  const xdrSections = customData.get("contractspecv0");
+  if (xdrSections && xdrSections.length > 1) {
+    throw new Error(
+      `Expected at most one 'contractspecv0' section in wasm, found ${xdrSections.length}`
+    );
+  }
+  if (!xdrSections || xdrSections[0].length === 0) {
+    throw new Error("Could not obtain contract spec from wasm");
+  }
+  return Uint8Array.from(xdrSections[0]);
+}
+var init_wasm_spec_parser = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/contract/wasm_spec_parser.js"() {
+    init_utils5();
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/contract/event_spec.js
+function events(entries) {
+  return entries.filter(
+    (entry) => entry.type === "scSpecEntryEventV0"
+  ).map((entry) => entry.value);
+}
+function findEvent(entries, name, occurrence = 0) {
+  if (!Number.isInteger(occurrence) || occurrence < 0) {
+    throw new Error(
+      `invalid occurrence for event ${name}: ${occurrence} (expected a non-negative integer)`
+    );
+  }
+  return events(entries).filter((e) => e.name.toString() === name)[occurrence];
+}
+function topicListParams(event) {
+  return event.params.filter(
+    (p) => p.location.value === ScSpecEventParamLocationV0.scSpecEventParamLocationTopicList.value
+  );
+}
+function dataParams(event) {
+  return event.params.filter(
+    (p) => p.location.value === ScSpecEventParamLocationV0.scSpecEventParamLocationData.value
+  );
+}
+function prefixTopicText(topic) {
+  switch (topic.type) {
+    case "scvSymbol":
+    case "scvString":
+      return topic.value.toString();
+    default:
+      return void 0;
+  }
+}
+function matchesTopics(event, topics, topicTexts) {
+  const prefixTopics = event.prefixTopics;
+  if (topics.length < prefixTopics.length) {
+    return void 0;
+  }
+  for (let i = 0; i < prefixTopics.length; i++) {
+    if (topicTexts[i] !== prefixTopics[i].toString()) {
+      return void 0;
+    }
+  }
+  const tlParams = topicListParams(event);
+  if (topics.length < prefixTopics.length + tlParams.length) {
+    return void 0;
+  }
+  return tlParams;
+}
+function parseEvent(spec, entries, topics, data) {
+  let topicVals;
+  let dataVal;
+  try {
+    topicVals = topics.map(
+      (t) => typeof t === "string" ? ScVal.fromXdr(t, "base64") : t
+    );
+    dataVal = typeof data === "string" ? ScVal.fromXdr(data, "base64") : data;
+  } catch {
+    return void 0;
+  }
+  const specEvents = events(entries);
+  let loose;
+  const topicTexts = topicVals.map(prefixTopicText);
+  for (const event of specEvents) {
+    const tlParams = matchesTopics(event, topicVals, topicTexts);
+    if (!tlParams) {
+      continue;
+    }
+    const dParams = dataParams(event);
+    const dataPairs = [];
+    let exact = true;
+    switch (event.dataFormat.name) {
+      case "scSpecEventDataFormatSingleValue": {
+        const param = dParams[0];
+        if (param) {
+          dataPairs.push([param, dataVal]);
+        } else if (dataVal.type !== "scvVoid") {
+          exact = false;
+        }
+        break;
+      }
+      case "scSpecEventDataFormatVec": {
+        if (dataVal.type !== "scvVec") {
+          continue;
+        }
+        const vec = dataVal.value ?? [];
+        if (vec.length < dParams.length) {
+          continue;
+        }
+        exact = vec.length === dParams.length;
+        dParams.forEach((param, i) => {
+          dataPairs.push([param, vec[i]]);
+        });
+        break;
+      }
+      case "scSpecEventDataFormatMap": {
+        if (dataVal.type !== "scvMap") {
+          continue;
+        }
+        const map = dataVal.value ?? [];
+        let missingRequired = false;
+        for (const param of dParams) {
+          const name = param.name.toString();
+          const entry = map.find(
+            (e) => e.key.type === "scvSymbol" && e.key.value.toString() === name
+          );
+          if (entry) {
+            dataPairs.push([param, entry.val]);
+          } else if (
+            // A sparse map leaves out void values, so only a param that can
+            // hold void may be missing.
+            param.type.type !== "scSpecTypeOption" && param.type.type !== "scSpecTypeVoid" && param.type.type !== "scSpecTypeVal"
+          ) {
+            missingRequired = true;
+            break;
+          }
+        }
+        if (missingRequired) {
+          continue;
+        }
+        exact = dataPairs.length === map.length;
+        break;
+      }
+      default: {
+        const unhandled = event.dataFormat.name;
+        throw new Error(`unknown event data format: ${unhandled}`);
+      }
+    }
+    if (topicVals.length !== event.prefixTopics.length + tlParams.length) {
+      exact = false;
+    }
+    if (exact) {
+      const parsed = decodeEvent(spec, event, tlParams, topicVals, dataPairs);
+      if (parsed) {
+        return parsed;
+      }
+    } else {
+      (loose ??= []).push([event, tlParams, dataPairs]);
+    }
+  }
+  for (const [event, tlParams, dataPairs] of loose ?? []) {
+    const parsed = decodeEvent(spec, event, tlParams, topicVals, dataPairs);
+    if (parsed) {
+      return parsed;
+    }
+  }
+  return void 0;
+}
+function decodeEvent(spec, event, tlParams, topicVals, dataPairs) {
+  try {
+    const prefixLen = event.prefixTopics.length;
+    const dataOut = /* @__PURE__ */ Object.create(null);
+    tlParams.forEach((param, i) => {
+      const val = topicVals[prefixLen + i];
+      dataOut[param.name.toString()] = spec.scValToNative(val, param.type);
+    });
+    dataPairs.forEach(([param, val]) => {
+      dataOut[param.name.toString()] = spec.scValToNative(val, param.type);
+    });
+    return {
+      name: event.name.toString(),
+      data: dataOut
+    };
+  } catch {
+    return void 0;
+  }
+}
+function eventTopicFilter(spec, entries, name, topicValues, occurrence = 0) {
+  const event = findEvent(entries, name, occurrence);
+  if (!event) {
+    throw new Error(
+      occurrence > 0 ? `no such event: ${name} (occurrence ${occurrence})` : `no such event: ${name}`
+    );
+  }
+  const filter = event.prefixTopics.map(
+    (topic) => ScVal.scvSymbol(topic.toString()).toXdr("base64")
+  );
+  topicListParams(event).forEach((param) => {
+    const paramName = param.name.toString();
+    if (topicValues && Object.prototype.hasOwnProperty.call(topicValues, paramName)) {
+      const scVal = spec.nativeToScVal(topicValues[paramName], param.type);
+      filter.push(scVal.toXdr("base64"));
+    } else {
+      filter.push("*");
+    }
+  });
+  return filter;
+}
+var init_event_spec = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/contract/event_spec.js"() {
+    init_sc_spec_event_param_location_v0();
+    init_sc_val();
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/contract/spec.js
+function enumToJsonSchema(udt) {
+  const description = udt.doc.toString();
+  const cases = udt.cases;
+  const oneOf = [];
+  cases.forEach((aCase) => {
+    const title = aCase.name.toString();
+    const desc = aCase.doc.toString();
+    oneOf.push({
+      description: desc,
+      title,
+      enum: [aCase.value],
+      type: "number"
+    });
+  });
+  const res = { oneOf };
+  if (description.length > 0) {
+    res.description = description;
+  }
+  return res;
+}
+function isNumeric2(field2) {
+  return /^\d+$/.test(field2.name.toString());
+}
+function readObj(args, input) {
+  const inputName = input.name.toString();
+  const entry = Object.entries(args).find(([name]) => name === inputName);
+  if (!entry) {
+    throw new Error(`Missing field ${inputName}`);
+  }
+  return entry[1];
+}
+function findCase(name) {
+  return function matches(entry) {
+    switch (entry.type) {
+      case "scSpecUdtUnionCaseTupleV0": {
+        const tuple = entry.value;
+        return tuple.name.toString() === name;
+      }
+      case "scSpecUdtUnionCaseVoidV0": {
+        const voidCase = entry.value;
+        return voidCase.name.toString() === name;
+      }
+      default:
+        return false;
+    }
+  };
+}
+function plainAddress(address) {
+  assertNotMuxed(
+    address,
+    "is not allowed for an Address parameter; the parameter must be MuxedAddress"
+  );
+  return address;
+}
+function stringToScVal(str, ty) {
+  switch (ty) {
+    case "scSpecTypeString":
+      return ScVal.scvString(str);
+    case "scSpecTypeSymbol":
+      return ScVal.scvSymbol(str);
+    case "scSpecTypeAddress":
+      return plainAddress(Address.fromString(str)).toScVal();
+    case "scSpecTypeMuxedAddress":
+      return Address.fromString(str).toScVal();
+    case "scSpecTypeU64":
+      return new XdrLargeInt("u64", str).toScVal();
+    case "scSpecTypeI64":
+      return new XdrLargeInt("i64", str).toScVal();
+    case "scSpecTypeU128":
+      return new XdrLargeInt("u128", str).toScVal();
+    case "scSpecTypeI128":
+      return new XdrLargeInt("i128", str).toScVal();
+    case "scSpecTypeU256":
+      return new XdrLargeInt("u256", str).toScVal();
+    case "scSpecTypeI256":
+      return new XdrLargeInt("i256", str).toScVal();
+    case "scSpecTypeBytes":
+    case "scSpecTypeBytesN":
+      return ScVal.scvBytes(new ScBytes(base64ToUint8Array(str)));
+    case "scSpecTypeTimepoint": {
+      return ScVal.scvTimepoint(Uint64(str));
+    }
+    case "scSpecTypeDuration": {
+      return ScVal.scvDuration(Uint64(str));
+    }
+    default:
+      throw new TypeError(`invalid type ${ty} specified for string value`);
+  }
+}
+function typeRef(typeDef) {
+  let ref;
+  switch (typeDef.type) {
+    case "scSpecTypeVal": {
+      ref = "Val";
+      break;
+    }
+    case "scSpecTypeBool": {
+      return { type: "boolean" };
+    }
+    case "scSpecTypeVoid": {
+      return { type: "null" };
+    }
+    case "scSpecTypeError": {
+      ref = "Error";
+      break;
+    }
+    case "scSpecTypeU32": {
+      ref = "U32";
+      break;
+    }
+    case "scSpecTypeI32": {
+      ref = "I32";
+      break;
+    }
+    case "scSpecTypeU64": {
+      ref = "U64";
+      break;
+    }
+    case "scSpecTypeI64": {
+      ref = "I64";
+      break;
+    }
+    case "scSpecTypeTimepoint": {
+      ref = "Timepoint";
+      break;
+    }
+    case "scSpecTypeDuration": {
+      ref = "Duration";
+      break;
+    }
+    case "scSpecTypeU128": {
+      ref = "U128";
+      break;
+    }
+    case "scSpecTypeI128": {
+      ref = "I128";
+      break;
+    }
+    case "scSpecTypeU256": {
+      ref = "U256";
+      break;
+    }
+    case "scSpecTypeI256": {
+      ref = "I256";
+      break;
+    }
+    case "scSpecTypeBytes": {
+      ref = "DataUrl";
+      break;
+    }
+    case "scSpecTypeString": {
+      ref = "ScString";
+      break;
+    }
+    case "scSpecTypeSymbol": {
+      ref = "ScSymbol";
+      break;
+    }
+    case "scSpecTypeAddress": {
+      ref = "Address";
+      break;
+    }
+    case "scSpecTypeMuxedAddress": {
+      ref = "MuxedAddress";
+      break;
+    }
+    case "scSpecTypeOption": {
+      const opt = typeDef.value;
+      return typeRef(opt.valueType);
+    }
+    case "scSpecTypeResult": {
+      const result = typeDef.value;
+      return typeRef(result.okType);
+    }
+    case "scSpecTypeVec": {
+      const arr = typeDef.value;
+      const reference = typeRef(arr.elementType);
+      return {
+        type: "array",
+        items: reference
+      };
+    }
+    case "scSpecTypeMap": {
+      const map = typeDef.value;
+      const items = [typeRef(map.keyType), typeRef(map.valueType)];
+      return {
+        type: "array",
+        items: {
+          type: "array",
+          items,
+          minItems: 2,
+          maxItems: 2
+        }
+      };
+    }
+    case "scSpecTypeTuple": {
+      const tuple = typeDef.value;
+      const minItems = tuple.valueTypes.length;
+      const maxItems = minItems;
+      const items = tuple.valueTypes.map(typeRef);
+      return { type: "array", items, minItems, maxItems };
+    }
+    case "scSpecTypeBytesN": {
+      const arr = typeDef.value;
+      return {
+        $ref: "#/definitions/DataUrl",
+        maxLength: arr.n
+      };
+    }
+    case "scSpecTypeUdt": {
+      const udt = typeDef.value;
+      ref = udt.name.toString();
+      break;
+    }
+  }
+  return { $ref: `#/definitions/${ref}` };
+}
+function isRequired(typeDef) {
+  return typeDef.type !== "scSpecTypeOption";
+}
+function argsAndRequired(input) {
+  const properties = {};
+  const required = [];
+  input.forEach((arg) => {
+    const aType = arg.type;
+    const name = arg.name.toString();
+    properties[name] = typeRef(aType);
+    if (isRequired(aType)) {
+      required.push(name);
+    }
+  });
+  const res = { properties };
+  if (required.length > 0) {
+    res.required = required;
+  }
+  return res;
+}
+function structToJsonSchema(udt) {
+  const fields = udt.fields;
+  if (fields.some(isNumeric2)) {
+    if (!fields.every(isNumeric2)) {
+      throw new Error(
+        "mixed numeric and non-numeric field names are not allowed"
+      );
+    }
+    const items = fields.map((_, i) => typeRef(fields[i].type));
+    return {
+      type: "array",
+      items,
+      minItems: fields.length,
+      maxItems: fields.length
+    };
+  }
+  const description = udt.doc.toString();
+  const { properties, required } = argsAndRequired(fields);
+  return {
+    description,
+    properties,
+    required,
+    additionalProperties: false,
+    type: "object"
+  };
+}
+function functionToJsonSchema(func) {
+  const { properties, required } = argsAndRequired(func.inputs);
+  const args = {
+    additionalProperties: false,
+    properties,
+    type: "object"
+  };
+  if (required?.length > 0) {
+    args.required = required;
+  }
+  const input = {
+    properties: {
+      args
+    }
+  };
+  const outputs = func.outputs;
+  const output = outputs.length > 0 ? typeRef(outputs[0]) : typeRef(ScSpecTypeDef.scSpecTypeVoid());
+  const description = func.doc.toString();
+  if (description.length > 0) {
+    input.description = description;
+  }
+  input.additionalProperties = false;
+  output.additionalProperties = false;
+  return {
+    input,
+    output
+  };
+}
+function unionToJsonSchema(udt) {
+  const description = udt.doc.toString();
+  const cases = udt.cases;
+  const oneOf = [];
+  cases.forEach((aCase) => {
+    switch (aCase.type) {
+      case "scSpecUdtUnionCaseVoidV0": {
+        const c = aCase.value;
+        const title = c.name.toString();
+        oneOf.push({
+          type: "object",
+          title,
+          properties: {
+            tag: title
+          },
+          additionalProperties: false,
+          required: ["tag"]
+        });
+        break;
+      }
+      case "scSpecUdtUnionCaseTupleV0": {
+        const c = aCase.value;
+        const title = c.name.toString();
+        oneOf.push({
+          type: "object",
+          title,
+          properties: {
+            tag: title,
+            values: {
+              type: "array",
+              items: c.type.map(typeRef)
+            }
+          },
+          required: ["tag", "values"],
+          additionalProperties: false
+        });
+      }
+    }
+  });
+  const res = {
+    oneOf
+  };
+  if (description.length > 0) {
+    res.description = description;
+  }
+  return res;
+}
+var PRIMITIVE_DEFINITONS, FUNCTION_ENTRY_TYPES, UDT_ENTRY_TYPES, Spec;
+var init_spec = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/contract/spec.js"() {
+    init_base64();
+    init_xdr();
+    init_address();
+    init_scval();
+    init_contract();
+    init_numbers();
+    init_rust_result();
+    init_utils5();
+    init_wasm_spec_parser();
+    init_event_spec();
+    init_xdr_large_int();
+    init_sc_spec_type_def();
+    init_sc_spec_entry();
+    init_sc_val();
+    init_sc_bytes();
+    PRIMITIVE_DEFINITONS = {
+      U32: {
+        type: "integer",
+        minimum: 0,
+        maximum: 4294967295
+      },
+      I32: {
+        type: "integer",
+        minimum: -2147483648,
+        maximum: 2147483647
+      },
+      U64: {
+        type: "string",
+        pattern: "^([1-9][0-9]*|0)$",
+        minLength: 1,
+        maxLength: 20
+        // 64-bit max value has 20 digits
+      },
+      Timepoint: {
+        type: "string",
+        pattern: "^([1-9][0-9]*|0)$",
+        minLength: 1,
+        maxLength: 20
+        // 64-bit max value has 20 digits
+      },
+      Duration: {
+        type: "string",
+        pattern: "^([1-9][0-9]*|0)$",
+        minLength: 1,
+        maxLength: 20
+        // 64-bit max value has 20 digits
+      },
+      I64: {
+        type: "string",
+        pattern: "^(-?[1-9][0-9]*|0)$",
+        minLength: 1,
+        maxLength: 21
+        // Includes additional digit for the potential '-'
+      },
+      U128: {
+        type: "string",
+        pattern: "^([1-9][0-9]*|0)$",
+        minLength: 1,
+        maxLength: 39
+        // 128-bit max value has 39 digits
+      },
+      I128: {
+        type: "string",
+        pattern: "^(-?[1-9][0-9]*|0)$",
+        minLength: 1,
+        maxLength: 40
+        // Includes additional digit for the potential '-'
+      },
+      U256: {
+        type: "string",
+        pattern: "^([1-9][0-9]*|0)$",
+        minLength: 1,
+        maxLength: 78
+        // 256-bit max value has 78 digits
+      },
+      I256: {
+        type: "string",
+        pattern: "^(-?[1-9][0-9]*|0)$",
+        minLength: 1,
+        maxLength: 79
+        // Includes additional digit for the potential '-'
+      },
+      Address: {
+        type: "string",
+        format: "address",
+        description: "Address can be a public key or contract id"
+      },
+      MuxedAddress: {
+        type: "string",
+        format: "address",
+        description: "Account or contract address, optionally muxed: an M address (G address plus ID) or W address (C address plus ID)"
+      },
+      ScString: {
+        type: "string",
+        description: "ScString is a string"
+      },
+      ScSymbol: {
+        type: "string",
+        description: "ScSymbol is a string"
+      },
+      DataUrl: {
+        type: "string",
+        pattern: "^(?:[A-Za-z0-9+\\/]{4})*(?:[A-Za-z0-9+\\/]{2}==|[A-Za-z0-9+\\/]{3}=)?$"
+      }
+    };
+    FUNCTION_ENTRY_TYPES = /* @__PURE__ */ new Set([
+      "scSpecEntryFunctionV0"
+    ]);
+    UDT_ENTRY_TYPES = /* @__PURE__ */ new Set([
+      "scSpecEntryUdtEnumV0",
+      "scSpecEntryUdtStructV0",
+      "scSpecEntryUdtUnionV0"
+    ]);
+    Spec = class _Spec {
+      /**
+       * The XDR spec entries.
+       */
+      entries = [];
+      /**
+       * Generates a Spec instance from the contract's wasm binary.
+       *
+       * @param wasm - The contract's wasm binary as a Uint8Array.
+       * @returns A Promise that resolves to a Spec instance.
+       * @throws If the contract spec cannot be obtained from the provided wasm binary.
+       * @throws If the wasm binary has more than one `contractspecv0` section.
+       */
+      static fromWasm(wasm) {
+        const spec = specFromWasm(wasm);
+        return new _Spec(spec);
+      }
+      /**
+       * Generates a Spec instance from contract specs in any of the following forms:
+       * - An XDR encoded stream of ScSpecEntry entries, the format of the spec
+       *   stored inside Wasm files.
+       * - A base64 XDR encoded stream of ScSpecEntry entries.
+       * - An array of ScSpecEntry.
+       * - An array of base64 XDR encoded ScSpecEntry.
+       *
+       * @returns A Promise that resolves to a Client instance.
+       * @throws If the contract spec cannot be obtained from the provided wasm binary.
+       */
+      constructor(entries) {
+        if (entries instanceof Uint8Array) {
+          this.entries = processSpecEntryStream(entries);
+        } else if (typeof entries === "string") {
+          this.entries = processSpecEntryStream(base64ToUint8Array(entries));
+        } else {
+          if (entries.length === 0) {
+            throw new Error("Contract spec must have at least one entry");
+          }
+          const entry = entries[0];
+          if (typeof entry === "string") {
+            this.entries = entries.map(
+              (s) => ScSpecEntry.fromXdr(s, "base64")
+            );
+          } else {
+            this.entries = entries;
+          }
+        }
+      }
+      /**
+       * Gets the XDR functions from the spec.
+       * @returns all contract functions
+       */
+      funcs() {
+        return this.entries.filter((entry) => entry.type === "scSpecEntryFunctionV0").map((entry) => entry.value);
+      }
+      /**
+       * Gets the XDR function spec for the given function name.
+       *
+       * @param name - the name of the function
+       * @returns the function spec
+       *
+       * @throws if no function with the given name exists
+       */
+      getFunc(name) {
+        const entry = this.findEntryOfType(name, FUNCTION_ENTRY_TYPES);
+        if (entry.type !== "scSpecEntryFunctionV0") {
+          throw new Error(`${name} is not a function`);
+        }
+        return entry.value;
+      }
+      /**
+       * Converts native JS arguments to ScVals for calling a contract function.
+       *
+       * @param name - the name of the function
+       * @param args - the arguments object
+       * @returns the converted arguments
+       *
+       * @throws if argument is missing or incorrect type
+       *
+       * @example
+       * ```ts
+       * const args = {
+       *   arg1: 'value1',
+       *   arg2: 1234
+       * };
+       * const scArgs = contractSpec.funcArgsToScVals('funcName', args);
+       * ```
+       */
+      funcArgsToScVals(name, args) {
+        const fn = this.getFunc(name);
+        return fn.inputs.map(
+          (input) => this.nativeToScVal(readObj(args, input), input.type)
+        );
+      }
+      /**
+       * Converts the result ScVal of a function call to a native JS value.
+       *
+       * @param name - the name of the function
+       * @param val_or_base64 - the result ScVal or base64 encoded string
+       * @returns the converted native value
+       *
+       * @throws if return type mismatch or invalid input
+       *
+       * @example
+       * ```ts
+       * const resultScv = 'AAA=='; // Base64 encoded ScVal
+       * const result = contractSpec.funcResToNative('funcName', resultScv);
+       * ```
+       */
+      funcResToNative(name, val_or_base64) {
+        const val = typeof val_or_base64 === "string" ? ScVal.fromXdr(val_or_base64, "base64") : val_or_base64;
+        const func = this.getFunc(name);
+        const outputs = func.outputs;
+        if (outputs.length === 0) {
+          if (val.type !== "scvVoid") {
+            throw new Error(`Expected void, got ${val.type}`);
+          }
+          return null;
+        }
+        if (outputs.length > 1) {
+          throw new Error(`Multiple outputs not supported`);
+        }
+        const output = outputs[0];
+        if (output.type === "scSpecTypeResult") {
+          if (val.type === "scvError") {
+            return new Err({
+              message: uint8ArrayToBase64(val.value.toXdr())
+            });
+          }
+          return new Ok(this.scValToNative(val, output.value.okType));
+        }
+        return this.scValToNative(val, output);
+      }
+      /**
+       * Finds the XDR spec entry for the given name.
+       *
+       * @param name - the name to find
+       * @returns the entry
+       *
+       * @throws if no entry with the given name exists
+       */
+      findEntry(name) {
+        const entry = this.entries.find((e) => {
+          if (e.type === "scSpecEntryFunctionV0") {
+            return e.value.name.toString() === name;
+          }
+          return e.value.name.toString() === name;
+        });
+        if (!entry) {
+          throw new Error(`no such entry: ${name}`);
+        }
+        return entry;
+      }
+      // A function, a UDT and an event can share a name. Without an entry of the
+      // wanted kind, fall back to findEntry so the callers keep their errors.
+      findEntryOfType(name, types) {
+        return this.entries.find(
+          (e) => types.has(e.type) && e.value.name.toString() === name
+        ) ?? this.findEntry(name);
+      }
+      /**
+       * Converts a native JS value to an ScVal based on the given type.
+       *
+       * @param val - the native JS value
+       * @param ty - the expected type
+       * @returns the converted ScVal
+       *
+       * @throws if value cannot be converted to the given type
+       */
+      nativeToScVal(val, ty) {
+        if (typeof val === "function") {
+          throw new TypeError(`failed to convert typeof function (${val})`);
+        }
+        const tyType = ty.type;
+        if (tyType === "scSpecTypeUdt") {
+          const udt = ty.value;
+          return this.nativeToUdt(val, udt.name.toString());
+        }
+        if (tyType === "scSpecTypeOption") {
+          const opt = ty.value;
+          if (val === null || val === void 0) {
+            return ScVal.scvVoid();
+          }
+          return this.nativeToScVal(val, opt.valueType);
+        }
+        if (tyType === "scSpecTypeVal") {
+          return nativeToScVal(val);
+        }
+        switch (typeof val) {
+          case "object": {
+            if (val === null) {
+              switch (tyType) {
+                case "scSpecTypeVoid":
+                  return ScVal.scvVoid();
+                default:
+                  throw new TypeError(
+                    `Type ${ty} was not void, but value was null`
+                  );
+              }
+            }
+            if (ScVal.is(val)) {
+              return val;
+            }
+            if (val instanceof Address || val instanceof Contract) {
+              const address = val instanceof Contract ? val.address() : val;
+              switch (ty.type) {
+                case "scSpecTypeAddress":
+                  return plainAddress(address).toScVal();
+                case "scSpecTypeMuxedAddress":
+                  return address.toScVal();
+                default:
+                  throw new TypeError(
+                    `Type ${ty} was not address, but value was Address`
+                  );
+              }
+            }
+            if (val instanceof Uint8Array) {
+              const copy = Uint8Array.from(val);
+              switch (tyType) {
+                case "scSpecTypeBytesN": {
+                  const bytesN = ty.value;
+                  if (copy.length !== bytesN.n) {
+                    throw new TypeError(
+                      `expected ${bytesN.n} bytes, but got ${copy.length}`
+                    );
+                  }
+                  return ScVal.scvBytes(new ScBytes(copy));
+                }
+                case "scSpecTypeBytes":
+                  return ScVal.scvBytes(new ScBytes(copy));
+                default:
+                  throw new TypeError(
+                    `invalid type (${ty}) specified for Bytes and BytesN`
+                  );
+              }
+            }
+            if (Array.isArray(val)) {
+              switch (tyType) {
+                case "scSpecTypeVec": {
+                  const vec = ty.value;
+                  const elementType = vec.elementType;
+                  return ScVal.scvVec(
+                    val.map((v) => this.nativeToScVal(v, elementType))
+                  );
+                }
+                case "scSpecTypeTuple": {
+                  const tup = ty.value;
+                  const valTypes = tup.valueTypes;
+                  if (val.length !== valTypes.length) {
+                    throw new TypeError(
+                      `Tuple expects ${valTypes.length} values, but ${val.length} were provided`
+                    );
+                  }
+                  return ScVal.scvVec(
+                    val.map((v, i) => this.nativeToScVal(v, valTypes[i]))
+                  );
+                }
+                case "scSpecTypeMap": {
+                  const map = ty.value;
+                  const keyType = map.keyType;
+                  const valueType = map.valueType;
+                  return ScVal.scvMap(
+                    val.map((entry) => {
+                      const key = this.nativeToScVal(entry[0], keyType);
+                      const mapVal = this.nativeToScVal(entry[1], valueType);
+                      return new ScMapEntry({ key, val: mapVal });
+                    })
+                  );
+                }
+                default:
+                  throw new TypeError(
+                    `Type ${ty} was not vec, but value was Array`
+                  );
+              }
+            }
+            if (val instanceof Map) {
+              if (tyType !== "scSpecTypeMap") {
+                throw new TypeError(`Type ${ty} was not map, but value was Map`);
+              }
+              const scMap = ty.value;
+              const map = val;
+              const entries = [];
+              const values = map.entries();
+              let res = values.next();
+              while (!res.done) {
+                const [k, v] = res.value;
+                const key = this.nativeToScVal(k, scMap.keyType);
+                const mapval = this.nativeToScVal(v, scMap.valueType);
+                entries.push(new ScMapEntry({ key, val: mapval }));
+                res = values.next();
+              }
+              return ScVal.scvMap(entries);
+            }
+            const proto = Object.getPrototypeOf(val);
+            if (proto !== Object.prototype && proto !== null) {
+              throw new TypeError(
+                `cannot interpret ${val.constructor?.name} value as ScVal (${JSON.stringify(val)})`
+              );
+            }
+            throw new TypeError(
+              `Received object ${val}  did not match the provided type ${ty}`
+            );
+          }
+          case "number":
+          case "bigint": {
+            switch (tyType) {
+              case "scSpecTypeU32":
+                if (BigInt(val) < BigInt(Uint32.MIN_VALUE) || BigInt(val) > BigInt(Uint32.MAX_VALUE)) {
+                  throw new RangeError(`Value ${val} is out of range for U32`);
+                }
+                return ScVal.scvU32(Number(val));
+              case "scSpecTypeI32":
+                if (BigInt(val) < BigInt(Int32.MIN_VALUE) || BigInt(val) > BigInt(Int32.MAX_VALUE)) {
+                  throw new RangeError(`Value ${val} is out of range for I32`);
+                }
+                return ScVal.scvI32(Number(val));
+              case "scSpecTypeU64":
+              case "scSpecTypeI64":
+              case "scSpecTypeU128":
+              case "scSpecTypeI128":
+              case "scSpecTypeU256":
+              case "scSpecTypeI256":
+              case "scSpecTypeTimepoint":
+              case "scSpecTypeDuration": {
+                const intType = tyType.substring(10).toLowerCase();
+                return new XdrLargeInt(intType, val).toScVal();
+              }
+              default:
+                throw new TypeError(`invalid type (${ty}) specified for integer`);
+            }
+          }
+          case "string":
+            return stringToScVal(val, tyType);
+          case "boolean": {
+            if (tyType !== "scSpecTypeBool") {
+              throw TypeError(`Type ${ty} was not bool, but value was bool`);
+            }
+            return ScVal.scvBool(val);
+          }
+          case "undefined": {
+            if (!ty) {
+              return ScVal.scvVoid();
+            }
+            switch (tyType) {
+              case "scSpecTypeVoid":
+                return ScVal.scvVoid();
+              default:
+                throw new TypeError(
+                  `Type ${ty} was not void, but value was undefined`
+                );
+            }
+          }
+          default:
+            throw new TypeError(`failed to convert typeof ${typeof val} (${val})`);
+        }
+      }
+      nativeToUdt(val, name) {
+        const entry = this.findEntryOfType(name, UDT_ENTRY_TYPES);
+        switch (entry.type) {
+          case "scSpecEntryUdtEnumV0":
+            if (typeof val !== "number") {
+              throw new TypeError(
+                `expected number for enum ${name}, but got ${typeof val}`
+              );
+            }
+            return this.nativeToEnum(val, entry.value);
+          case "scSpecEntryUdtStructV0":
+            return this.nativeToStruct(val, entry.value);
+          case "scSpecEntryUdtUnionV0":
+            return this.nativeToUnion(val, entry.value);
+          default:
+            throw new Error(`failed to parse udt ${name}`);
+        }
+      }
+      nativeToUnion(val, union_) {
+        const entryName = val.tag;
+        const caseFound = union_.cases.find((entry) => {
+          return entry.value.name.toString() === entryName;
+        });
+        if (!caseFound) {
+          throw new TypeError(`no such enum entry: ${entryName} in ${union_}`);
+        }
+        const key = ScVal.scvSymbol(entryName);
+        switch (caseFound.type) {
+          case "scSpecUdtUnionCaseVoidV0": {
+            return ScVal.scvVec([key]);
+          }
+          case "scSpecUdtUnionCaseTupleV0": {
+            const types = caseFound.value.type;
+            if (Array.isArray(val.values)) {
+              if (val.values.length !== types.length) {
+                throw new TypeError(
+                  `union ${union_} expects ${types.length} values, but got ${val.values.length}`
+                );
+              }
+              const scvals = val.values.map(
+                (v, i) => this.nativeToScVal(v, types[i])
+              );
+              scvals.unshift(key);
+              return ScVal.scvVec(scvals);
+            }
+            throw new Error(`failed to parse union case ${caseFound} with ${val}`);
+          }
+          default:
+            throw new Error(`failed to parse union ${union_} with ${val}`);
+        }
+      }
+      nativeToStruct(val, struct2) {
+        const fields = struct2.fields;
+        if (fields.some(isNumeric2)) {
+          if (!fields.every(isNumeric2)) {
+            throw new Error(
+              "mixed numeric and non-numeric field names are not allowed"
+            );
+          }
+          return ScVal.scvVec(
+            fields.map(
+              (_, i) => this.nativeToScVal(val[i], fields[i].type)
+            )
+          );
+        }
+        return ScVal.scvMap(
+          fields.map((field2) => {
+            const name = field2.name.toString();
+            const fieldVal = val[name];
+            const isInherited = typeof fieldVal === "function" && fieldVal === Reflect.get(Object.prototype, name) && !Object.hasOwn(val, name);
+            return new ScMapEntry({
+              key: this.nativeToScVal(name, ScSpecTypeDef.scSpecTypeSymbol()),
+              val: this.nativeToScVal(
+                isInherited ? void 0 : fieldVal,
+                field2.type
+              )
+            });
+          })
+        );
+      }
+      nativeToEnum(val, enum_) {
+        if (enum_.cases.some((entry) => entry.value === val)) {
+          return ScVal.scvU32(val);
+        }
+        throw new TypeError(`no such enum entry: ${val} in ${enum_}`);
+      }
+      /**
+       * Converts an base64 encoded ScVal back to a native JS value based on the given type.
+       *
+       * @param scv - the base64 encoded ScVal
+       * @param typeDef - the expected type
+       * @returns the converted native JS value
+       *
+       * @throws if ScVal cannot be converted to the given type
+       */
+      scValStrToNative(scv, typeDef) {
+        return this.scValToNative(ScVal.fromXdr(scv, "base64"), typeDef);
+      }
+      /**
+       * Converts an ScVal back to a native JS value based on the given type.
+       *
+       * @param scv - the ScVal
+       * @param typeDef - the expected type
+       * @returns the converted native JS value
+       *
+       * @throws if ScVal cannot be converted to the given type
+       */
+      scValToNative(scv, typeDef) {
+        const tyType = typeDef.type;
+        if (tyType === "scSpecTypeOption") {
+          switch (scv.type) {
+            case "scvVoid":
+              return null;
+            default:
+              return this.scValToNative(scv, typeDef.value.valueType);
+          }
+        }
+        if (tyType === "scSpecTypeUdt") {
+          return this.scValUdtToNative(scv, typeDef.value);
+        }
+        if (tyType === "scSpecTypeVal") {
+          return scValToNative(scv);
+        }
+        switch (scv.type) {
+          case "scvVoid":
+            return null;
+          // these can be converted to bigints directly
+          case "scvU64":
+          case "scvI64":
+          case "scvTimepoint":
+          case "scvDuration":
+          // these can be parsed by internal abstractions note that this can also
+          // handle the above two cases, but it's not as efficient (another
+          // type-check, parsing, etc.)
+          case "scvU128":
+          case "scvI128":
+          case "scvU256":
+          case "scvI256":
+            return scValToBigInt(scv);
+          case "scvVec": {
+            if (tyType === "scSpecTypeVec") {
+              const vec = typeDef.value;
+              return (scv.value ?? []).map(
+                (elm) => this.scValToNative(elm, vec.elementType)
+              );
+            }
+            if (tyType === "scSpecTypeTuple") {
+              const tuple = typeDef.value;
+              const valTypes = tuple.valueTypes;
+              return (scv.value ?? []).map(
+                (elm, i) => this.scValToNative(elm, valTypes[i])
+              );
+            }
+            throw new TypeError(`Type ${typeDef} was not vec, but ${scv} is`);
+          }
+          case "scvAddress":
+            return Address.fromScVal(scv).toString();
+          case "scvMap": {
+            const map = scv.value ?? [];
+            if (tyType === "scSpecTypeMap") {
+              const typed = typeDef.value;
+              const keyType = typed.keyType;
+              const valueType = typed.valueType;
+              const res = map.map((entry) => [
+                this.scValToNative(entry.key, keyType),
+                this.scValToNative(entry.val, valueType)
+              ]);
+              return res;
+            }
+            throw new TypeError(
+              `ScSpecType ${tyType} was not map, but ${JSON.stringify(
+                scv,
+                null,
+                2
+              )} is`
+            );
+          }
+          // these return the primitive type directly
+          case "scvBool":
+          case "scvU32":
+          case "scvI32":
+            return scv.value;
+          case "scvBytes":
+            return scv.value.value;
+          case "scvString":
+          case "scvSymbol": {
+            if (tyType !== "scSpecTypeString" && tyType !== "scSpecTypeSymbol") {
+              throw new Error(
+                `ScSpecType ${tyType} was not string or symbol, but ${JSON.stringify(scv, null, 2)} is`
+              );
+            }
+            return scv.value?.toString();
+          }
+          // in the fallthrough case, just return the underlying value directly
+          default:
+            throw new TypeError(
+              `failed to convert ${JSON.stringify(
+                scv,
+                null,
+                2
+              )} to native type from type ${tyType}`
+            );
+        }
+      }
+      scValUdtToNative(scv, udt) {
+        const entry = this.findEntryOfType(udt.name.toString(), UDT_ENTRY_TYPES);
+        switch (entry.type) {
+          case "scSpecEntryUdtEnumV0":
+            return this.enumToNative(scv);
+          case "scSpecEntryUdtStructV0":
+            return this.structToNative(scv, entry.value);
+          case "scSpecEntryUdtUnionV0":
+            return this.unionToNative(scv, entry.value);
+          default:
+            throw new Error(`failed to parse udt ${udt.name.toString()}: ${entry}`);
+        }
+      }
+      unionToNative(val, udt) {
+        if (val.type !== "scvVec") {
+          throw new Error(`${JSON.stringify(val, null, 2)} is not a vec`);
+        }
+        const vec = val.value;
+        if (!vec) {
+          throw new Error(`${JSON.stringify(val, null, 2)} is not a vec`);
+        }
+        if (vec.length === 0 && udt.cases.length !== 0) {
+          throw new Error(
+            `${val} has length 0, but the there are at least one case in the union`
+          );
+        }
+        if (vec[0].type !== "scvSymbol") {
+          throw new Error(`${vec[0]} is not a symbol`);
+        }
+        const name = vec[0].value.toString();
+        const entry = udt.cases.find(findCase(name));
+        if (!entry) {
+          throw new Error(
+            `failed to find entry ${name} in union ${udt.name.toString()}`
+          );
+        }
+        const res = { tag: name };
+        if (entry.type === "scSpecUdtUnionCaseTupleV0") {
+          const tuple = entry.value;
+          const ty = tuple.type;
+          const values = ty.map(
+            (e, i) => this.scValToNative(vec[i + 1], e)
+          );
+          res.values = values;
+        }
+        return res;
+      }
+      structToNative(val, udt) {
+        const res = {};
+        const fields = udt.fields;
+        if (fields.some(isNumeric2)) {
+          if (val.type !== "scvVec") {
+            throw new Error(
+              `${JSON.stringify(val, null, 2)} is not a vec (expected for tuple-like struct)`
+            );
+          }
+          const vec = val.value ?? [];
+          return vec.map(
+            (elm, i) => this.scValToNative(elm, fields[i].type)
+          );
+        }
+        if (val.type !== "scvMap") {
+          throw new Error(`${JSON.stringify(val, null, 2)} is not a map`);
+        }
+        const entries = val.value ?? [];
+        entries.forEach((entry, i) => {
+          const field2 = fields[i];
+          res[field2.name.toString()] = this.scValToNative(entry.val, field2.type);
+        });
+        return res;
+      }
+      enumToNative(scv) {
+        if (scv.type !== "scvU32") {
+          throw new Error(`Enum must have a u32 value`);
+        }
+        const num = scv.value;
+        return num;
+      }
+      /**
+       * Gets the XDR error cases from the spec.
+       *
+       * @returns all contract functions
+       *
+       */
+      errorCases() {
+        return this.entries.filter((entry) => entry.type === "scSpecEntryUdtErrorEnumV0").flatMap((entry) => entry.value.cases);
+      }
+      /**
+       * Gets the SEP-48 event spec entries from the spec.
+       *
+       * @returns all contract events
+       */
+      events() {
+        return events(this.entries);
+      }
+      /**
+       * Finds the XDR event spec for the given event name.
+       *
+       * Unlike {@link Spec.findEntry}, a missing event is not an error: this
+       * returns `undefined` so callers can probe a contract for an event without
+       * wrapping the call in a `try`.
+       *
+       * @param name - the name of the event
+       * @param occurrence - (optional) 0-based index among same-named events, in
+       *        declaration order, for contracts that declare the same event name
+       *        more than once (defaults to the first)
+       * @returns the event spec, or `undefined` if the contract declares no event
+       *          with that name (at that occurrence)
+       *
+       * @throws if `occurrence` is not a non-negative integer
+       *
+       * @example
+       * ```ts
+       * if (contractSpec.findEvent("transfer")) {
+       *   // the contract declares a "transfer" event
+       * }
+       * ```
+       */
+      findEvent(name, occurrence) {
+        return findEvent(this.entries, name, occurrence);
+      }
+      /**
+       * Attempts to parse an emitted contract event (its topics and data) using
+       * the event specs (SEP-48) declared in this contract's spec.
+       *
+       * An event's topics are `[...prefixTopics, ...topicListParamValues]` (in
+       * that order), and its data is decoded according to the event's
+       * `dataFormat` (`singleValue`, `vec`, or `map`).
+       *
+       * @param topics - the event's topics, as `ScVal[]` or base64 XDR strings
+       * @param data - the event's data, as an `ScVal` or a base64 XDR string
+       * @returns the parsed event (its name plus all decoded params — topic-list
+       *          and data-located alike — merged into `data`), or `undefined` if
+       *          no event spec matches (e.g. when filtering a mixed stream of
+       *          events from multiple contracts/specs)
+       *
+       * A spec matches when its prefix topics match and the event has at least
+       * one topic for each prefix topic and topic-list param. If more than one
+       * spec matches (in particular, events with no prefix topics match on arity
+       * alone), the first declared exact fit whose values decode wins, and then
+       * the first declared loose fit. A spec whose topics and data have exactly
+       * the shape that soroban-sdk emits for it wins over a spec that fits only
+       * loosely. The exact shape is one topic for each prefix topic and topic-list
+       * param, and void data for a single-value spec with no data params, a vec
+       * with one element for each data param, or a map whose keys are all symbols
+       * that name a data param. A loose fit has more values, which are ignored:
+       * trailing topics, data that is not void, extra vec elements, or extra map
+       * keys. So older bindings can still read an event from a newer contract
+       * version that adds fields, and an event with an undeclared trailing topic,
+       * such as the SEP-11 asset topic of SAC events, still parses. But if a later
+       * spec declares that trailing topic, the later spec wins, because the event
+       * bytes are the same for both. A vec cannot have fewer elements than the
+       * data params, and a map key can be missing only for a param of type
+       * `Option`, `()` or `Val`.
+       *
+       * @example
+       * ```ts
+       * const parsed = contractSpec.parseEvent(response.topic, response.value);
+       * if (parsed) {
+       *   console.log(parsed.name, parsed.data);
+       * }
+       * ```
+       */
+      parseEvent(topics, data) {
+        return parseEvent(this, this.entries, topics, data);
+      }
+      /**
+       * Builds a `getEvents` topic filter (a single row of `Api.EventFilter.topics`)
+       * for the named event: base64-encoded `scvSymbol`s for the event's prefix
+       * topics, followed by one entry per topic-list param — either the
+       * base64-encoded ScVal for a value supplied in `topicValues`, or the
+       * wildcard `"*"`.
+       *
+       * @param name - the name of the event
+       * @param topicValues - (optional) native values for topic-list params, keyed by param name
+       * @param occurrence - (optional) 0-based index among same-named events, in
+       *        declaration order, for contracts that declare the same event name
+       *        more than once (defaults to the first)
+       * @returns a single topic filter row
+       *
+       * @throws if no event with the given name (at the given occurrence) exists,
+       *         or if `occurrence` is not a non-negative integer
+       *
+       * @example
+       * ```ts
+       * const topics = contractSpec.eventTopicFilter('transfer', { to: someAddress });
+       * ```
+       */
+      eventTopicFilter(name, topicValues, occurrence) {
+        return eventTopicFilter(
+          this,
+          this.entries,
+          name,
+          topicValues,
+          occurrence
+        );
+      }
+      /**
+       * Converts the contract spec to a JSON schema.
+       *
+       * If `funcName` is provided, the schema will be a reference to the function schema.
+       *
+       * @param funcName - (optional) the name of the function to convert
+       * @returns the converted JSON schema
+       *
+       * @throws if the contract spec is invalid
+       */
+      jsonSchema(funcName) {
+        const definitions = {};
+        this.entries.forEach((entry) => {
+          switch (entry.type) {
+            case "scSpecEntryUdtEnumV0": {
+              const udt = entry.value;
+              definitions[udt.name.toString()] = enumToJsonSchema(udt);
+              break;
+            }
+            case "scSpecEntryUdtStructV0": {
+              const udt = entry.value;
+              definitions[udt.name.toString()] = structToJsonSchema(udt);
+              break;
+            }
+            case "scSpecEntryUdtUnionV0": {
+              const udt = entry.value;
+              definitions[udt.name.toString()] = unionToJsonSchema(udt);
+              break;
+            }
+            case "scSpecEntryFunctionV0": {
+              const fn = entry.value;
+              const fnName = fn.name.toString();
+              const { input } = functionToJsonSchema(fn);
+              definitions[fnName] = input;
+              break;
+            }
+          }
+        });
+        const res = {
+          $schema: "http://json-schema.org/draft-07/schema#",
+          definitions: { ...PRIMITIVE_DEFINITONS, ...definitions }
+        };
+        if (funcName) {
+          res.$ref = `#/definitions/${funcName}`;
+        }
+        return res;
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/contract/signer.js
+function isKeypairLike(value) {
+  return "publicKey" in value && typeof value.publicKey === "function" && "sign" in value && typeof value.sign === "function" && "signDecorated" in value && typeof value.signDecorated === "function";
+}
+function signerAddress(value) {
+  if (value == null || typeof value !== "object") return void 0;
+  if ("signTransaction" in value && typeof value.address === "string") {
+    return value.address;
+  }
+  return isKeypairLike(value) ? value.publicKey() : void 0;
+}
+function walletSigningKey(signerAddress2) {
+  if (signerAddress2 == null || signerAddress2 === "") return void 0;
+  if (typeof signerAddress2 !== "string") {
+    throw new TypeError(
+      `expected the wallet's signerAddress to be a string, got ${typeof signerAddress2}`
+    );
+  }
+  if (StrKey.isValidEd25519PublicKey(signerAddress2) || StrKey.isValidMed25519PublicKey(signerAddress2)) {
+    return extractBaseAddress(signerAddress2);
+  }
+  throw new TypeError(
+    StrKey.isValidContract(signerAddress2) || StrKey.isValidMuxedContract(signerAddress2) ? `the wallet's signerAddress names contract ${signerAddress2}, but the default authorizer verifies Ed25519 signatures only; sign for a contract account with a custom \`authorizeEntry\`` : `expected the wallet's signerAddress to be an account address (G... or M...), got ${JSON.stringify(signerAddress2)}`
+  );
+}
+function toSignTransaction(value, networkPassphrase) {
+  if (value == null) return void 0;
+  if (typeof value === "function") return value;
+  if (typeof value !== "object") return void 0;
+  if ("signTransaction" in value) {
+    const fn = value.signTransaction;
+    return typeof fn === "function" ? fn.bind(value) : void 0;
+  }
+  if (isKeypairLike(value)) {
+    return new KeypairSigner(value, networkPassphrase).signTransaction;
+  }
+  return void 0;
+}
+function toSignAuthEntry(value, networkPassphrase) {
+  if (value == null) return void 0;
+  if (typeof value === "function") return value;
+  if (typeof value !== "object") return void 0;
+  if ("signTransaction" in value) {
+    const fn = value.signAuthEntry;
+    return typeof fn === "function" ? fn.bind(value) : void 0;
+  }
+  if (isKeypairLike(value)) {
+    return new KeypairSigner(value, networkPassphrase).signAuthEntry;
+  }
+  return void 0;
+}
+var KeypairSigner;
+var init_signer2 = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/contract/signer.js"() {
+    init_base64();
+    init_hashing();
+    init_strkey();
+    init_decode_encode_muxed_account();
+    init_transaction_builder();
+    KeypairSigner = class {
+      /**
+       * @param keypair - the {@link Keypair} to sign with. Signing throws
+       *    `cannot sign: no secret key available` if it holds only a public key.
+       * @param networkPassphrase - passphrase of the network to sign for, used
+       *    whenever the caller does not pass one at signing time
+       */
+      constructor(keypair, networkPassphrase) {
+        this.keypair = keypair;
+        this.networkPassphrase = networkPassphrase;
+        this.address = keypair.publicKey();
+      }
+      keypair;
+      networkPassphrase;
+      /**
+       * The keypair's Ed25519 account address (`G…`), always `keypair.publicKey()`.
+       */
+      address;
+      /* Arrow instance properties rather than prototype methods because
+           `basicNodeSigner` destructures them into a plain object, which would lose
+           `this` on a prototype method. (The normalizers below tolerate either, since
+           they bind what they extract.)
+      
+           They stay `async` despite having nothing to await (hence the rule
+           suppressions): that way a synchronous failure — malformed XDR, or a keypair
+           holding no secret key — rejects the returned promise instead of throwing,
+           preserving the behavior `basicNodeSigner` had before it delegated here. */
+      // eslint-disable-next-line @typescript-eslint/require-await
+      signTransaction = async (xdr, opts) => {
+        const t = TransactionBuilder.fromXdr(
+          xdr,
+          opts?.networkPassphrase || this.networkPassphrase
+        );
+        t.sign(this.keypair);
+        return {
+          signedTxXdr: t.toXdr(),
+          signerAddress: this.address
+        };
+      };
+      // eslint-disable-next-line @typescript-eslint/require-await
+      signAuthEntry = async (authEntry) => {
+        const signedAuthEntry = uint8ArrayToBase64(
+          this.keypair.sign(hash(base64ToUint8Array(authEntry)))
+        );
+        return {
+          signedAuthEntry,
+          signerAddress: this.address
+        };
+      };
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/contract/errors.js
+var ExpiredStateError, RestoreFailureError, NeedsMoreSignaturesError, NoSignatureNeededError, NoUnsignedNonInvokerAuthEntriesError, NoSignerError, NotYetSimulatedError, FakeAccountError, SimulationFailedError, InternalWalletError, ExternalServiceError, InvalidClientRequestError, UserRejectedError, SendFailedError, SendResultOnlyError, TransactionStillPendingError;
+var init_errors = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/contract/errors.js"() {
+    ExpiredStateError = class extends Error {
+    };
+    RestoreFailureError = class extends Error {
+    };
+    NeedsMoreSignaturesError = class extends Error {
+    };
+    NoSignatureNeededError = class extends Error {
+    };
+    NoUnsignedNonInvokerAuthEntriesError = class extends Error {
+    };
+    NoSignerError = class extends Error {
+    };
+    NotYetSimulatedError = class extends Error {
+    };
+    FakeAccountError = class extends Error {
+    };
+    SimulationFailedError = class extends Error {
+    };
+    InternalWalletError = class extends Error {
+    };
+    ExternalServiceError = class extends Error {
+    };
+    InvalidClientRequestError = class extends Error {
+    };
+    UserRejectedError = class extends Error {
+    };
+    SendFailedError = class extends Error {
+    };
+    SendResultOnlyError = class extends Error {
+    };
+    TransactionStillPendingError = class extends Error {
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/contract/sent_transaction.js
+var SentTransaction;
+var init_sent_transaction = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/contract/sent_transaction.js"() {
+    init_api();
+    init_server();
+    init_utils5();
+    init_types2();
+    init_errors();
+    SentTransaction = class _SentTransaction {
+      constructor(assembled) {
+        this.assembled = assembled;
+        const { server, allowHttp, headers, rpcUrl } = this.assembled.options;
+        this.server = server ?? new RpcServer(rpcUrl, { allowHttp, headers });
+      }
+      assembled;
+      server;
+      /**
+       * The result of calling `sendTransaction` to broadcast the transaction to the
+       * network.
+       */
+      sendTransactionResponse;
+      /**
+       * If `sendTransaction` completes successfully (which means it has `status: 'PENDING'`),
+       * then `getTransaction` will be called in a loop for
+       * {@link MethodOptions.timeoutInSeconds} seconds. This array contains all
+       * the results of those calls.
+       */
+      getTransactionResponseAll;
+      /**
+       * The most recent result of calling `getTransaction`, from the
+       * `getTransactionResponseAll` array.
+       */
+      getTransactionResponse;
+      static Errors = {
+        SendFailed: SendFailedError,
+        SendResultOnly: SendResultOnlyError,
+        TransactionStillPending: TransactionStillPendingError
+      };
+      /**
+       * Initialize a `SentTransaction` from {@link AssembledTransaction}
+       * `assembled`, passing an optional {@link Watcher} `watcher`. This will also
+       * send the transaction to the network.
+       */
+      static init = async (assembled, watcher) => {
+        const tx = new _SentTransaction(assembled);
+        const sent = await tx.send(watcher);
+        return sent;
+      };
+      send = async (watcher) => {
+        this.sendTransactionResponse = await this.server.sendTransaction(
+          this.assembled.signed
+        );
+        if (this.sendTransactionResponse.status !== "PENDING") {
+          throw new _SentTransaction.Errors.SendFailed(
+            `Sending the transaction to the network failed!
+${JSON.stringify(
+              this.sendTransactionResponse,
+              null,
+              2
+            )}`
+          );
+        }
+        if (watcher?.onSubmitted) watcher.onSubmitted(this.sendTransactionResponse);
+        const { hash: hash2 } = this.sendTransactionResponse;
+        const timeoutInSeconds = this.assembled.options.timeoutInSeconds ?? DEFAULT_TIMEOUT;
+        this.getTransactionResponseAll = await withExponentialBackoff(
+          async () => {
+            const tx = await this.server.getTransaction(hash2);
+            if (watcher?.onProgress) watcher.onProgress(tx);
+            return tx;
+          },
+          (resp) => resp.status === Api.GetTransactionStatus.NOT_FOUND,
+          timeoutInSeconds
+        );
+        this.getTransactionResponse = this.getTransactionResponseAll[this.getTransactionResponseAll.length - 1];
+        if (this.getTransactionResponse.status === Api.GetTransactionStatus.NOT_FOUND) {
+          throw new _SentTransaction.Errors.TransactionStillPending(
+            `Waited ${timeoutInSeconds} seconds for transaction to complete, but it did not. Returning anyway. Check the transaction status manually. Sent transaction: ${JSON.stringify(
+              this.sendTransactionResponse,
+              null,
+              2
+            )}
+All attempts to get the result: ${JSON.stringify(
+              this.getTransactionResponseAll,
+              null,
+              2
+            )}`
+          );
+        }
+        return this;
+      };
+      get result() {
+        if ("getTransactionResponse" in this && this.getTransactionResponse) {
+          if ("returnValue" in this.getTransactionResponse) {
+            return this.assembled.options.parseResultXdr(
+              this.getTransactionResponse.returnValue
+            );
+          }
+          throw new Error("Transaction failed! Cannot parse result.");
+        }
+        if (this.sendTransactionResponse) {
+          const errorResult = this.sendTransactionResponse.errorResult?.result;
+          if (errorResult) {
+            throw new _SentTransaction.Errors.SendFailed(
+              `Transaction simulation looked correct, but attempting to send the transaction failed. Check \`simulation\` and \`sendTransactionResponseAll\` to troubleshoot. Decoded \`sendTransactionResponse.errorResultXdr\`: ${errorResult}`
+            );
+          }
+          throw new _SentTransaction.Errors.SendResultOnly(
+            `Transaction was sent to the network, but not yet awaited. No result to show. Await transaction completion with \`getTransaction(sendTransactionResponse.hash)\``
+          );
+        }
+        throw new Error(
+          `Sending transaction failed: ${JSON.stringify(this.assembled.signed)}`
+        );
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/contract/assembled_transaction.js
+var AssembledTransaction;
+var init_assembled_transaction = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/contract/assembled_transaction.js"() {
+    init_base64();
+    init_operation2();
+    init_transaction_builder();
+    init_contract();
+    init_address();
+    init_sorobandata_builder();
+    init_auth2();
+    init_signer2();
+    init_api();
+    init_server();
+    init_transaction3();
+    init_rust_result();
+    init_utils5();
+    init_types2();
+    init_sent_transaction();
+    init_errors();
+    init_sc_val();
+    init_soroban_authorization_entry();
+    init_soroban_transaction_data();
+    init_soroban_credentials();
+    AssembledTransaction = class _AssembledTransaction {
+      constructor(options) {
+        this.options = options;
+        this.options.simulate = this.options.simulate ?? true;
+        const { server, allowHttp, headers, rpcUrl } = this.options;
+        this.server = server ?? new RpcServer(rpcUrl, { allowHttp, headers });
+      }
+      options;
+      /**
+       * The TransactionBuilder as constructed in
+       * {@link AssembledTransaction}.build. Feel free set `simulate: false` to modify
+       * this object before calling `tx.simulate()` manually. Example:
+       *
+       * ```ts
+       * const tx = await myContract.myMethod(
+       *   { args: 'for', my: 'method', ... },
+       *   { simulate: false }
+       * );
+       * tx.raw.setLedgerbounds(0, latestLedger + 100)
+       * await tx.simulate();
+       * ```
+       */
+      raw;
+      /**
+       * Stores the original operation from `buildWithOp` for reuse during
+       * automatic state restoration rebuilds.
+       */
+      originalOp;
+      /**
+       * The Transaction as it was built with `raw.build()` right before
+       * simulation. Once this is set, modifying `raw` will have no effect unless
+       * you call `tx.simulate()` again.
+       */
+      built;
+      /**
+       * The result of the transaction simulation. This is set after the first call
+       * to `simulate`. It is difficult to serialize and deserialize, so it is not
+       * included in the `toJson` and `fromJson` methods. See `simulationData`
+       * cached, serializable access to the data needed by AssembledTransaction
+       * logic.
+       */
+      simulation;
+      /**
+       * Cached simulation result. This is set after the first call to
+       * {@link AssembledTransaction.simulationData}, and is used to facilitate
+       * serialization and deserialization of the AssembledTransaction.
+       *
+       * Most of the time, if you need this data, you can call
+       * `tx.simulation.result`.
+       *
+       * If you need access to this data after a transaction has been serialized
+       * and then deserialized, you can call `simulationData.result`.
+       */
+      simulationResult;
+      /**
+       * Cached simulation transaction data. This is set after the first call to
+       * {@link AssembledTransaction.simulationData}, and is used to facilitate
+       * serialization and deserialization of the AssembledTransaction.
+       *
+       * Most of the time, if you need this data, you can call
+       * `simulation.transactionData`.
+       *
+       * If you need access to this data after a transaction has been serialized
+       * and then deserialized, you can call `simulationData.transactionData`.
+       */
+      simulationTransactionData;
+      /**
+       * The Soroban server to use for all RPC calls. This is constructed from the
+       * `rpcUrl` in the options.
+       */
+      server;
+      /**
+       * The signed transaction.
+       */
+      signed;
+      /**
+       * A list of the most important errors that various AssembledTransaction
+       * methods can throw. Feel free to catch specific errors in your application
+       * logic.
+       */
+      static Errors = {
+        ExpiredState: ExpiredStateError,
+        RestorationFailure: RestoreFailureError,
+        NeedsMoreSignatures: NeedsMoreSignaturesError,
+        NoSignatureNeeded: NoSignatureNeededError,
+        NoUnsignedNonInvokerAuthEntries: NoUnsignedNonInvokerAuthEntriesError,
+        NoSigner: NoSignerError,
+        NotYetSimulated: NotYetSimulatedError,
+        FakeAccount: FakeAccountError,
+        SimulationFailed: SimulationFailedError,
+        InternalWalletError,
+        ExternalServiceError,
+        InvalidClientRequest: InvalidClientRequestError,
+        UserRejected: UserRejectedError
+      };
+      /**
+       * Serialize the AssembledTransaction to a JSON string. This is useful for
+       * saving the transaction to a database or sending it over the wire for
+       * multi-auth workflows. `fromJson` can be used to deserialize the
+       * transaction. This only works with transactions that have been simulated.
+       */
+      toJson() {
+        return JSON.stringify({
+          method: this.options.method,
+          tx: this.built?.toXdr(),
+          simulationResult: {
+            auth: this.simulationData.result.auth.map((a) => a.toXdr("base64")),
+            retval: this.simulationData.result.retval.toXdr("base64")
+          },
+          simulationTransactionData: this.simulationData.transactionData.toXdr("base64")
+        });
+      }
+      /**
+       * @deprecated Use {@link toJson} instead. Kept so existing callers and the
+       * `JSON.stringify` protocol hook keep working.
+       */
+      toJSON() {
+        return this.toJson();
+      }
+      /**
+       * Validate that a built transaction is a single invokeContract operation
+       * targeting the expected contract, and return the parsed InvokeContractArgs.
+       */
+      static validateInvokeContractOp(built, expectedContractId) {
+        if (built.operations.length !== 1) {
+          throw new Error(
+            "Transaction envelope must contain exactly one operation."
+          );
+        }
+        const operation = built.operations[0];
+        if (operation.type !== "invokeHostFunction") {
+          throw new Error(
+            "Transaction envelope does not contain an invokeHostFunction operation."
+          );
+        }
+        const invokeOp = operation;
+        if (invokeOp.func.type !== "hostFunctionTypeInvokeContract") {
+          throw new Error(
+            "Transaction envelope does not contain an invokeContract host function."
+          );
+        }
+        const invokeContractArgs = invokeOp.func.value;
+        let contractAddress;
+        let functionName;
+        try {
+          contractAddress = invokeContractArgs.contractAddress;
+          functionName = invokeContractArgs.functionName.toString();
+        } catch {
+          throw new Error(
+            "Could not extract contract address or method name from the transaction envelope."
+          );
+        }
+        if (!contractAddress || !functionName) {
+          throw new Error(
+            "Could not extract contract address or method name from the transaction envelope."
+          );
+        }
+        const xdrContractId = Address.fromScAddress(contractAddress).toString();
+        if (xdrContractId !== expectedContractId) {
+          throw new Error(
+            `Transaction envelope targets contract ${xdrContractId}, but this Client is configured for ${expectedContractId}.`
+          );
+        }
+        return invokeContractArgs;
+      }
+      static fromJson(options, {
+        tx,
+        simulationResult,
+        simulationTransactionData
+      }) {
+        const txn = new _AssembledTransaction(options);
+        txn.built = TransactionBuilder.fromXdr(tx, options.networkPassphrase);
+        const invokeContractArgs = _AssembledTransaction.validateInvokeContractOp(
+          txn.built,
+          options.contractId
+        );
+        const xdrMethod = invokeContractArgs.functionName.toString();
+        if (xdrMethod !== options.method) {
+          throw new Error(
+            `Transaction envelope calls method '${xdrMethod}', but the provided method is '${options.method}'.`
+          );
+        }
+        txn.simulationResult = {
+          auth: simulationResult.auth.map(
+            (a) => SorobanAuthorizationEntry.fromXdr(a, "base64")
+          ),
+          retval: ScVal.fromXdr(simulationResult.retval, "base64")
+        };
+        txn.simulationTransactionData = SorobanTransactionData.fromXdr(
+          simulationTransactionData,
+          "base64"
+        );
+        return txn;
+      }
+      /**
+       * @deprecated Use {@link fromJson} instead.
+       */
+      static fromJSON(...args) {
+        return _AssembledTransaction.fromJson(...args);
+      }
+      /**
+       * Serialize the AssembledTransaction to a base64-encoded XDR string.
+       */
+      toXdr() {
+        if (!this.built)
+          throw new Error(
+            "Transaction has not yet been simulated; call `AssembledTransaction.simulate` first."
+          );
+        return this.built?.toEnvelope().toXdr("base64");
+      }
+      /**
+       * Deserialize the AssembledTransaction from a base64-encoded XDR string.
+       */
+      static fromXdr(options, encodedXDR, spec) {
+        const built = TransactionBuilder.fromXdr(
+          encodedXDR,
+          options.networkPassphrase
+        );
+        const invokeContractArgs = _AssembledTransaction.validateInvokeContractOp(
+          built,
+          options.contractId
+        );
+        const method = invokeContractArgs.functionName.toString();
+        const txn = new _AssembledTransaction({
+          ...options,
+          method,
+          parseResultXdr: (result) => spec.funcResToNative(method, result)
+        });
+        txn.built = built;
+        return txn;
+      }
+      /**
+       * @deprecated Use {@link toXdr} instead.
+       * Deprecated in version v17.0.0
+       */
+      toXDR() {
+        return this.toXdr();
+      }
+      /**
+       * @deprecated Use {@link AssembledTransaction.fromXdr} instead.
+       * Deprecated in version v17.0.0
+       */
+      static fromXDR(...args) {
+        return _AssembledTransaction.fromXdr(...args);
+      }
+      handleWalletError(error) {
+        if (!error) return;
+        const { message, code } = error;
+        const fullMessage = `${message}${error.ext ? ` (${error.ext.join(", ")})` : ""}`;
+        switch (code) {
+          case -1:
+            throw new _AssembledTransaction.Errors.InternalWalletError(fullMessage);
+          case -2:
+            throw new _AssembledTransaction.Errors.ExternalServiceError(fullMessage);
+          case -3:
+            throw new _AssembledTransaction.Errors.InvalidClientRequest(fullMessage);
+          case -4:
+            throw new _AssembledTransaction.Errors.UserRejected(fullMessage);
+          default:
+            throw new Error(`Unhandled error: ${fullMessage}`);
+        }
+      }
+      /**
+       * Construct a new AssembledTransaction. This is the main way to create a new
+       * AssembledTransaction; the constructor is private.
+       *
+       * This is an asynchronous constructor for two reasons:
+       *
+       * 1. It needs to fetch the account from the network to get the current
+       *   sequence number.
+       * 2. It needs to simulate the transaction to get the expected fee.
+       *
+       * If you don't want to simulate the transaction, you can set `simulate` to
+       * `false` in the options.
+       *
+       * If you need to create an operation other than `invokeHostFunction`, you
+       * can use {@link AssembledTransaction.buildWithOp} instead.
+       *
+       * @example
+       * ```ts
+       * const tx = await AssembledTransaction.build({
+       *   ...,
+       *   simulate: false,
+       * })
+       * ```
+       */
+      static build(options) {
+        const contract = new Contract(options.contractId);
+        return _AssembledTransaction.buildWithOp(
+          contract.call(options.method, ...options.args ?? []),
+          options
+        );
+      }
+      /**
+       * Construct a new AssembledTransaction, specifying an Operation other than
+       * `invokeHostFunction` (the default used by {@link AssembledTransaction.build}).
+       *
+       * Note: `AssembledTransaction` currently assumes these operations can be
+       * simulated. This is not true for classic operations; only for those used by
+       * Soroban Smart Contracts like `invokeHostFunction` and `createCustomContract`.
+       *
+       * @example
+       * ```ts
+       * const tx = await AssembledTransaction.buildWithOp(
+       *   Operation.createCustomContract({ ... });
+       *   {
+       *     ...,
+       *     simulate: false,
+       *   }
+       * )
+       * ```
+       */
+      static async buildWithOp(operation, options) {
+        const tx = new _AssembledTransaction(options);
+        tx.originalOp = operation;
+        const account = await getAccount(options, tx.server);
+        tx.raw = new TransactionBuilder(account, {
+          fee: options.fee ?? BASE_FEE,
+          networkPassphrase: options.networkPassphrase
+        }).setTimeout(options.timeoutInSeconds ?? DEFAULT_TIMEOUT).addOperation(operation);
+        if (options.simulate) await tx.simulate();
+        return tx;
+      }
+      static async buildFootprintRestoreTransaction(options, sorobanData, account) {
+        const tx = new _AssembledTransaction(options);
+        tx.raw = new TransactionBuilder(account, {
+          fee: options.fee ?? BASE_FEE,
+          networkPassphrase: options.networkPassphrase
+        }).setSorobanData(
+          sorobanData instanceof SorobanDataBuilder ? sorobanData.build() : sorobanData
+        ).addOperation(Operation2.restoreFootprint({})).setTimeout(options.timeoutInSeconds ?? DEFAULT_TIMEOUT);
+        await tx.simulate({ restore: false });
+        return tx;
+      }
+      simulate = async ({
+        restore,
+        useUpgradedAuth
+      } = {}) => {
+        if (!this.built) {
+          if (!this.raw) {
+            throw new Error(
+              "Transaction has not yet been assembled; call `AssembledTransaction.build` first."
+            );
+          }
+          this.built = this.raw.build();
+        }
+        restore = restore ?? this.options.restore;
+        useUpgradedAuth = useUpgradedAuth ?? this.options.useUpgradedAuth;
+        delete this.simulationResult;
+        delete this.simulationTransactionData;
+        this.simulation = await this.server.simulateTransaction(
+          this.built,
+          void 0,
+          void 0,
+          useUpgradedAuth
+        );
+        if (restore && Api.isSimulationRestore(this.simulation)) {
+          const account = await getAccount(this.options, this.server);
+          const result = await this.restoreFootprint(
+            this.simulation.restorePreamble,
+            account
+          );
+          if (result.status === Api.GetTransactionStatus.SUCCESS) {
+            const op = this.originalOp ? this.originalOp : new Contract(this.options.contractId).call(
+              this.options.method,
+              ...this.options.args ?? []
+            );
+            this.raw = new TransactionBuilder(account, {
+              fee: this.options.fee ?? BASE_FEE,
+              networkPassphrase: this.options.networkPassphrase
+            }).addOperation(op).setTimeout(this.options.timeoutInSeconds ?? DEFAULT_TIMEOUT);
+            delete this.built;
+            await this.simulate({ useUpgradedAuth });
+            return this;
+          }
+          throw new _AssembledTransaction.Errors.RestorationFailure(
+            `Automatic restore failed! You set 'restore: true' but the attempted restore did not work. Result:
+${JSON.stringify(result)}`
+          );
+        }
+        if (Api.isSimulationSuccess(this.simulation)) {
+          this.built = assembleTransaction(this.built, this.simulation).build();
+        }
+        return this;
+      };
+      get simulationData() {
+        if (this.simulationResult && this.simulationTransactionData) {
+          return {
+            result: this.simulationResult,
+            transactionData: this.simulationTransactionData
+          };
+        }
+        const simulation = this.simulation;
+        if (!simulation) {
+          throw new _AssembledTransaction.Errors.NotYetSimulated(
+            "Transaction has not yet been simulated"
+          );
+        }
+        if (Api.isSimulationError(simulation)) {
+          throw new _AssembledTransaction.Errors.SimulationFailed(
+            `Transaction simulation failed: "${simulation.error}"`
+          );
+        }
+        if (Api.isSimulationRestore(simulation)) {
+          throw new _AssembledTransaction.Errors.ExpiredState(
+            `You need to restore some contract state before you can invoke this method.
+You can set \`restore\` to true in the method options in order to automatically restore the contract state when needed.`
+          );
+        }
+        this.simulationResult = simulation.result ?? {
+          auth: [],
+          retval: ScVal.scvVoid()
+        };
+        this.simulationTransactionData = simulation.transactionData.build();
+        return {
+          result: this.simulationResult,
+          transactionData: this.simulationTransactionData
+        };
+      }
+      get result() {
+        try {
+          if (!this.simulationData.result) {
+            throw new Error("No simulation result!");
+          }
+          return this.options.parseResultXdr(this.simulationData.result.retval);
+        } catch (e) {
+          if (!implementsToString(e)) throw e;
+          const err = this.parseError(e.toString());
+          if (err) return err;
+          throw e;
+        }
+      }
+      parseError(errorMessage) {
+        if (!this.options.errorTypes) return void 0;
+        const match = errorMessage.match(contractErrorPattern);
+        if (!match) return void 0;
+        const i = parseInt(match[1], 10);
+        const err = this.options.errorTypes[i];
+        if (!err) return void 0;
+        return new Err(err);
+      }
+      /**
+       * Sign the transaction with the signTransaction function included previously.
+       * If you did not previously include one, you need to include one now.
+       */
+      sign = async ({
+        force = false,
+        signTransaction = this.options.signTransaction,
+        ignoreContractDelegates = false
+      } = {}) => {
+        if (!this.built) {
+          throw new Error("Transaction has not yet been simulated");
+        }
+        if (!force && this.isReadCall) {
+          throw new _AssembledTransaction.Errors.NoSignatureNeeded(
+            "This is a read call. It requires no signature or sending. Use `force: true` to sign and send anyway."
+          );
+        }
+        const signTx = toSignTransaction(
+          signTransaction,
+          this.options.networkPassphrase
+        );
+        if (!signTx) {
+          throw new _AssembledTransaction.Errors.NoSigner(
+            "You must provide a signTransaction function, either when calling `signAndSend` or when initializing your Client"
+          );
+        }
+        if (!this.options.publicKey) {
+          throw new _AssembledTransaction.Errors.FakeAccount(
+            "This transaction was constructed using a default account. Provide a valid publicKey in the AssembledTransactionOptions."
+          );
+        }
+        const sigsNeeded = this.unsignedAddresses({
+          includeDelegates: !ignoreContractDelegates
+        }).filter((id) => !id.startsWith("C"));
+        if (sigsNeeded.length) {
+          throw new _AssembledTransaction.Errors.NeedsMoreSignatures(
+            `Transaction requires signatures from ${sigsNeeded}. See \`needsNonInvokerSigningBy\` for details.`
+          );
+        }
+        const timeoutInSeconds = this.options.timeoutInSeconds ?? DEFAULT_TIMEOUT;
+        this.built = TransactionBuilder.cloneFrom(this.built, {
+          timebounds: void 0,
+          sorobanData: this.simulationData.transactionData
+        }).setTimeout(timeoutInSeconds).build();
+        const signOpts = {
+          networkPassphrase: this.options.networkPassphrase
+        };
+        if (this.options.address) signOpts.address = this.options.address;
+        if (this.options.submit !== void 0)
+          signOpts.submit = this.options.submit;
+        if (this.options.submitUrl) signOpts.submitUrl = this.options.submitUrl;
+        const { signedTxXdr: signature, error } = await signTx(
+          this.built.toXdr(),
+          signOpts
+        );
+        this.handleWalletError(error);
+        this.signed = TransactionBuilder.fromXdr(
+          signature,
+          this.options.networkPassphrase
+        );
+      };
+      /**
+       * Sends the transaction to the network to return a `SentTransaction` that
+       * keeps track of all the attempts to fetch the transaction. Optionally pass
+       * a {@link Watcher} that allows you to keep track of the progress as the
+       * transaction is sent and processed.
+       */
+      async send(watcher) {
+        if (!this.signed) {
+          throw new Error(
+            "The transaction has not yet been signed. Run `sign` first, or use `signAndSend` instead."
+          );
+        }
+        const sent = await SentTransaction.init(this, watcher);
+        return sent;
+      }
+      /**
+       * Sign the transaction with the `signTransaction` function included previously.
+       * If you did not previously include one, you need to include one now.
+       * After signing, this method will send the transaction to the network and
+       * return a `SentTransaction` that keeps track of all the attempts to fetch
+       * the transaction. You may pass a {@link Watcher} to keep
+       * track of this progress.
+       */
+      signAndSend = async ({
+        force = false,
+        signTransaction = this.options.signTransaction,
+        ignoreContractDelegates = false,
+        watcher
+      } = {}) => {
+        if (!this.signed) {
+          const signer = toSignTransaction(
+            signTransaction || this.options.signTransaction,
+            this.options.networkPassphrase
+          );
+          const wrappedSignTransaction = this.options.submit && signer ? (tx, opts) => signer(tx, { ...opts, submit: false }) : signTransaction;
+          await this.sign({
+            force,
+            signTransaction: wrappedSignTransaction,
+            ignoreContractDelegates
+          });
+        }
+        return this.send(watcher);
+      };
+      /**
+       * Lists each address in the address-credential auth entries that still
+       * lacks a signature (or every such address, with `includeAlreadySigned`):
+       * the top-level address, plus the CAP-71 delegates under a `C…` account,
+       * signed or not. On p27 a `G…` account's delegates are never listed. Source
+       * account credentials are skipped, since the envelope signature covers them;
+       * address credentials are listed even when their address is the transaction
+       * source.
+       *
+       * An unsigned `C…` account stays listed even once its delegates have signed;
+       * filter it out if it authorizes only through delegates. `signAuthEntries`
+       * signs top-level addresses only; sign delegates with `authorizeEntry` and
+       * `forAddress`.
+       * This is a signature-presence heuristic, not an authorization check: it
+       * does not see custom account policy or requirements raised inside
+       * `__check_auth`. The contract auth guide covers the caveats.
+       */
+      needsNonInvokerSigningBy = ({
+        includeAlreadySigned = false
+      } = {}) => this.unsignedAddresses({ includeAlreadySigned, includeDelegates: true });
+      unsignedAddresses({
+        includeAlreadySigned = false,
+        includeDelegates
+      }) {
+        if (!this.built) {
+          throw new Error("Transaction has not yet been simulated");
+        }
+        if (!("operations" in this.built)) {
+          throw new Error(
+            `Unexpected Transaction type; no operations: ${JSON.stringify(
+              this.built
+            )}`
+          );
+        }
+        const rawInvokeHostFunctionOp = this.built.operations[0];
+        return [
+          ...new Set(
+            (rawInvokeHostFunctionOp.auth ?? []).flatMap(
+              (entry) => pendingSigners(entry.credentials, {
+                includeSigned: includeAlreadySigned,
+                includeDelegates
+              })
+            )
+          )
+        ];
+      }
+      /**
+       * If {@link AssembledTransaction#needsNonInvokerSigningBy} returns a
+       * non-empty list, you can serialize the transaction with `toJson`, send it to
+       * the owner of one of the public keys in the map, deserialize with
+       * `txFromJson`, and call this method on their machine. Internally, this will
+       * use `signAuthEntry` function from connected `wallet` for each.
+       *
+       * Then, re-serialize the transaction and either send to the next
+       * `needsNonInvokerSigningBy` owner, or send it back to the original account
+       * who simulated the transaction so they can {@link AssembledTransaction.sign}
+       * the transaction envelope and {@link AssembledTransaction.send} it to the
+       * network.
+       *
+       * Sending to all `needsNonInvokerSigningBy` owners in parallel is not
+       * currently supported!
+       *
+       * Only top-level address credentials are selected; delegate nodes and
+       * requirements raised inside a custom account's `__check_auth` are not.
+       * `needsNonInvokerSigningBy` also lists `C…` delegates, which this method
+       * rejects, and keeps a `C…` account listed after its delegates sign, so a
+       * loop until that list is empty may never finish. Sign delegates with
+       * `authorizeEntry` and `forAddress` instead.
+       *
+       * With the default authorizer, the wallet's returned `signerAddress` names
+       * the key the signature is verified against, which may differ from `address`.
+       */
+      signAuthEntries = async ({
+        expiration,
+        signAuthEntry = this.options.signAuthEntry,
+        address: addressArg,
+        authorizeEntry: authorizeEntry$1 = authorizeEntry
+      } = {}) => {
+        if (!this.built)
+          throw new Error("Transaction has not yet been assembled or simulated");
+        const derivedAddress = signerAddress(signAuthEntry);
+        const address = addressArg ?? derivedAddress ?? this.options.publicKey;
+        const noEntriesFor = () => {
+          const base = `No auth entries for public key "${address}"`;
+          if (addressArg != null || derivedAddress !== void 0) return base;
+          const unnamed = "`address` was not given and `signAuthEntry` does not name one";
+          const fix = "Pass `address` to say who is signing.";
+          return address === void 0 ? `No account to sign for: ${unnamed}. ${fix}` : `${base}; ${unnamed}, so it defaulted to the account that built this transaction. ${fix}`;
+        };
+        const signAuth = toSignAuthEntry(
+          signAuthEntry,
+          this.options.networkPassphrase
+        );
+        if (authorizeEntry$1 === authorizeEntry) {
+          const unsigned = this.unsignedAddresses({ includeDelegates: false });
+          if (address !== void 0 && !unsigned.includes(address) && this.needsNonInvokerSigningBy().includes(address)) {
+            throw new _AssembledTransaction.Errors.NoSignatureNeeded(
+              `"${address}" is an unsigned delegate, and \`signAuthEntries\` signs top-level addresses only. Sign it with \`authorizeEntry\` and \`forAddress\`.`
+            );
+          }
+          if (unsigned.length === 0) {
+            throw new _AssembledTransaction.Errors.NoUnsignedNonInvokerAuthEntries(
+              "No unsigned non-invoker auth entries; maybe you already signed?"
+            );
+          }
+          if (unsigned.indexOf(address ?? "") === -1) {
+            throw new _AssembledTransaction.Errors.NoSignatureNeeded(noEntriesFor());
+          }
+          if (!signAuth) {
+            throw new _AssembledTransaction.Errors.NoSigner(
+              "You must provide `signAuthEntry` or a custom `authorizeEntry`"
+            );
+          }
+        }
+        const rawInvokeHostFunctionOp = this.built.operations[0];
+        const authEntries = rawInvokeHostFunctionOp.auth ?? [];
+        let signedAny = false;
+        let latestLedger;
+        const defaultExpiration = async (credentials, stored) => {
+          latestLedger ??= this.server.getLatestLedger().then((ledger) => ledger.sequence);
+          const latest = await latestLedger;
+          return credentials.type === "sorobanCredentialsAddressWithDelegates" && stored > latest && stored <= latest + 100 ? stored : latest + 100;
+        };
+        for (const [i, entry] of authEntries.entries()) {
+          const credentials = SorobanCredentials.fromXdr(entry.credentials.toXdr());
+          const addrAuth = getAddressCredentials(credentials);
+          if (addrAuth === null) {
+            continue;
+          }
+          const authEntryAddress = Address.fromScAddress(
+            addrAuth.address
+          ).toString();
+          if (authEntryAddress !== address) continue;
+          const sign3 = signAuth ?? Promise.resolve;
+          authEntries[i] = await authorizeEntry$1(
+            entry,
+            async (preimage) => {
+              const {
+                signedAuthEntry,
+                signerAddress: resultAddress,
+                error
+              } = await sign3(preimage.toXdr("base64"), {
+                address
+              });
+              this.handleWalletError(error);
+              const signature = base64ToUint8Array(signedAuthEntry);
+              const signingKey = authorizeEntry$1 === authorizeEntry ? walletSigningKey(resultAddress) : void 0;
+              return signingKey === void 0 ? signature : { signature, publicKey: signingKey };
+            },
+            await (expiration ?? defaultExpiration(credentials, addrAuth.signatureExpirationLedger)),
+            this.options.networkPassphrase
+          );
+          signedAny = true;
+        }
+        if (!signedAny) {
+          throw new _AssembledTransaction.Errors.NoSignatureNeeded(noEntriesFor());
+        }
+      };
+      /**
+       * Whether this transaction is a read call. This is determined by the
+       * simulation result and the transaction data. If the transaction is a read
+       * call, it will not need to be signed and sent to the network. If this
+       * returns `false`, then you need to call `signAndSend` on this transaction.
+       */
+      get isReadCall() {
+        const authsCount = this.simulationData.result.auth.length;
+        const writeLength = this.simulationData.transactionData.resources.footprint.readWrite.length;
+        return authsCount === 0 && writeLength === 0;
+      }
+      /**
+       * Restores the footprint (resource ledger entries that can be read or written)
+       * of an expired transaction.
+       *
+       * The method will:
+       * 1. Build a new transaction aimed at restoring the necessary resources.
+       * 2. Sign this new transaction if a `signTransaction` handler is provided.
+       * 3. Send the signed transaction to the network.
+       * 4. Await and return the response from the network.
+       *
+       * The restore transaction uses the `fee` option (default: {@link BASE_FEE}) as
+       * its inclusion fee, and takes its resource fee from its own simulation.
+       * `restorePreamble.minResourceFee` is not used.
+       *
+       * Preconditions:
+       * - A `signTransaction` function must be provided during the Client initialization.
+       * - The provided `restorePreamble` should include valid transaction data.
+       *
+       * @throws - Throws an error if no `signTransaction` function is provided during
+       * Client initialization.
+       * @throws - Throws a custom error if the
+       * restore transaction fails, providing the details of the failure.
+       */
+      async restoreFootprint(restorePreamble, account) {
+        if (!this.options.signTransaction) {
+          throw new Error(
+            "For automatic restore to work you must provide a signTransaction function when initializing your Client"
+          );
+        }
+        account = account ?? await getAccount(this.options, this.server);
+        const restoreTx = await _AssembledTransaction.buildFootprintRestoreTransaction(
+          { ...this.options },
+          restorePreamble.transactionData,
+          account
+        );
+        const sentTransaction = await restoreTx.signAndSend();
+        if (!sentTransaction.getTransactionResponse) {
+          throw new _AssembledTransaction.Errors.RestorationFailure(
+            `The attempt at automatic restore failed. 
+${JSON.stringify(sentTransaction)}`
+          );
+        }
+        return sentTransaction.getTransactionResponse;
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/contract/method_call.js
+function buildMethodCall(spec, options, method, args, methodOptions) {
+  return AssembledTransaction.build({
+    method,
+    args: args && spec.funcArgsToScVals(method, args),
+    ...options,
+    ...methodOptions,
+    errorTypes: Object.fromEntries(
+      spec.errorCases().map((c) => [c.value, { message: c.doc.toString() }])
+    ),
+    parseResultXdr: (result) => spec.funcResToNative(method, result)
+  });
+}
+var init_method_call = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/contract/method_call.js"() {
+    init_assembled_transaction();
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/bindings/sac-spec.js
+var sac_spec_exports = {};
+__export(sac_spec_exports, {
+  SAC_SPEC: () => SAC_SPEC
+});
+var SAC_SPEC;
+var init_sac_spec = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/bindings/sac-spec.js"() {
+    SAC_SPEC = "AAAAAAAAAYpSZXR1cm5zIHRoZSBhbGxvd2FuY2UgZm9yIGBzcGVuZGVyYCB0byB0cmFuc2ZlciBmcm9tIGBmcm9tYC4KClRoZSBhbW91bnQgcmV0dXJuZWQgaXMgdGhlIGFtb3VudCB0aGF0IHNwZW5kZXIgaXMgYWxsb3dlZCB0byB0cmFuc2ZlcgpvdXQgb2YgZnJvbSdzIGJhbGFuY2UuIFdoZW4gdGhlIHNwZW5kZXIgdHJhbnNmZXJzIGFtb3VudHMsIHRoZSBhbGxvd2FuY2UKd2lsbCBiZSByZWR1Y2VkIGJ5IHRoZSBhbW91bnQgdHJhbnNmZXJyZWQuCgojIEFyZ3VtZW50cwoKKiBgZnJvbWAgLSBUaGUgYWRkcmVzcyBob2xkaW5nIHRoZSBiYWxhbmNlIG9mIHRva2VucyB0byBiZSBkcmF3biBmcm9tLgoqIGBzcGVuZGVyYCAtIFRoZSBhZGRyZXNzIHNwZW5kaW5nIHRoZSB0b2tlbnMgaGVsZCBieSBgZnJvbWAuAAAAAAAJYWxsb3dhbmNlAAAAAAAAAgAAAAAAAAAEZnJvbQAAABMAAAAAAAAAB3NwZW5kZXIAAAAAEwAAAAEAAAALAAAAAAAAAIlSZXR1cm5zIHRydWUgaWYgYGlkYCBpcyBhdXRob3JpemVkIHRvIHVzZSBpdHMgYmFsYW5jZS4KCiMgQXJndW1lbnRzCgoqIGBpZGAgLSBUaGUgYWRkcmVzcyBmb3Igd2hpY2ggdG9rZW4gYXV0aG9yaXphdGlvbiBpcyBiZWluZyBjaGVja2VkLgAAAAAAAAphdXRob3JpemVkAAAAAAABAAAAAAAAAAJpZAAAAAAAEwAAAAEAAAABAAAAAAAAA59TZXQgdGhlIGFsbG93YW5jZSBieSBgYW1vdW50YCBmb3IgYHNwZW5kZXJgIHRvIHRyYW5zZmVyL2J1cm4gZnJvbQpgZnJvbWAuCgpUaGUgYW1vdW50IHNldCBpcyB0aGUgYW1vdW50IHRoYXQgc3BlbmRlciBpcyBhcHByb3ZlZCB0byB0cmFuc2ZlciBvdXQgb2YKZnJvbSdzIGJhbGFuY2UuIFRoZSBzcGVuZGVyIHdpbGwgYmUgYWxsb3dlZCB0byB0cmFuc2ZlciBhbW91bnRzLCBhbmQKd2hlbiBhbiBhbW91bnQgaXMgdHJhbnNmZXJyZWQgdGhlIGFsbG93YW5jZSB3aWxsIGJlIHJlZHVjZWQgYnkgdGhlCmFtb3VudCB0cmFuc2ZlcnJlZC4KCiMgQXJndW1lbnRzCgoqIGBmcm9tYCAtIFRoZSBhZGRyZXNzIGhvbGRpbmcgdGhlIGJhbGFuY2Ugb2YgdG9rZW5zIHRvIGJlIGRyYXduIGZyb20uCiogYHNwZW5kZXJgIC0gVGhlIGFkZHJlc3MgYmVpbmcgYXV0aG9yaXplZCB0byBzcGVuZCB0aGUgdG9rZW5zIGhlbGQgYnkKYGZyb21gLgoqIGBhbW91bnRgIC0gVGhlIHRva2VucyB0byBiZSBtYWRlIGF2YWlsYWJsZSB0byBgc3BlbmRlcmAuCiogYGV4cGlyYXRpb25fbGVkZ2VyYCAtIFRoZSBsZWRnZXIgbnVtYmVyIHdoZXJlIHRoaXMgYWxsb3dhbmNlIGV4cGlyZXMuIENhbm5vdApiZSBsZXNzIHRoYW4gdGhlIGN1cnJlbnQgbGVkZ2VyIG51bWJlciB1bmxlc3MgdGhlIGFtb3VudCBpcyBiZWluZyBzZXQgdG8gMC4KQW4gZXhwaXJlZCBlbnRyeSAod2hlcmUgZXhwaXJhdGlvbl9sZWRnZXIgPCB0aGUgY3VycmVudCBsZWRnZXIgbnVtYmVyKQpzaG91bGQgYmUgdHJlYXRlZCBhcyBhIDAgYW1vdW50IGFsbG93YW5jZS4KCiMgRXZlbnRzCgpFbWl0cyBhbiBldmVudCB3aXRoIHRvcGljcyBgWyJhcHByb3ZlIiwgZnJvbTogQWRkcmVzcywKc3BlbmRlcjogQWRkcmVzc10sIGRhdGEgPSBbYW1vdW50OiBpMTI4LCBleHBpcmF0aW9uX2xlZGdlcjogdTMyXWAAAAAAB2FwcHJvdmUAAAAABAAAAAAAAAAEZnJvbQAAABMAAAAAAAAAB3NwZW5kZXIAAAAAEwAAAAAAAAAGYW1vdW50AAAAAAALAAAAAAAAABFleHBpcmF0aW9uX2xlZGdlcgAAAAAAAAQAAAAAAAAAAAAAAJhSZXR1cm5zIHRoZSBiYWxhbmNlIG9mIGBpZGAuCgojIEFyZ3VtZW50cwoKKiBgaWRgIC0gVGhlIGFkZHJlc3MgZm9yIHdoaWNoIGEgYmFsYW5jZSBpcyBiZWluZyBxdWVyaWVkLiBJZiB0aGUKYWRkcmVzcyBoYXMgbm8gZXhpc3RpbmcgYmFsYW5jZSwgcmV0dXJucyAwLgAAAAdiYWxhbmNlAAAAAAEAAAAAAAAAAmlkAAAAAAATAAAAAQAAAAsAAAAAAAABYkJ1cm4gYGFtb3VudGAgZnJvbSBgZnJvbWAuCgpSZWR1Y2VzIGZyb20ncyBiYWxhbmNlIGJ5IHRoZSBhbW91bnQsIHdpdGhvdXQgdHJhbnNmZXJyaW5nIHRoZSBiYWxhbmNlCnRvIGFub3RoZXIgaG9sZGVyJ3MgYmFsYW5jZS4KCiMgQXJndW1lbnRzCgoqIGBmcm9tYCAtIFRoZSBhZGRyZXNzIGhvbGRpbmcgdGhlIGJhbGFuY2Ugb2YgdG9rZW5zIHdoaWNoIHdpbGwgYmUKYnVybmVkIGZyb20uCiogYGFtb3VudGAgLSBUaGUgYW1vdW50IG9mIHRva2VucyB0byBiZSBidXJuZWQuCgojIEV2ZW50cwoKRW1pdHMgYW4gZXZlbnQgd2l0aCB0b3BpY3MgYFsiYnVybiIsIGZyb206IEFkZHJlc3NdLCBkYXRhID0gYW1vdW50OgppMTI4YAAAAAAABGJ1cm4AAAACAAAAAAAAAARmcm9tAAAAEwAAAAAAAAAGYW1vdW50AAAAAAALAAAAAAAAAAAAAALaQnVybiBgYW1vdW50YCBmcm9tIGBmcm9tYCwgY29uc3VtaW5nIHRoZSBhbGxvd2FuY2Ugb2YgYHNwZW5kZXJgLgoKUmVkdWNlcyBmcm9tJ3MgYmFsYW5jZSBieSB0aGUgYW1vdW50LCB3aXRob3V0IHRyYW5zZmVycmluZyB0aGUgYmFsYW5jZQp0byBhbm90aGVyIGhvbGRlcidzIGJhbGFuY2UuCgpUaGUgc3BlbmRlciB3aWxsIGJlIGFsbG93ZWQgdG8gYnVybiB0aGUgYW1vdW50IGZyb20gZnJvbSdzIGJhbGFuY2UsIGlmCnRoZSBhbW91bnQgaXMgbGVzcyB0aGFuIG9yIGVxdWFsIHRvIHRoZSBhbGxvd2FuY2UgdGhhdCB0aGUgc3BlbmRlciBoYXMKb24gdGhlIGZyb20ncyBiYWxhbmNlLiBUaGUgc3BlbmRlcidzIGFsbG93YW5jZSBvbiBmcm9tJ3MgYmFsYW5jZSB3aWxsIGJlCnJlZHVjZWQgYnkgdGhlIGFtb3VudC4KCiMgQXJndW1lbnRzCgoqIGBzcGVuZGVyYCAtIFRoZSBhZGRyZXNzIGF1dGhvcml6aW5nIHRoZSBidXJuLCBhbmQgaGF2aW5nIGl0cyBhbGxvd2FuY2UKY29uc3VtZWQgZHVyaW5nIHRoZSBidXJuLgoqIGBmcm9tYCAtIFRoZSBhZGRyZXNzIGhvbGRpbmcgdGhlIGJhbGFuY2Ugb2YgdG9rZW5zIHdoaWNoIHdpbGwgYmUKYnVybmVkIGZyb20uCiogYGFtb3VudGAgLSBUaGUgYW1vdW50IG9mIHRva2VucyB0byBiZSBidXJuZWQuCgojIEV2ZW50cwoKRW1pdHMgYW4gZXZlbnQgd2l0aCB0b3BpY3MgYFsiYnVybiIsIGZyb206IEFkZHJlc3NdLCBkYXRhID0gYW1vdW50OgppMTI4YAAAAAAACWJ1cm5fZnJvbQAAAAAAAAMAAAAAAAAAB3NwZW5kZXIAAAAAEwAAAAAAAAAEZnJvbQAAABMAAAAAAAAABmFtb3VudAAAAAAACwAAAAAAAAAAAAABUUNsYXdiYWNrIGBhbW91bnRgIGZyb20gYGZyb21gIGFjY291bnQuIGBhbW91bnRgIGlzIGJ1cm5lZCBpbiB0aGUKY2xhd2JhY2sgcHJvY2Vzcy4KCiMgQXJndW1lbnRzCgoqIGBmcm9tYCAtIFRoZSBhZGRyZXNzIGhvbGRpbmcgdGhlIGJhbGFuY2UgZnJvbSB3aGljaCB0aGUgY2xhd2JhY2sgd2lsbAp0YWtlIHRva2Vucy4KKiBgYW1vdW50YCAtIFRoZSBhbW91bnQgb2YgdG9rZW5zIHRvIGJlIGNsYXdlZCBiYWNrLgoKIyBFdmVudHMKCkVtaXRzIGFuIGV2ZW50IHdpdGggdG9waWNzIGBbImNsYXdiYWNrIiwgYWRtaW46IEFkZHJlc3MsIHRvOiBBZGRyZXNzXSwKZGF0YSA9IGFtb3VudDogaTEyOGAAAAAAAAAIY2xhd2JhY2sAAAACAAAAAAAAAARmcm9tAAAAEwAAAAAAAAAGYW1vdW50AAAAAAALAAAAAAAAAAAAAACAUmV0dXJucyB0aGUgbnVtYmVyIG9mIGRlY2ltYWxzIHVzZWQgdG8gcmVwcmVzZW50IGFtb3VudHMgb2YgdGhpcyB0b2tlbi4KCiMgUGFuaWNzCgpJZiB0aGUgY29udHJhY3QgaGFzIG5vdCB5ZXQgYmVlbiBpbml0aWFsaXplZC4AAAAIZGVjaW1hbHMAAAAAAAAAAQAAAAQAAAAAAAAA801pbnRzIGBhbW91bnRgIHRvIGB0b2AuCgojIEFyZ3VtZW50cwoKKiBgdG9gIC0gVGhlIGFkZHJlc3Mgd2hpY2ggd2lsbCByZWNlaXZlIHRoZSBtaW50ZWQgdG9rZW5zLgoqIGBhbW91bnRgIC0gVGhlIGFtb3VudCBvZiB0b2tlbnMgdG8gYmUgbWludGVkLgoKIyBFdmVudHMKCkVtaXRzIGFuIGV2ZW50IHdpdGggdG9waWNzIGBbIm1pbnQiLCBhZG1pbjogQWRkcmVzcywgdG86IEFkZHJlc3NdLCBkYXRhCj0gYW1vdW50OiBpMTI4YAAAAAAEbWludAAAAAIAAAAAAAAAAnRvAAAAAAATAAAAAAAAAAZhbW91bnQAAAAAAAsAAAAAAAAAAAAAAFlSZXR1cm5zIHRoZSBuYW1lIGZvciB0aGlzIHRva2VuLgoKIyBQYW5pY3MKCklmIHRoZSBjb250cmFjdCBoYXMgbm90IHlldCBiZWVuIGluaXRpYWxpemVkLgAAAAAAAARuYW1lAAAAAAAAAAEAAAAQAAAAAAAAAQxTZXRzIHRoZSBhZG1pbmlzdHJhdG9yIHRvIHRoZSBzcGVjaWZpZWQgYWRkcmVzcyBgbmV3X2FkbWluYC4KCiMgQXJndW1lbnRzCgoqIGBuZXdfYWRtaW5gIC0gVGhlIGFkZHJlc3Mgd2hpY2ggd2lsbCBoZW5jZWZvcnRoIGJlIHRoZSBhZG1pbmlzdHJhdG9yCm9mIHRoaXMgdG9rZW4gY29udHJhY3QuCgojIEV2ZW50cwoKRW1pdHMgYW4gZXZlbnQgd2l0aCB0b3BpY3MgYFsic2V0X2FkbWluIiwgYWRtaW46IEFkZHJlc3NdLCBkYXRhID0KW25ld19hZG1pbjogQWRkcmVzc11gAAAACXNldF9hZG1pbgAAAAAAAAEAAAAAAAAACW5ld19hZG1pbgAAAAAAABMAAAAAAAAAAAAAAEZSZXR1cm5zIHRoZSBhZG1pbiBvZiB0aGUgY29udHJhY3QuCgojIFBhbmljcwoKSWYgdGhlIGFkbWluIGlzIG5vdCBzZXQuAAAAAAAFYWRtaW4AAAAAAAAAAAAAAQAAABMAAAAAAAABUFNldHMgd2hldGhlciB0aGUgYWNjb3VudCBpcyBhdXRob3JpemVkIHRvIHVzZSBpdHMgYmFsYW5jZS4gSWYKYGF1dGhvcml6ZWRgIGlzIHRydWUsIGBpZGAgc2hvdWxkIGJlIGFibGUgdG8gdXNlIGl0cyBiYWxhbmNlLgoKIyBBcmd1bWVudHMKCiogYGlkYCAtIFRoZSBhZGRyZXNzIGJlaW5nIChkZS0pYXV0aG9yaXplZC4KKiBgYXV0aG9yaXplYCAtIFdoZXRoZXIgb3Igbm90IGBpZGAgY2FuIHVzZSBpdHMgYmFsYW5jZS4KCiMgRXZlbnRzCgpFbWl0cyBhbiBldmVudCB3aXRoIHRvcGljcyBgWyJzZXRfYXV0aG9yaXplZCIsIGlkOiBBZGRyZXNzXSwgZGF0YSA9ClthdXRob3JpemU6IGJvb2xdYAAAAA5zZXRfYXV0aG9yaXplZAAAAAAAAgAAAAAAAAACaWQAAAAAABMAAAAAAAAACWF1dGhvcml6ZQAAAAAAAAEAAAAAAAAAAAAAAFtSZXR1cm5zIHRoZSBzeW1ib2wgZm9yIHRoaXMgdG9rZW4uCgojIFBhbmljcwoKSWYgdGhlIGNvbnRyYWN0IGhhcyBub3QgeWV0IGJlZW4gaW5pdGlhbGl6ZWQuAAAAAAZzeW1ib2wAAAAAAAAAAAABAAAAEAAAAAAAAAFiVHJhbnNmZXIgYGFtb3VudGAgZnJvbSBgZnJvbWAgdG8gYHRvYC4KCiMgQXJndW1lbnRzCgoqIGBmcm9tYCAtIFRoZSBhZGRyZXNzIGhvbGRpbmcgdGhlIGJhbGFuY2Ugb2YgdG9rZW5zIHdoaWNoIHdpbGwgYmUKd2l0aGRyYXduIGZyb20uCiogYHRvYCAtIFRoZSBhZGRyZXNzIHdoaWNoIHdpbGwgcmVjZWl2ZSB0aGUgdHJhbnNmZXJyZWQgdG9rZW5zLgoqIGBhbW91bnRgIC0gVGhlIGFtb3VudCBvZiB0b2tlbnMgdG8gYmUgdHJhbnNmZXJyZWQuCgojIEV2ZW50cwoKRW1pdHMgYW4gZXZlbnQgd2l0aCB0b3BpY3MgYFsidHJhbnNmZXIiLCBmcm9tOiBBZGRyZXNzLCB0bzogQWRkcmVzc10sCmRhdGEgPSBhbW91bnQ6IGkxMjhgAAAAAAAIdHJhbnNmZXIAAAADAAAAAAAAAARmcm9tAAAAEwAAAAAAAAACdG8AAAAAABMAAAAAAAAABmFtb3VudAAAAAAACwAAAAAAAAAAAAADMVRyYW5zZmVyIGBhbW91bnRgIGZyb20gYGZyb21gIHRvIGB0b2AsIGNvbnN1bWluZyB0aGUgYWxsb3dhbmNlIHRoYXQKYHNwZW5kZXJgIGhhcyBvbiBgZnJvbWAncyBiYWxhbmNlLiBBdXRob3JpemVkIGJ5IHNwZW5kZXIKKGBzcGVuZGVyLnJlcXVpcmVfYXV0aCgpYCkuCgpUaGUgc3BlbmRlciB3aWxsIGJlIGFsbG93ZWQgdG8gdHJhbnNmZXIgdGhlIGFtb3VudCBmcm9tIGZyb20ncyBiYWxhbmNlCmlmIHRoZSBhbW91bnQgaXMgbGVzcyB0aGFuIG9yIGVxdWFsIHRvIHRoZSBhbGxvd2FuY2UgdGhhdCB0aGUgc3BlbmRlcgpoYXMgb24gdGhlIGZyb20ncyBiYWxhbmNlLiBUaGUgc3BlbmRlcidzIGFsbG93YW5jZSBvbiBmcm9tJ3MgYmFsYW5jZQp3aWxsIGJlIHJlZHVjZWQgYnkgdGhlIGFtb3VudC4KCiMgQXJndW1lbnRzCgoqIGBzcGVuZGVyYCAtIFRoZSBhZGRyZXNzIGF1dGhvcml6aW5nIHRoZSB0cmFuc2ZlciwgYW5kIGhhdmluZyBpdHMKYWxsb3dhbmNlIGNvbnN1bWVkIGR1cmluZyB0aGUgdHJhbnNmZXIuCiogYGZyb21gIC0gVGhlIGFkZHJlc3MgaG9sZGluZyB0aGUgYmFsYW5jZSBvZiB0b2tlbnMgd2hpY2ggd2lsbCBiZQp3aXRoZHJhd24gZnJvbS4KKiBgdG9gIC0gVGhlIGFkZHJlc3Mgd2hpY2ggd2lsbCByZWNlaXZlIHRoZSB0cmFuc2ZlcnJlZCB0b2tlbnMuCiogYGFtb3VudGAgLSBUaGUgYW1vdW50IG9mIHRva2VucyB0byBiZSB0cmFuc2ZlcnJlZC4KCiMgRXZlbnRzCgpFbWl0cyBhbiBldmVudCB3aXRoIHRvcGljcyBgWyJ0cmFuc2ZlciIsIGZyb206IEFkZHJlc3MsIHRvOiBBZGRyZXNzXSwKZGF0YSA9IGFtb3VudDogaTEyOGAAAAAAAAANdHJhbnNmZXJfZnJvbQAAAAAAAAQAAAAAAAAAB3NwZW5kZXIAAAAAEwAAAAAAAAAEZnJvbQAAABMAAAAAAAAAAnRvAAAAAAATAAAAAAAAAAZhbW91bnQAAAAAAAsAAAAAAAAABQAAAAAAAAAAAAAAB0FwcHJvdmUAAAAAAQAAAAdhcHByb3ZlAAAAAAQAAAAAAAAABGZyb20AAAATAAAAAQAAAAAAAAAHc3BlbmRlcgAAAAATAAAAAQAAAAAAAAAGYW1vdW50AAAAAAALAAAAAAAAAAAAAAARZXhwaXJhdGlvbl9sZWRnZXIAAAAAAAAEAAAAAAAAAAEAAAAFAAAAAAAAAAAAAAAIVHJhbnNmZXIAAAABAAAACHRyYW5zZmVyAAAAAwAAAAAAAAAEZnJvbQAAABMAAAABAAAAAAAAAAJ0bwAAAAAAEwAAAAEAAAAAAAAABmFtb3VudAAAAAAACwAAAAAAAAAAAAAABQAAAAAAAAAAAAAADVRyYW5zZmVyTXV4ZWQAAAAAAAABAAAACHRyYW5zZmVyAAAABAAAAAAAAAAEZnJvbQAAABMAAAABAAAAAAAAAAJ0bwAAAAAAEwAAAAEAAAAAAAAAC3RvX211eGVkX2lkAAAAAAQAAAAAAAAAAAAAAAZhbW91bnQAAAAAAAsAAAAAAAAAAgAAAAUAAAAAAAAAAAAAAARCdXJuAAAAAQAAAARidXJuAAAAAgAAAAAAAAAEZnJvbQAAABMAAAABAAAAAAAAAAZhbW91bnQAAAAAAAsAAAAAAAAAAAAAAAUAAAAAAAAAAAAAAARNaW50AAAAAQAAAARtaW50AAAAAgAAAAAAAAACdG8AAAAAABMAAAABAAAAAAAAAAZhbW91bnQAAAAAAAsAAAAAAAAAAAAAAAUAAAAAAAAAAAAAAAhDbGF3YmFjawAAAAEAAAAIY2xhd2JhY2sAAAACAAAAAAAAAARmcm9tAAAAEwAAAAEAAAAAAAAABmFtb3VudAAAAAAACwAAAAAAAAAAAAAABQAAAAAAAAAAAAAACFNldEFkbWluAAAAAQAAAAlzZXRfYWRtaW4AAAAAAAABAAAAAAAAAAluZXdfYWRtaW4AAAAAAAATAAAAAAAAAAAAAAAFAAAAAAAAAAAAAAANU2V0QXV0aG9yaXplZAAAAAAAAAEAAAAOc2V0X2F1dGhvcml6ZWQAAAAAAAIAAAAAAAAAAmlkAAAAAAATAAAAAQAAAAAAAAAJYXV0aG9yaXplAAAAAAAAAQAAAAAAAAAA";
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/contract/client.js
+var client_exports = {};
+__export(client_exports, {
+  Client: () => Client
+});
+var CONSTRUCTOR_FUNC, Client;
+var init_client = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/contract/client.js"() {
+    init_uint8array_extras();
+    init_base64();
+    init_operation2();
+    init_address();
+    init_spec();
+    init_server();
+    init_assembled_transaction();
+    init_utils4();
+    init_method_call();
+    init_contract_executable_external_ref();
+    CONSTRUCTOR_FUNC = "__constructor";
+    Client = class _Client {
+      constructor(spec, options) {
+        this.spec = spec;
+        this.options = options;
+        if (options.server === void 0) {
+          const { allowHttp, headers } = options;
+          options.server = new RpcServer(options.rpcUrl, {
+            allowHttp,
+            headers
+          });
+        }
+        const { methods } = clientMethodNames(
+          this.spec.funcs().map((xdrFn) => xdrFn.name.toString())
+        );
+        methods.forEach((method, name) => {
+          const assembleTransaction2 = (args, methodOptions) => buildMethodCall(spec, options, method, args, methodOptions);
+          this[name] = spec.getFunc(method).inputs.length === 0 ? (opts) => assembleTransaction2(void 0, opts) : assembleTransaction2;
+        });
+      }
+      spec;
+      options;
+      static async deploy(args, options) {
+        const {
+          wasmHash,
+          externalRef,
+          salt,
+          format,
+          fee,
+          timeoutInSeconds,
+          simulate,
+          ...clientOptions
+        } = options;
+        if (!clientOptions.rpcUrl) {
+          throw new TypeError("options must contain rpcUrl");
+        }
+        const { rpcUrl, allowHttp, headers } = clientOptions;
+        const server = clientOptions.server ?? new RpcServer(rpcUrl, { allowHttp, headers });
+        let executableOpts;
+        let specWasmHash;
+        if (externalRef !== void 0) {
+          const ref = externalRef instanceof ContractExecutableExternalRef ? externalRef : new ContractExecutableExternalRef({
+            executableOwner: (externalRef.owner instanceof Address ? externalRef.owner : new Address(externalRef.owner)).toScAddress(),
+            tag: externalRef.tag
+          });
+          specWasmHash = await server.getExternalRefWasmHash(ref);
+          executableOpts = { externalRef: ref };
+        } else {
+          specWasmHash = typeof wasmHash === "string" ? (format ?? "hex") === "base64" ? base64ToUint8Array(wasmHash) : hexToUint8Array(wasmHash) : wasmHash;
+          executableOpts = { wasmHash: specWasmHash };
+        }
+        const spec = Spec.fromWasm(
+          await server.getContractWasmByHash(specWasmHash)
+        );
+        const operation = Operation2.createCustomContract({
+          address: new Address(options.address || options.publicKey),
+          ...executableOpts,
+          salt,
+          constructorArgs: args ? spec.funcArgsToScVals(CONSTRUCTOR_FUNC, args) : []
+        });
+        return AssembledTransaction.buildWithOp(operation, {
+          fee,
+          timeoutInSeconds,
+          simulate,
+          ...clientOptions,
+          contractId: "ignored",
+          method: CONSTRUCTOR_FUNC,
+          parseResultXdr: (result) => new _Client(spec, {
+            ...clientOptions,
+            contractId: Address.fromScVal(result).toString()
+          })
+        });
+      }
+      /**
+       * Generates a Client instance from the provided ClientOptions and the contract's wasm hash.
+       * The wasmHash can be provided in either hex or base64 format.
+       *
+       * @typeParam T - An interface describing the contract's methods, used to type
+       * the returned client. Defaults to `unknown`, so calling without a type
+       * argument yields a plain `Client` (backward compatible). Provide it to get
+       * typed, autocompleted contract methods without code generation.
+       *
+       * @param wasmHash - The hash of the contract's wasm binary, in either hex or base64 format.
+       * @param options - The ClientOptions object containing the necessary configuration, including the rpcUrl.
+       * @param format - (optional) The format of the provided wasmHash, either "hex" or "base64". Defaults to "hex".
+       * @returns A Promise that resolves to a Client instance.
+       * @throws If the provided options object does not contain an rpcUrl.
+       *
+       * @example
+       * ```ts
+       * interface MyContract {
+       *   increment: (opts?: MethodOptions) => Promise<AssembledTransaction<number>>;
+       * }
+       * const client = await contract.Client.fromWasmHash<MyContract>(hash, options);
+       * const tx = await client.increment(); // typed
+       * ```
+       */
+      static async fromWasmHash(wasmHash, options, format = "hex") {
+        if (!options || !options.rpcUrl) {
+          throw new TypeError("options must contain rpcUrl");
+        }
+        const { rpcUrl, allowHttp, headers } = options;
+        const server = options.server ?? new RpcServer(rpcUrl, {
+          allowHttp,
+          headers
+        });
+        const wasm = await server.getContractWasmByHash(wasmHash, format);
+        return _Client.fromWasm(wasm, options);
+      }
+      /**
+       * Generates a Client instance from the provided ClientOptions and the contract's wasm binary.
+       *
+       * @typeParam T - An interface describing the contract's methods, used to type
+       * the returned client. Defaults to `unknown`, so calling without a type
+       * argument yields a plain `Client` (backward compatible). Provide it to get
+       * typed, autocompleted contract methods without code generation.
+       *
+       * @param wasm - The contract's wasm binary as a Uint8Array.
+       * @param options - The ClientOptions object containing the necessary configuration.
+       * @returns A Promise that resolves to a Client instance.
+       * @throws If the contract spec cannot be obtained from the provided wasm binary.
+       * @throws If the wasm binary has more than one `contractspecv0` section.
+       *
+       * @example
+       * ```ts
+       * interface MyContract {
+       *   increment: (opts?: MethodOptions) => Promise<AssembledTransaction<number>>;
+       * }
+       * const client = await contract.Client.fromWasm<MyContract>(wasm, options);
+       * const tx = await client.increment(); // typed
+       * ```
+       */
+      static async fromWasm(wasm, options) {
+        const spec = await Spec.fromWasm(wasm);
+        return new _Client(spec, options);
+      }
+      /**
+       * Generates a Client instance from the provided ClientOptions, which must include the contractId and rpcUrl.
+       *
+       * If the contract is a built-in Stellar Asset Contract (SAC), the embedded
+       * SAC spec is used instead of downloading Wasm, since a SAC has no Wasm
+       * executable on-chain.
+       *
+       * If the contract was created from a CAP-85 external executable reference,
+       * the reference is resolved to a Wasm hash first (see
+       * {@link rpc.Server.getExternalRefWasmHash}), then the spec is read from
+       * that Wasm.
+       *
+       * @typeParam T - An interface describing the contract's methods, used to type
+       * the returned client. Defaults to `unknown`, so calling without a type
+       * argument yields a plain `Client` (backward compatible). Provide it to get
+       * typed, autocompleted contract methods without code generation.
+       *
+       * @param options - The ClientOptions object containing the necessary configuration, including the contractId and rpcUrl.
+       * @returns A Promise that resolves to a Client instance.
+       * @throws If the provided options object does not contain both rpcUrl and contractId.
+       *
+       * @example
+       * ```ts
+       * interface MyContract {
+       *   increment: (opts?: MethodOptions) => Promise<AssembledTransaction<number>>;
+       * }
+       * const client = await contract.Client.from<MyContract>(options);
+       * const tx = await client.increment(); // typed
+       * ```
+       *
+       * @example
+       * ```ts
+       * // Set a request timeout through your own rpc.Server
+       * const client = await contract.Client.from({
+       *   contractId,
+       *   networkPassphrase,
+       *   rpcUrl,
+       *   server: new rpc.Server(rpcUrl, { timeout: 30_000 }),
+       * });
+       * ```
+       */
+      static async from(options) {
+        if (!options || !options.rpcUrl || !options.contractId) {
+          throw new TypeError("options must contain rpcUrl and contractId");
+        }
+        const { rpcUrl, contractId, allowHttp, headers } = options;
+        const server = options.server ?? new RpcServer(rpcUrl, {
+          allowHttp,
+          headers
+        });
+        const instance = await server.getContractInstance(contractId);
+        const executable = instance.executable;
+        if (executable.type === "contractExecutableStellarAsset") {
+          const { SAC_SPEC: SAC_SPEC2 } = await Promise.resolve().then(() => (init_sac_spec(), sac_spec_exports));
+          return new _Client(new Spec(SAC_SPEC2), options);
+        }
+        const wasmHash = executable.type === "contractExecutableExternalRef" ? await server.getExternalRefWasmHash(executable.externalRef) : executable.wasmHash.value;
+        const wasm = await server.getContractWasmByHash(wasmHash);
+        return _Client.fromWasm(wasm, options);
+      }
+      /**
+       * Builds a call to a contract function by its on-chain name, as the
+       * function's client method does. It also reaches a function that has no
+       * client method because its name is reserved or shared.
+       *
+       * @typeParam T - The type of the function's decoded result.
+       * @param client - The client of the contract to call.
+       * @param name - The on-chain function name, such as `delete`, not `delete_`.
+       * @param args - The function arguments by parameter name. `undefined` and
+       *    `null` mean no arguments. They are never read as call options.
+       * @param options - The call options, as for a client method.
+       * @returns The assembled call, simulated unless `options.simulate` is
+       *    `false`. Sign and send it for a write.
+       * @throws If the contract has no function with this name, or if the name is
+       *    `__constructor`.
+       *
+       * @example
+       * ```ts
+       * // `delete` and `delete_` both map to `delete_`, so neither has a method.
+       * const tx = await contract.Client.invoke(client, "delete", { id: 7 });
+       * await tx.signAndSend();
+       * ```
+       */
+      static async invoke(client, name, args, options) {
+        if (name === CONSTRUCTOR_FUNC || !client.spec.funcs().some((fn) => fn.name.toString() === name)) {
+          throw new TypeError(
+            `Contract ${client.options.contractId} has no method '${name}'`
+          );
+        }
+        return buildMethodCall(
+          client.spec,
+          client.options,
+          name,
+          args ?? {},
+          options
+        );
+      }
+      txFromJson = (json2) => {
+        const { method, ...tx } = JSON.parse(json2);
+        return AssembledTransaction.fromJson(
+          {
+            ...this.options,
+            method,
+            parseResultXdr: (result) => this.spec.funcResToNative(method, result)
+          },
+          tx
+        );
+      };
+      /**
+       * @deprecated Use {@link txFromJson} instead.
+       */
+      txFromJSON = this.txFromJson;
+      txFromXDR = (xdrBase64) => AssembledTransaction.fromXdr(this.options, xdrBase64, this.spec);
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/rpc/server.js
+function isSet(value) {
+  return value !== void 0 && value !== null;
+}
+function encodeQueryEventsNumber(name, value, max = Number.MAX_SAFE_INTEGER) {
+  if (!Number.isInteger(value) || value < 0 || value > max) {
+    throw new TypeError(
+      `queryEvents ${name} must be an integer from 0 to ${max}`
+    );
+  }
+  return value;
+}
+function encodeQueryEventsTopic(name, topic) {
+  if (topic === "*") {
+    throw new TypeError(
+      `queryEvents filter ${name} cannot be "*"; omit it to match any value`
+    );
+  }
+  if (typeof topic === "string") {
+    return topic;
+  }
+  if (typeof topic === "object" && topic !== null && typeof topic.toXdr === "function") {
+    return topic.toXdr("base64");
+  }
+  throw new TypeError(
+    `queryEvents filter ${name} must be a base64 string or an ScVal`
+  );
+}
+function encodeQueryEventsFilter(filter) {
+  if (typeof filter !== "object" || filter === null) {
+    throw new TypeError("queryEvents filter must be an object");
+  }
+  const f = filter;
+  const out = {};
+  if (isSet(f.type) && f.type !== "") {
+    out.type = f.type;
+  }
+  if (isSet(f.contractId) && f.contractId !== "") {
+    out.contractId = f.contractId;
+  }
+  for (const key of ["topic0", "topic1", "topic2", "topic3"]) {
+    if (isSet(f[key]) && f[key] !== "") {
+      out[key] = encodeQueryEventsTopic(key, f[key]);
+    }
+  }
+  return out;
+}
+function encodeQueryEventsRequest(request2) {
+  const r = request2;
+  const rangeKeySet = ["minLedger", "maxLedger", "order", "filters"].some(
+    (key) => isSet(r[key])
+  );
+  if ("cursor" in r && (isSet(r.cursor) || !rangeKeySet) && (typeof r.cursor !== "string" || r.cursor === "")) {
+    throw new TypeError("queryEvents cursor must be a non-empty string");
+  }
+  const out = {};
+  for (const key of ["minLedger", "maxLedger"]) {
+    if (isSet(r[key])) {
+      const value = encodeQueryEventsNumber(key, r[key], 2 ** 32 - 1);
+      if (value !== 0) {
+        out[key] = value;
+      }
+    }
+  }
+  if (isSet(r.order) && r.order !== "") {
+    out.order = r.order;
+  }
+  if (isSet(r.filters)) {
+    if (!Array.isArray(r.filters)) {
+      throw new TypeError("queryEvents filters must be an array");
+    }
+    out.filters = r.filters.map(encodeQueryEventsFilter);
+  }
+  if (isSet(r.cursor)) {
+    out.cursor = r.cursor;
+  }
+  if (isSet(r.limit)) {
+    out.limit = encodeQueryEventsNumber("limit", r.limit);
+  }
+  return out;
+}
+function findCreatedAccountSequenceInTransactionMeta(meta) {
+  let operations = [];
+  switch (meta.type) {
+    case "operations":
+      operations = meta.value;
+      break;
+    case "v1":
+    case "v2":
+    case "v3":
+    case "v4":
+      operations = meta.value.operations;
+      break;
+    default:
+      throw new Error(
+        // @ts-expect-error this should be unreachable if the XDR types are correct, but we throw just in case
+        "Unexpected transaction meta switch value variant: " + meta.type
+      );
+  }
+  const created = operations.flatMap((op) => op.changes).find(
+    (c) => c.type === "ledgerEntryCreated" && c.value.data.type === "account"
+  );
+  if (created && created.type === "ledgerEntryCreated") {
+    const entryData = created.value.data;
+    if (entryData.type === "account") {
+      return entryData.value.seqNum.toString();
+    }
+  }
+  throw new Error("No account created in transaction");
+}
+function containsMuxedAddress(val) {
+  switch (val.type) {
+    case "scvAddress":
+      return val.value.type === "scAddressTypeMuxedAccount" || val.value.type === "scAddressTypeMuxedContract";
+    case "scvVec":
+      return (val.value ?? []).some(containsMuxedAddress);
+    case "scvMap":
+      return (val.value ?? []).some(
+        (e) => containsMuxedAddress(e.key) || containsMuxedAddress(e.val)
+      );
+    default:
+      return false;
+  }
+}
+function contractSpecTypeName(td) {
+  if (td.type === "scSpecTypeUdt") {
+    return td.value.name.toString();
+  }
+  return td.type.replace(/^scSpecType/, "");
+}
+var Durability, DEFAULT_GET_TRANSACTION_TIMEOUT, MAX_TIMEOUT_MS, BasicSleepStrategy, LinearSleepStrategy, RpcServer;
+var init_server = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/rpc/server.js"() {
+    init_uint8array_extras();
+    init_keypair();
+    init_strkey();
+    init_base64();
+    init_address();
+    init_account();
+    init_scval();
+    init_contract();
+    init_axios();
+    init_jsonrpc();
+    init_api();
+    init_transaction3();
+    init_parsers();
+    init_utils3();
+    init_url();
+    init_utils4();
+    init_ledger_key_contract_code();
+    init_ledger_key();
+    init_ledger_key_account();
+    init_ledger_key_trust_line();
+    init_claimable_balance_id();
+    init_ledger_key_claimable_balance();
+    init_contract_data_durability();
+    init_ledger_key_contract_data();
+    init_sc_val();
+    init_hash();
+    init_transaction_meta();
+    Durability = /* @__PURE__ */ ((Durability2) => {
+      Durability2["Temporary"] = "temporary";
+      Durability2["Persistent"] = "persistent";
+      return Durability2;
+    })(Durability || {});
+    DEFAULT_GET_TRANSACTION_TIMEOUT = 30;
+    MAX_TIMEOUT_MS = 2 ** 31 - 1;
+    BasicSleepStrategy = (_iter) => 1e3;
+    LinearSleepStrategy = (iter) => 1e3 * iter;
+    RpcServer = class {
+      serverURL;
+      /**
+       * HTTP client instance for making requests to Horizon.
+       * Exposes interceptors, defaults, and other configuration options.
+       *
+       * @example
+       * ```ts
+       * // Add authentication header
+       * server.httpClient.defaults.headers['Authorization'] = 'Bearer token';
+       *
+       * // Add request interceptor
+       * server.httpClient.interceptors.request.use((config) => {
+       *   console.log('Request:', config.url);
+       *   return config;
+       * });
+       * ```
+       */
+      httpClient;
+      constructor(serverURL, opts = {}) {
+        this.serverURL = new URL(serverURL);
+        const { timeout } = opts;
+        if (timeout !== void 0 && !(Number.isInteger(timeout) && timeout >= 0 && timeout <= MAX_TIMEOUT_MS)) {
+          throw new Error(
+            `timeout must be 0 or a whole number of milliseconds up to ${MAX_TIMEOUT_MS}, got ${String(timeout)}`
+          );
+        }
+        this.httpClient = createHttpClient(opts.headers, timeout);
+        assertSecureUrl(
+          this.serverURL,
+          opts.allowHttp,
+          "Cannot connect to insecure Soroban RPC server if `allowHttp` isn't set"
+        );
+      }
+      /**
+       * Fetch a minimal set of current info about a Stellar account.
+       *
+       * Needed to get the current sequence number for the account so you can build
+       * a successful transaction with {@link TransactionBuilder}.
+       *
+       * @param address - The public address of the account to load.
+       * @returns A promise which resolves to the {@link Account}
+       * object with a populated sequence number
+       *
+       * @see {@link https://developers.stellar.org/docs/data/rpc/api-reference/methods/getLedgerEntries | getLedgerEntries docs}
+       *
+       * @example
+       * ```ts
+       * const accountId = "GBZC6Y2Y7Q3ZQ2Y4QZJ2XZ3Z5YXZ6Z7Z2Y4QZJ2XZ3Z5YXZ6Z7Z2Y4";
+       * server.getAccount(accountId).then((account) => {
+       *   console.log("sequence:", account.sequence);
+       * });
+       * ```
+       */
+      async getAccount(address) {
+        const entry = await this.getAccountEntry(address);
+        return new Account(address, entry.seqNum.toString());
+      }
+      /**
+       * Fetch the full account entry for a Stellar account.
+       *
+       * @param address - The public address of the account to load.
+       * @returns Resolves to the full on-chain account
+       *    entry
+       *
+       * @see
+       * {@link https://developers.stellar.org/docs/data/rpc/api-reference/methods/getLedgerEntries | getLedgerEntries docs}
+       *
+       * @example
+       * ```ts
+       * const accountId = "GBZC6Y2Y7Q3ZQ2Y4QZJ2XZ3Z5YXZ6Z7Z2Y4QZJ2XZ3Z5YXZ6Z7Z2Y4";
+       * server.getAccountEntry(accountId).then((account) => {
+       *   console.log("sequence:", account.balance().toString());
+       * });
+       * ```
+       */
+      async getAccountEntry(address) {
+        const ledgerKey = LedgerKey.account(
+          new LedgerKeyAccount({
+            accountId: Keypair.fromPublicKey(address).xdrPublicKey()
+          })
+        );
+        try {
+          const resp = await this.getLedgerEntry(ledgerKey);
+          if (resp.val.type !== "account") {
+            throw new Error(
+              "unexpected ledger entry type for account: " + resp.val.type
+            );
+          }
+          return resp.val.value;
+        } catch {
+          throw new Error(`Account not found: ${address}`);
+        }
+      }
+      /**
+       * Fetch the full trustline entry for a Stellar account.
+       *
+       * @param account - The public address of the account whose trustline it is
+       * @param asset - The trustline's asset
+       * @returns Resolves to the full on-chain trustline
+       *    entry
+       *
+       * @see
+       * {@link https://developers.stellar.org/docs/data/rpc/api-reference/methods/getLedgerEntries | getLedgerEntries docs}
+       *
+       * @deprecated Use {@link getAssetBalance}, instead
+       * @example
+       * ```ts
+       * const accountId = "GBZC6Y2Y7Q3ZQ2Y4QZJ2XZ3Z5YXZ6Z7Z2Y4QZJ2XZ3Z5YXZ6Z7Z2Y4";
+       * const asset = new Asset(
+       *  "USDC",
+       *  "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+       * );
+       * server.getTrustline(accountId, asset).then((entry) => {
+       *   console.log(`{asset.toString()} balance for ${accountId}:", entry.balance().toString());
+       * });
+       * ```
+       */
+      async getTrustline(account, asset) {
+        const trustlineLedgerKey = LedgerKey.trustline(
+          new LedgerKeyTrustLine({
+            accountId: Keypair.fromPublicKey(account).xdrAccountId(),
+            asset: asset.toTrustLineXdrObject()
+          })
+        );
+        try {
+          const entry = await this.getLedgerEntry(trustlineLedgerKey);
+          if (entry.val.type !== "trustline") {
+            throw new Error(
+              "unexpected ledger entry type for trustline: " + entry.val.type
+            );
+          }
+          return entry.val.value;
+        } catch {
+          throw new Error(
+            `Trustline for ${asset.getCode()}:${asset.getIssuer()} not found for ${account}`
+          );
+        }
+      }
+      /**
+       * Fetch the full claimable balance entry for a Stellar account.
+       *
+       * @param id - The strkey (`B...`) or hex (`00000000abcde...`) (both
+       *    IDs with and without the 000... version prefix are accepted) of the
+       *    claimable balance to load
+       * @returns Resolves to the full on-chain
+       *    claimable balance entry
+       *
+       * @see
+       * {@link https://developers.stellar.org/docs/data/rpc/api-reference/methods/getLedgerEntries | getLedgerEntries docs}
+       *
+       * @example
+       * ```ts
+       * const id = "00000000178826fbfe339e1f5c53417c6fedfe2c05e8bec14303143ec46b38981b09c3f9";
+       * server.getClaimableBalance(id).then((entry) => {
+       *   console.log(`Claimable balance {id.substr(0, 12)} has:`);
+       *   console.log(`  asset:  ${Asset.fromOperation(entry.asset).toString()}`);
+       *   console.log(`  amount: ${entry.amount.toString()}`);
+       * });
+       * ```
+       */
+      async getClaimableBalance(id) {
+        let balanceId;
+        if (StrKey.isValidClaimableBalance(id)) {
+          const buffer = StrKey.decodeClaimableBalance(id);
+          const v = concatUint8Arrays([new Uint8Array(3), buffer.subarray(0, 1)]);
+          balanceId = ClaimableBalanceId.fromXdr(
+            concatUint8Arrays([v, buffer.subarray(1)])
+          );
+        } else if (id.match(/^[a-f0-9]{64,72}$/i)) {
+          balanceId = ClaimableBalanceId.fromXdr(id.padStart(72, "0"), "hex");
+        } else {
+          throw new TypeError(`expected 72-char hex ID or strkey, not ${id}`);
+        }
+        const trustlineLedgerKey = LedgerKey.claimableBalance(
+          new LedgerKeyClaimableBalance({ balanceId })
+        );
+        try {
+          const entry = await this.getLedgerEntry(trustlineLedgerKey);
+          if (entry.val.type !== "claimableBalance") {
+            throw new Error(
+              "unexpected ledger entry type for claimable balance: " + entry.val.type
+            );
+          }
+          return entry.val.value;
+        } catch {
+          throw new Error(`Claimable balance ${id} not found`);
+        }
+      }
+      /**
+       * Fetch the balance of an asset held by an account or contract.
+       *
+       * The `address` argument may be provided as a string (as a {@link StrKey}),
+       * {@link Address}, or {@link Contract}.
+       *
+       * @param address - The account or contract whose
+       *    balance should be fetched.
+       * @param asset - The asset whose balance you want to inspect.
+       * @param networkPassphrase - (optional) optionally, when requesting the
+       *    balance of a contract, the network passphrase to which this token
+       *    applies. If omitted and necessary, a request about network information
+       *    will be made (see {@link getNetwork}), since contract IDs for assets are
+       *    specific to a network. You can refer to {@link Networks} for a list of
+       *    built-in passphrases, e.g., `Networks.TESTNET`.
+       * @returns Resolves with balance entry details
+       *    when available.
+       *
+       * @throws If the supplied `address` is not a valid account or contract
+       *    strkey, or is a muxed address (`M...` or `W...`).
+       *
+       * @example
+       * ```ts
+       * const usdc = new Asset(
+       *   "USDC",
+       *   "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+       * );
+       * const balance = await server.getAssetBalance("GD...", usdc);
+       * console.log(balance.balanceEntry?.amount);
+       * ```
+       */
+      async getAssetBalance(address, asset, networkPassphrase) {
+        let addr = address;
+        if (typeof address === "string") {
+          addr = address;
+        } else if (address instanceof Address) {
+          addr = address.toString();
+        } else if (address instanceof Contract) {
+          addr = address.toString();
+        } else {
+          throw new TypeError(`invalid address: ${address}`);
+        }
+        if (StrKey.isValidEd25519PublicKey(addr)) {
+          const [tl, ll] = await Promise.all([
+            this.getTrustline(addr, asset),
+            this.getLatestLedger()
+          ]);
+          return {
+            latestLedger: ll.sequence,
+            balanceEntry: {
+              amount: tl.balance.toString(),
+              // Extract actual flags from the coalesced value.
+              authorized: Boolean(tl.flags & 1),
+              // AUTHORIZED_FLAG
+              clawback: Boolean(tl.flags & 4),
+              // TRUSTLINE_CLAWBACK_ENABLED_FLAG
+              authorizedToMaintainLiabilities: Boolean(tl.flags & 2),
+              // AUTHORIZED_TO_MAINTAIN_LIABILITIES_FLAG
+              revocable: Boolean(tl.flags & 2)
+              // AUTHORIZED_TO_MAINTAIN_LIABILITIES_FLAG (deprecated, will be removed in a future major release)
+            }
+          };
+        } else if (StrKey.isValidContract(addr)) {
+          return this.getSACBalance(addr, asset, networkPassphrase);
+        }
+        assertNotMuxed(addr, "has no balance of its own; use its base address");
+        throw new Error(`invalid address: ${address}`);
+      }
+      /**
+       * General node health check.
+       *
+       * @returns A promise which resolves to the
+       * {@link Api.GetHealthResponse} object with the status of the
+       * server (e.g. "healthy").
+       *
+       * @see {@link https://developers.stellar.org/docs/data/rpc/api-reference/methods/getHealth | getLedgerEntries docs}
+       *
+       * @example
+       * ```ts
+       * server.getHealth().then((health) => {
+       *   console.log("status:", health.status);
+       * });
+       * ```
+       */
+      async getHealth() {
+        return postObject(
+          this.httpClient,
+          this.serverURL.toString(),
+          "getHealth"
+        );
+      }
+      /**
+       * Reads the current value of contract data ledger entries directly.
+       *
+       * Allows you to directly inspect the current state of a contract. This is a
+       * backup way to access your contract data which may not be available via
+       * events or {@link rpc.Server.simulateTransaction}.
+       *
+       * @param contract - The contract ID containing the
+       *    data to load as a strkey (`C...` form), a {@link Contract}, or an
+       *    {@link Address} instance
+       * @param key - The key of the contract data to load
+       * @param durability - (optional) The "durability
+       *    keyspace" that this ledger key belongs to, which is either 'temporary'
+       *    or 'persistent' (the default), see {@link rpc.Durability}.
+       * @returns The current data value
+       *
+       * @throws If `contract` is a muxed address, or `key` contains a muxed
+       *    address (`M...` or `W...`).
+       *
+       * **Warning:** If the data entry in question is a 'temporary' entry, it's
+       * entirely possible that it has expired out of existence.
+       *
+       * @see {@link https://developers.stellar.org/docs/data/rpc/api-reference/methods/getLedgerEntries | getLedgerEntries docs}
+       *
+       * @example
+       * ```ts
+       * const contractId = "CCJZ5DGASBWQXR5MPFCJXMBI333XE5U3FSJTNQU7RIKE3P5GN2K2WYD5";
+       * const key = xdr.ScVal.scvSymbol("counter");
+       * server.getContractData(contractId, key, Durability.Temporary).then(data => {
+       *   console.log("value:", data.val);
+       *   console.log("liveUntilLedgerSeq:", data.liveUntilLedgerSeq);
+       *   console.log("lastModified:", data.lastModifiedLedgerSeq);
+       *   console.log("latestLedger:", data.latestLedger);
+       * });
+       * ```
+       */
+      async getContractData(contract, key, durability = "persistent") {
+        let scAddress;
+        if (typeof contract === "string" || contract instanceof Address) {
+          assertNotMuxed(
+            contract,
+            "cannot own contract data; use its base address"
+          );
+        }
+        if (typeof contract === "string") {
+          scAddress = new Contract(contract).address().toScAddress();
+        } else if (contract instanceof Address) {
+          scAddress = contract.toScAddress();
+        } else if (contract instanceof Contract) {
+          scAddress = contract.address().toScAddress();
+        } else {
+          throw new TypeError(`unknown contract type: ${contract}`);
+        }
+        if (containsMuxedAddress(key)) {
+          throw new TypeError(
+            "contract data keys cannot contain muxed addresses (M... or W...)"
+          );
+        }
+        let xdrDurability;
+        switch (durability) {
+          case "temporary":
+            xdrDurability = ContractDataDurability.temporary;
+            break;
+          case "persistent":
+            xdrDurability = ContractDataDurability.persistent;
+            break;
+          default:
+            throw new TypeError(`invalid durability: ${durability}`);
+        }
+        const contractKey = LedgerKey.contractData(
+          new LedgerKeyContractData({
+            key,
+            contract: scAddress,
+            durability: xdrDurability
+          })
+        );
+        const { entries } = await this.getLedgerEntries(contractKey);
+        if (entries.length !== 1) {
+          throw {
+            code: 404,
+            message: `Contract data not found for ${Address.fromScAddress(
+              scAddress
+            ).toString()} with key ${key.toXdr("base64")} and durability: ${durability}`
+          };
+        }
+        return entries[0];
+      }
+      /**
+       * Retrieves the deployed contract instance for a given contract ID.
+       *
+       * The instance describes the contract's executable — either a Wasm hash or
+       * the built-in Stellar Asset Contract — along with its instance storage.
+       *
+       * @param contractId - The contract ID (`C...`) to look up
+       * @returns The contract's `xdr.ScContractInstance`
+       * @throws If the contract instance cannot be found on the network.
+       *
+       * @example
+       * ```ts
+       * const instance = await server.getContractInstance(
+       *   "CCJZ5DGASBWQXR5MPFCJXMBI333XE5U3FSJTNQU7RIKE3P5GN2K2WYD5",
+       * );
+       * console.log(instance.executable.type);
+       * ```
+       */
+      async getContractInstance(contractId) {
+        const contractLedgerKey = new Contract(contractId).getFootprint();
+        const response = await this.getLedgerEntries(contractLedgerKey);
+        if (!response.entries.length || !response.entries[0]?.val) {
+          return Promise.reject({
+            code: 404,
+            message: "Could not obtain contract instance from server"
+          });
+        }
+        const ledgerEntryData = response.entries[0].val;
+        if (ledgerEntryData.type !== "contractData") {
+          return Promise.reject({
+            code: 404,
+            message: "Expected contractData ledger entry"
+          });
+        }
+        const scv = ledgerEntryData.value.val;
+        if (scv.type !== "scvContractInstance") {
+          return Promise.reject({
+            code: 404,
+            message: "Expected contract instance"
+          });
+        }
+        return scv.value;
+      }
+      /**
+       * Resolves a CAP-85 external executable reference to the Wasm hash it names.
+       *
+       * A contract created with an external reference does not carry its own code
+       * hash. Instead the reference names an owner contract and a tag, and the
+       * owner holds a *persistent* contract data entry keyed by that tag whose
+       * value is the 32-byte hash of an existing Wasm. This performs exactly that
+       * lookup — the owner contract is not invoked.
+       *
+       * @param ref - the external reference, e.g. from the
+       *    `contractExecutableExternalRef` arm of a contract instance's executable
+       * @returns the 32-byte Wasm hash the reference resolves to
+       * @throws If the owner is not a contract, the tag entry is missing or
+       *    archived, or the entry does not hold a 32-byte hash.
+       *
+       * @example
+       * ```ts
+       * const instance = await server.getContractInstance(contractId);
+       * if (instance.executable.type === "contractExecutableExternalRef") {
+       *   const hash = await server.getExternalRefWasmHash(
+       *     instance.executable.externalRef,
+       *   );
+       *   const wasm = await server.getContractWasmByHash(hash);
+       * }
+       * ```
+       */
+      async getExternalRefWasmHash(ref) {
+        const owner = ref.executableOwner;
+        if (owner.type !== "scAddressTypeContract") {
+          return Promise.reject({
+            code: 400,
+            message: `External executable owner ${Address.fromScAddress(owner)} is not a contract, so it cannot hold the tag entry that names the Wasm`
+          });
+        }
+        const entry = await this.getContractData(
+          Address.fromScAddress(owner),
+          ScVal.scvExecutableTag(ref.tag),
+          "persistent"
+          /* Persistent */
+        );
+        if (entry.val.type !== "contractData") {
+          return Promise.reject({
+            code: 404,
+            message: "Expected contractData ledger entry"
+          });
+        }
+        const scv = entry.val.value.val;
+        if (scv.type !== "scvBytes" || scv.bytes.value.length !== 32) {
+          return Promise.reject({
+            code: 404,
+            message: `External executable tag entry on ${Address.fromScAddress(owner)} does not hold a 32-byte Wasm hash`
+          });
+        }
+        return scv.bytes.value;
+      }
+      /**
+       * Retrieves the WASM bytecode for a given contract.
+       *
+       * This method allows you to fetch the WASM bytecode associated with a contract
+       * deployed on the Soroban network. The WASM bytecode represents the executable
+       * code of the contract.
+       *
+       * This only works for Wasm-based contracts, including one created from a
+       * CAP-85 external executable reference, whose reference is resolved to a Wasm
+       * hash first (see {@link getExternalRefWasmHash}). A built-in Stellar Asset
+       * Contract (SAC) has no Wasm bytecode on-chain, so this throws for a SAC; use
+       * {@link contract.Client.from} to build a client from the embedded SAC spec.
+       *
+       * @param contractId - The contract ID containing the WASM bytecode to retrieve
+       * @returns A Uint8Array containing the WASM bytecode
+       * @throws If the contract or its associated WASM bytecode cannot be
+       * found on the network, or if the contract is a Stellar Asset Contract (SAC).
+       *
+       * @example
+       * ```ts
+       * const contractId = "CCJZ5DGASBWQXR5MPFCJXMBI333XE5U3FSJTNQU7RIKE3P5GN2K2WYD5";
+       * server.getContractWasmByContractId(contractId).then(wasmBytes => {
+       *   console.log("WASM bytecode length:", wasmBytes.length);
+       *   // ... do something with the WASM bytecode ...
+       * }).catch(err => {
+       *   console.error("Error fetching WASM bytecode:", err);
+       * });
+       * ```
+       */
+      async getContractWasmByContractId(contractId) {
+        const instance = await this.getContractInstance(contractId);
+        const executable = instance.executable;
+        if (executable.type === "contractExecutableStellarAsset") {
+          return Promise.reject({
+            code: 400,
+            message: `Contract ${contractId} is a Stellar Asset Contract (SAC), which has no Wasm bytecode. Use contract.Client.from() to build a client from the built-in SAC spec instead.`
+          });
+        }
+        if (executable.type === "contractExecutableExternalRef") {
+          return this.getContractWasmByHash(
+            await this.getExternalRefWasmHash(executable.externalRef)
+          );
+        }
+        if (executable.type !== "contractExecutableWasm") {
+          return Promise.reject({
+            code: 404,
+            message: `Contract is not a wasm executable`
+          });
+        }
+        return this.getContractWasmByHash(executable.value.value);
+      }
+      /**
+       * Retrieves the WASM bytecode for a given contract hash.
+       *
+       * This method allows you to fetch the WASM bytecode associated with a contract
+       * deployed on the Soroban network using the contract's WASM hash. The WASM bytecode
+       * represents the executable code of the contract.
+       *
+       * @param wasmHash - The WASM hash of the contract
+       * @returns A Uint8Array containing the WASM bytecode
+       * @throws If the contract or its associated WASM bytecode cannot be
+       * found on the network.
+       *
+       * @example
+       * ```ts
+       * const wasmHash = hexToUint8Array("...");
+       * server.getContractWasmByHash(wasmHash).then(wasmBytes => {
+       *   console.log("WASM bytecode length:", wasmBytes.length);
+       *   // ... do something with the WASM bytecode ...
+       * }).catch(err => {
+       *   console.error("Error fetching WASM bytecode:", err);
+       * });
+       * ```
+       */
+      async getContractWasmByHash(wasmHash, format = void 0) {
+        let wasmHashBytes;
+        if (typeof wasmHash === "string") {
+          if (format === "base64") {
+            wasmHashBytes = base64ToUint8Array(wasmHash);
+          } else if (format === "hex") {
+            wasmHashBytes = hexToUint8Array(wasmHash);
+          } else {
+            wasmHashBytes = stringToUint8Array(wasmHash);
+          }
+        } else {
+          wasmHashBytes = wasmHash;
+        }
+        const ledgerKeyWasmHash = LedgerKey.contractCode(
+          new LedgerKeyContractCode({
+            hash: new Hash(wasmHashBytes)
+          })
+        );
+        const responseWasm = await this.getLedgerEntries(ledgerKeyWasmHash);
+        if (!responseWasm.entries.length || !responseWasm.entries[0]?.val) {
+          return Promise.reject({
+            code: 404,
+            message: "Could not obtain contract wasm from server"
+          });
+        }
+        const wasmEntry = responseWasm.entries[0].val;
+        if (wasmEntry.type !== "contractCode") {
+          return Promise.reject({
+            code: 404,
+            message: "Expected contractCode ledger entry"
+          });
+        }
+        return wasmEntry.value.code;
+      }
+      /**
+       * Performs a read-only call to a contract method and returns the decoded result.
+       *
+       * This is a convenience wrapper for one-line contract state queries: it builds
+       * a {@link contract.Client} for the contract, simulates the method call, and
+       * returns the spec-decoded return value — no manual transaction assembly,
+       * signing, or submission required.
+       *
+       * Works for both Wasm contracts and built-in Stellar Asset Contracts (SACs):
+       * the embedded SAC spec is used automatically for SACs (see
+       * {@link contract.Client.from}). The query reuses this server's transport
+       * (headers, interceptors, `allowHttp`).
+       *
+       * @typeParam T - the expected (decoded) return type of the method
+       * @param contractId - the contract to query (`C...`)
+       * @param method - the contract method to call
+       * @param args - named arguments for the method, keyed by parameter name
+       *    (omit, or pass `null`, for methods that take no arguments)
+       * @param networkPassphrase - (optional) the network passphrase. If omitted, a
+       *    request about network information will be made (see {@link getNetwork}).
+       *    You can refer to {@link Networks} for a list of built-in passphrases,
+       *    e.g., `Networks.TESTNET`.
+       * @returns An object with the method's decoded return value (`result`) and
+       *    `isReadCall`: whether this specific call is a side-effect-free read that
+       *    needs no signature (it wrote no state and required no authorization).
+       *    `isReadCall` is per-call, not per-method: it reflects the given `args`.
+       *    Since `queryContract` never signs or sends, `isReadCall: false` means the
+       *    `result` is a simulation preview of a call that would change state.
+       * @throws If the contract has no such method, or if the simulation fails.
+       *
+       * @example
+       * ```ts
+       * const { result: decimals, isReadCall } = await server.queryContract<number>(
+       *   "CCJZ5DGASBWQXR5MPFCJXMBI333XE5U3FSJTNQU7RIKE3P5GN2K2WYD5",
+       *   "decimals",
+       * );
+       * const { result: balance } = await server.queryContract<bigint>(
+       *   "CCJZ5DGASBWQXR5MPFCJXMBI333XE5U3FSJTNQU7RIKE3P5GN2K2WYD5",
+       *   "balance",
+       *   { id: "GA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJVSGZ" },
+       * );
+       * ```
+       */
+      async queryContract(contractId, method, args = {}, networkPassphrase) {
+        const passphrase = networkPassphrase ?? (await this.getNetwork()).passphrase;
+        const { Client: Client3 } = await Promise.resolve().then(() => (init_client(), client_exports));
+        const client = await Client3.from({
+          contractId,
+          rpcUrl: this.serverURL.toString(),
+          networkPassphrase: passphrase,
+          server: this
+        });
+        const assembled = await Client3.invoke(client, method, args);
+        return { result: assembled.result, isReadCall: assembled.isReadCall };
+      }
+      /**
+       * Lists a contract's callable methods and their signatures.
+       *
+       * A discovery helper for tooling, dapps, and agents that need to inspect an
+       * arbitrary contract without knowing its interface up front. It resolves the
+       * contract's spec (embedded in the Wasm for regular contracts, or the
+       * built-in spec for Stellar Asset Contracts — see {@link contract.Client.from})
+       * and reports each declared function's name, inputs, and outputs. No method
+       * is invoked or simulated; this performs only the spec lookup.
+       *
+       * The complement to {@link queryContract}: list methods here, then call a
+       * read-only one with `server.queryContract(contractId, method, args?)`.
+       * Each entry also says which `contract.Client` method calls the function
+       * (`clientMethod`), or why the client has none (`noMethodReason`). A
+       * `reserved` or `shared` function can still be called with
+       * `contract.Client.invoke()`; the constructor runs only on deploy.
+       *
+       * @param contractId - the contract to inspect (`C...`)
+       * @param networkPassphrase - (optional) the network passphrase. If omitted, a
+       *    request about network information will be made (see {@link getNetwork}).
+       *    You can refer to {@link Networks} for a list of built-in passphrases,
+       *    e.g., `Networks.TESTNET`.
+       * @returns The contract's methods, in the order they appear in the spec
+       *
+       * @example
+       * ```ts
+       * const methods = await server.getContractMethods(
+       *   "CCJZ5DGASBWQXR5MPFCJXMBI333XE5U3FSJTNQU7RIKE3P5GN2K2WYD5",
+       * );
+       * // [
+       * //   { name: "decimals", inputs: [], outputs: ["U32"], clientMethod: "decimals" },
+       * //   { name: "balance", inputs: [{ name: "id", type: "Address" }], outputs: ["I128"], clientMethod: "balance" },
+       * //   { name: "transfer", inputs: [...], outputs: [], clientMethod: "transfer" },
+       * // ]
+       * ```
+       */
+      async getContractMethods(contractId, networkPassphrase) {
+        const passphrase = networkPassphrase ?? (await this.getNetwork()).passphrase;
+        const { Client: Client3 } = await Promise.resolve().then(() => (init_client(), client_exports));
+        const client = await Client3.from({
+          contractId,
+          rpcUrl: this.serverURL.toString(),
+          networkPassphrase: passphrase,
+          server: this
+        });
+        const funcs = client.spec.funcs();
+        const { methods, skipped } = clientMethodNames(
+          funcs.map((fn) => fn.name.toString())
+        );
+        const clientMethods = /* @__PURE__ */ new Map();
+        methods.forEach((name, property) => clientMethods.set(name, property));
+        return funcs.map((fn) => {
+          const doc = fn.doc.toString();
+          const method = {
+            name: fn.name.toString(),
+            inputs: fn.inputs.map((input) => ({
+              name: input.name.toString(),
+              type: contractSpecTypeName(input.type)
+            })),
+            outputs: fn.outputs.map(contractSpecTypeName)
+          };
+          if (doc) {
+            method.doc = doc;
+          }
+          const clientMethod = clientMethods.get(method.name);
+          const noMethodReason = skipped.get(method.name);
+          if (clientMethod !== void 0) {
+            method.clientMethod = clientMethod;
+          } else if (noMethodReason !== void 0) {
+            method.noMethodReason = noMethodReason;
+          }
+          return method;
+        });
+      }
+      /**
+       * Reads the current value of arbitrary ledger entries directly.
+       *
+       * Allows you to directly inspect the current state of contracts, contract's
+       * code, accounts, or any other ledger entries.
+       *
+       * To fetch a contract's WASM byte-code, built the appropriate
+       * {@link xdr.LedgerKeyContractCode} ledger entry key (or see
+       * {@link Contract.getFootprint}).
+       *
+       * @param keys - One or more ledger entry keys to load
+       * @returns The current on-chain
+       * values for the given ledger keys
+       *
+       * @see {@link https://developers.stellar.org/docs/data/rpc/api-reference/methods/getLedgerEntries | getLedgerEntries docs}
+       * @see RpcServer._getLedgerEntries
+       * @example
+       * ```ts
+       * const contractId = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM";
+       * const key = xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({
+       *   contractId: StrKey.decodeContract(contractId),
+       *   key: xdr.ScVal.scvSymbol("counter"),
+       * }));
+       *
+       * server.getLedgerEntries([key]).then(response => {
+       *   const ledgerData = response.entries[0];
+       *   console.log("key:", ledgerData.key);
+       *   console.log("value:", ledgerData.val);
+       *   console.log("liveUntilLedgerSeq:", ledgerData.liveUntilLedgerSeq);
+       *   console.log("lastModified:", ledgerData.lastModifiedLedgerSeq);
+       *   console.log("latestLedger:", response.latestLedger);
+       * });
+       * ```
+       */
+      getLedgerEntries(...keys) {
+        return this._getLedgerEntries(...keys).then(parseRawLedgerEntries);
+      }
+      _getLedgerEntries(...keys) {
+        return postObject(
+          this.httpClient,
+          this.serverURL.toString(),
+          "getLedgerEntries",
+          {
+            keys: keys.map((k) => k.toXdr("base64"))
+          }
+        );
+      }
+      async getLedgerEntry(key) {
+        const results = await this._getLedgerEntries(key).then(
+          parseRawLedgerEntries
+        );
+        if (results.entries.length !== 1) {
+          throw new Error(`failed to find an entry for key ${key.toXdr("base64")}`);
+        }
+        return results.entries[0];
+      }
+      /**
+       * Poll for a particular transaction with certain parameters.
+       *
+       * After submitting a transaction, clients can use this to poll for
+       * transaction completion and return a definitive state of success or failure.
+       *
+       * @param hash - the transaction you're polling for
+       * @param opts - (optional) polling options
+       *   - `attempts` (optional): (optional) the number of attempts to make
+       *    before returning the last-seen status. By default or on invalid inputs,
+       *    try 5 times.
+       *   - `sleepStrategy` (optional): (optional) the amount of time
+       *    to wait for between each attempt. By default, sleep for 1 second between
+       *    each attempt.
+       *
+       * @returns the response after a "found"
+       *    response (which may be success or failure) or the last response obtained
+       *    after polling the maximum number of specified attempts.
+       *
+       * @example
+       * ```ts
+       * const h = "c4515e3bdc0897f21cc5dbec8c82cf0a936d4741cb74a8e158eb51b9fb00411a";
+       * const txStatus = await server.pollTransaction(h, {
+       *    attempts: 100, // I'm a maniac
+       *    sleepStrategy: rpc.LinearSleepStrategy
+       * }); // this will take 5,050 seconds to complete
+       * ```
+       */
+      async pollTransaction(hash2, opts) {
+        const maxAttempts = (opts?.attempts ?? 0) < 1 ? DEFAULT_GET_TRANSACTION_TIMEOUT : opts?.attempts ?? DEFAULT_GET_TRANSACTION_TIMEOUT;
+        let foundInfo;
+        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+          foundInfo = await this.getTransaction(hash2);
+          if (foundInfo.status !== Api.GetTransactionStatus.NOT_FOUND) {
+            return foundInfo;
+          }
+          await Utils.sleep((opts?.sleepStrategy ?? BasicSleepStrategy)(attempt));
+        }
+        return foundInfo;
+      }
+      /**
+       * Fetch the details of a submitted transaction.
+       *
+       * After submitting a transaction, clients should poll this to tell when the
+       * transaction has completed.
+       *
+       * @param hash - Hex-encoded hash of the transaction to check
+       * @returns The status, result, and
+       *    other details about the transaction
+       *
+       * @see
+       * {@link https://developers.stellar.org/docs/data/rpc/api-reference/methods/getTransaction | getTransaction docs}
+       *
+       * @example
+       * ```ts
+       * const transactionHash = "c4515e3bdc0897f21cc5dbec8c82cf0a936d4741cb74a8e158eb51b9fb00411a";
+       * server.getTransaction(transactionHash).then((tx) => {
+       *   console.log("status:", tx.status);
+       *   console.log("envelopeXdr:", tx.envelopeXdr);
+       *   console.log("resultMetaXdr:", tx.resultMetaXdr);
+       *   console.log("resultXdr:", tx.resultXdr);
+       * });
+       * ```
+       */
+      async getTransaction(hash2) {
+        return this._getTransaction(hash2).then((raw) => {
+          const foundInfo = {};
+          if (raw.status !== Api.GetTransactionStatus.NOT_FOUND) {
+            Object.assign(foundInfo, parseTransactionInfo(raw));
+          }
+          const result = {
+            status: raw.status,
+            txHash: hash2,
+            latestLedger: raw.latestLedger,
+            latestLedgerCloseTime: raw.latestLedgerCloseTime,
+            oldestLedger: raw.oldestLedger,
+            oldestLedgerCloseTime: raw.oldestLedgerCloseTime,
+            ...foundInfo
+          };
+          return result;
+        });
+      }
+      async _getTransaction(hash2) {
+        return postObject(
+          this.httpClient,
+          this.serverURL.toString(),
+          "getTransaction",
+          {
+            hash: hash2
+          }
+        );
+      }
+      /**
+       * Fetch transactions starting from a given start ledger or a cursor. The end ledger is the latest ledger
+       * in that RPC instance.
+       *
+       * @param request - The request parameters.
+       * @returns - A promise that resolves to the transactions response.
+       *
+       * @see https://developers.stellar.org/docs/data/rpc/api-reference/methods/getTransactions
+       * @example
+       * ```ts
+       * server.getTransactions({
+       *   startLedger: 10000,
+       *   limit: 10,
+       * }).then((response) => {
+       *   console.log("Transactions:", response.transactions);
+       *   console.log("Latest Ledger:", response.latestLedger);
+       *   console.log("Cursor:", response.cursor);
+       * });
+       * ```
+       */
+      async getTransactions(request2) {
+        return this._getTransactions(request2).then(
+          (raw) => {
+            const result = {
+              transactions: (raw.transactions || []).map(parseRawTransactions),
+              latestLedger: raw.latestLedger,
+              latestLedgerCloseTimestamp: raw.latestLedgerCloseTimestamp,
+              oldestLedger: raw.oldestLedger,
+              oldestLedgerCloseTimestamp: raw.oldestLedgerCloseTimestamp,
+              cursor: raw.cursor
+            };
+            return result;
+          }
+        );
+      }
+      async _getTransactions(request2) {
+        return postObject(
+          this.httpClient,
+          this.serverURL.toString(),
+          "getTransactions",
+          request2
+        );
+      }
+      /**
+       * Fetch all events that match a given set of filters.
+       *
+       * The given filters (see {@link Api.EventFilter}
+       * for detailed fields) are combined only in a logical OR fashion, and all of
+       * the fields in each filter are optional.
+       *
+       * To page through events, use the `pagingToken` field on the relevant
+       * {@link Api.EventResponse} object to set the `cursor` parameter.
+       *
+       * @param request - Event filters {@link Api.GetEventsRequest},
+       * @returns A paginatable set of the events
+       * matching the given event filters
+       *
+       * @see {@link https://developers.stellar.org/docs/data/rpc/api-reference/methods/getEvents | getEvents docs}
+       *
+       * @example
+       * ```ts
+       *
+       * server.getEvents({
+       *    startLedger: 1000,
+       *    endLedger: 2000,
+       *    filters: [
+       *     {
+       *      type: "contract",
+       *      contractIds: [ "deadb33f..." ],
+       *      topics: [[ "AAAABQAAAAh0cmFuc2Zlcg==", "AAAAAQB6Mcc=", "*" ]]
+       *     }, {
+       *      type: "system",
+       *      contractIds: [ "...c4f3b4b3..." ],
+       *      topics: [[ "*" ], [ "*", "AAAAAQB6Mcc=" ]]
+       *     }, {
+       *      contractIds: [ "...c4f3b4b3..." ],
+       *      topics: [[ "AAAABQAAAAh0cmFuc2Zlcg==" ]]
+       *     }, {
+       *      type: "diagnostic",
+       *      topics: [[ "AAAAAQB6Mcc=" ]]
+       *     }
+       *    ],
+       *    limit: 10,
+       * });
+       * ```
+       */
+      async getEvents(request2) {
+        return this._getEvents(request2).then(parseRawEvents);
+      }
+      async _getEvents(request2) {
+        return postObject(
+          this.httpClient,
+          this.serverURL.toString(),
+          "getEvents",
+          {
+            filters: request2.filters ?? [],
+            pagination: {
+              ...request2.cursor && { cursor: request2.cursor },
+              // add if defined
+              ...request2.limit && { limit: request2.limit }
+            },
+            ...request2.startLedger && {
+              startLedger: request2.startLedger
+            },
+            ...request2.endLedger && {
+              endLedger: request2.endLedger
+            }
+          }
+        );
+      }
+      /**
+       * Fetch one page of contract and system events with the `queryEvents`
+       * method, which only the archival RPC node serves (in beta). To page, send
+       * `{ cursor, limit }` from the response while `scanStatus` is `HAS_MORE`,
+       * wait and retry on `WAITING_FOR_LEDGERS`, and stop on `OLDEST_REACHED` or
+       * `COMPLETE`.
+       *
+       * @param request - a ledger range query or a cursor continuation
+       * @returns one page of parsed events and the scan status
+       *
+       * @example
+       * ```ts
+       * let res = await server.queryEvents({ minLedger: 1000, limit: 50 });
+       * for (;;) {
+       *   handle(res.events);
+       *   if (res.scanStatus === rpc.Api.QueryEventsScanStatus.WAITING_FOR_LEDGERS) {
+       *     await new Promise((resolve) => setTimeout(resolve, 5000));
+       *   } else if (res.scanStatus !== rpc.Api.QueryEventsScanStatus.HAS_MORE) {
+       *     break;
+       *   }
+       *   res = await server.queryEvents({ cursor: res.cursor!, limit: 50 });
+       * }
+       * ```
+       */
+      async queryEvents(request2) {
+        return this._queryEvents(encodeQueryEventsRequest(request2)).then(
+          parseRawQueryEvents
+        );
+      }
+      async _queryEvents(request2) {
+        return postObject(
+          this.httpClient,
+          this.serverURL.toString(),
+          "queryEvents",
+          request2
+        );
+      }
+      /**
+       * Fetch metadata about the network this Soroban RPC server is connected to.
+       *
+       * @returns Metadata about the current
+       * network this RPC server is connected to
+       *
+       * @see {@link https://developers.stellar.org/docs/data/rpc/api-reference/methods/getNetwork | getNetwork docs}
+       *
+       * @example
+       * ```ts
+       * server.getNetwork().then((network) => {
+       *   console.log("friendbotUrl:", network.friendbotUrl);
+       *   console.log("passphrase:", network.passphrase);
+       *   console.log("protocolVersion:", network.protocolVersion);
+       * });
+       * ```
+       */
+      async getNetwork() {
+        return postObject(
+          this.httpClient,
+          this.serverURL.toString(),
+          "getNetwork"
+        );
+      }
+      /**
+       * Fetch the latest ledger meta info from network which this Soroban RPC
+       * server is connected to.
+       *
+       * @returns metadata about the
+       *    latest ledger on the network that this RPC server is connected to
+       *
+       * @see {@link https://developers.stellar.org/docs/data/rpc/api-reference/methods/getLatestLedger | getLatestLedger docs}
+       *
+       * @example
+       * ```ts
+       * server.getLatestLedger().then((response) => {
+       *   console.log("hash:", response.id);
+       *   console.log("sequence:", response.sequence);
+       *   console.log("protocolVersion:", response.protocolVersion);
+       * });
+       * ```
+       */
+      async getLatestLedger() {
+        return this._getLatestLedger().then(parseRawLatestLedger);
+      }
+      async _getLatestLedger() {
+        return postObject(
+          this.httpClient,
+          this.serverURL.toString(),
+          "getLatestLedger"
+        );
+      }
+      /**
+       * Submit a trial contract invocation to get back return values, expected
+       * ledger footprint, expected authorizations, and expected costs.
+       *
+       * @param tx - the transaction to simulate,
+       *    which should include exactly one operation (one of
+       *    {@link xdr.InvokeHostFunctionOp}, {@link xdr.ExtendFootprintTtlOp}, or
+       *    {@link xdr.RestoreFootprintOp}). Any provided footprint or auth
+       *    information will be ignored.
+       * @param addlResources - (optional) any additional resources
+       *    to add to the simulation-provided ones, for example if you know you will
+       *    need extra CPU instructions
+       * @param authMode - (optional) optionally, specify the type of
+       *    auth mode to use for simulation: `enforce` for enforcement mode,
+       *    `record` for recording mode, or `record_allow_nonroot` for recording
+       *    mode that allows non-root authorization
+       * @param useUpgradedAuth - (optional) whether simulation records v2 address
+       *    credentials (CAP-71) instead of the legacy v1 address credentials.
+       *    Defaults to `true`; pass `false` to ask for the legacy v1 format.
+       *    It only affects the recording auth modes.
+       *
+       *    **Deprecated**: this flag is transitional. Once the network returns v2
+       *    credentials by default (protocol 28), it becomes a no-op — do not rely
+       *    on passing `false` to keep receiving the legacy v1 format.
+       *
+       * @returns An object with the
+       *    cost, footprint, result/auth requirements (if applicable), and error of
+       *    the transaction
+       *
+       * @see
+       * {@link https://developers.stellar.org/docs/learn/fundamentals/stellar-data-structures/operations-and-transactions | transaction docs}
+       * @see
+       * {@link https://developers.stellar.org/docs/data/rpc/api-reference/methods/simulateTransaction | simulateTransaction docs}
+       * @see
+       * {@link https://developers.stellar.org/docs/learn/fundamentals/contract-development/contract-interactions/transaction-simulation#authorization | authorization modes}
+       * @see module:rpc.Server#prepareTransaction
+       * @see module:rpc.assembleTransaction
+       *
+       * @example
+       * ```ts
+       * const contractId = 'CA3D5KRYM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY6YQGAXE';
+       * const contract = new StellarSdk.Contract(contractId);
+       *
+       * // Your max inclusion fee per operation. BASE_FEE is the network minimum
+       * // and gets outbid when the network is busy.
+       * const fee = "<your max inclusion fee per operation, in stroops>";
+       * const transaction = new StellarSdk.TransactionBuilder(account, { fee })
+       *   // Uncomment the following line to build transactions for the live network. Be
+       *   // sure to also change the horizon hostname.
+       *   //.setNetworkPassphrase(StellarSdk.Networks.PUBLIC)
+       *   .setNetworkPassphrase(StellarSdk.Networks.FUTURENET)
+       *   .setTimeout(30) // valid for the next 30s
+       *   // Add an operation to call increment() on the contract
+       *   .addOperation(contract.call("increment"))
+       *   .build();
+       *
+       * server.simulateTransaction(transaction).then((sim) => {
+       *   console.log("cost:", sim.cost);
+       *   console.log("result:", sim.result);
+       *   console.log("error:", sim.error);
+       *   console.log("latestLedger:", sim.latestLedger);
+       * });
+       * ```
+       */
+      async simulateTransaction(tx, addlResources, authMode, useUpgradedAuth = true) {
+        return this._simulateTransaction(
+          tx,
+          addlResources,
+          authMode,
+          useUpgradedAuth
+        ).then(parseRawSimulation);
+      }
+      async _simulateTransaction(transaction, addlResources, authMode, useUpgradedAuth = true) {
+        return postObject(
+          this.httpClient,
+          this.serverURL.toString(),
+          "simulateTransaction",
+          {
+            transaction: transaction.toXdr(),
+            authMode,
+            useUpgradedAuth,
+            ...addlResources !== void 0 && {
+              resourceConfig: {
+                instructionLeeway: addlResources.cpuInstructions
+              }
+            }
+          }
+        );
+      }
+      /**
+       * Submit a trial contract invocation, first run a simulation of the contract
+       * invocation as defined on the incoming transaction, and apply the results to
+       * a new copy of the transaction which is then returned. Setting the ledger
+       * footprint and authorization, so the resulting transaction is ready for
+       * signing & sending.
+       *
+       * The returned transaction will also have an updated fee that is the sum of
+       * fee set on incoming transaction with the contract resource fees estimated
+       * from simulation. It is advisable to check the fee on returned transaction
+       * and validate or take appropriate measures for interaction with user to
+       * confirm it is acceptable.
+       *
+       * You can call the {@link rpc.Server.simulateTransaction} method
+       * directly first if you want to inspect estimated fees for a given
+       * transaction in detail first, then re-assemble it manually or via
+       * {@link rpc.assembleTransaction}.
+       *
+       * @param tx - the transaction to
+       *    prepare. It should include exactly one operation, which must be one of
+       *    {@link xdr.InvokeHostFunctionOp}, {@link xdr.ExtendFootprintTtlOp},
+       *    or {@link xdr.RestoreFootprintOp}.
+       *
+       *    Any provided footprint will be overwritten. However, if your operation
+       *    has existing auth entries, they will be preferred over ALL auth entries
+       *    from the simulation. In other words, if you include auth entries, you
+       *    don't care about the auth returned from the simulation. Other fields
+       *    (footprint, etc.) will be filled as normal.
+       * @param useUpgradedAuth - (optional) whether the underlying simulation
+       *    records v2 address credentials (CAP-71) instead of the legacy v1
+       *    address credentials. Defaults to `true`; pass `false` to ask for the
+       *    legacy v1 format. It only affects the recording auth modes.
+       *
+       *    **Deprecated**: this flag is transitional. Once the RPC server returns v2
+       *    credentials by default (protocol 28), it becomes a no-op — do not rely
+       *    on passing `false` to keep receiving the legacy v1 format.
+       * @returns A copy of the
+       *    transaction with the expected authorizations (in the case of
+       *    invocation), resources, and ledger footprints added. The transaction fee
+       *    will also automatically be padded with the contract's minimum resource
+       *    fees discovered from the simulation.
+       * @throws    *    If simulation fails
+       *
+       * @see module:rpc.assembleTransaction
+       * @see {@link https://developers.stellar.org/docs/data/rpc/api-reference/methods/simulateTransaction | simulateTransaction docs}
+       *
+       * @example
+       * ```ts
+       * const contractId = 'CA3D5KRYM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY6YQGAXE';
+       * const contract = new StellarSdk.Contract(contractId);
+       *
+       * // Your max inclusion fee per operation. BASE_FEE is the network minimum
+       * // and gets outbid when the network is busy.
+       * const fee = "<your max inclusion fee per operation, in stroops>";
+       * const transaction = new StellarSdk.TransactionBuilder(account, { fee })
+       *   // Uncomment the following line to build transactions for the live network. Be
+       *   // sure to also change the horizon hostname.
+       *   //.setNetworkPassphrase(StellarSdk.Networks.PUBLIC)
+       *   .setNetworkPassphrase(StellarSdk.Networks.FUTURENET)
+       *   .setTimeout(30) // valid for the next 30s
+       *   // Add an operation to call increment() on the contract
+       *   .addOperation(contract.call("increment"))
+       *   .build();
+       *
+       * const preparedTransaction = await server.prepareTransaction(transaction);
+       *
+       * // Sign this transaction with the secret key
+       * // NOTE: signing is transaction is network specific. Test network transactions
+       * // won't work in the public network. To switch networks, use the Network object
+       * // as explained above (look for StellarSdk.Network).
+       * const sourceKeypair = StellarSdk.Keypair.fromSecret(sourceSecretKey);
+       * preparedTransaction.sign(sourceKeypair);
+       *
+       * server.sendTransaction(transaction).then(result => {
+       *   console.log("hash:", result.hash);
+       *   console.log("status:", result.status);
+       *   console.log("errorResultXdr:", result.errorResultXdr);
+       * });
+       * ```
+       */
+      async prepareTransaction(tx, useUpgradedAuth = true) {
+        const simResponse = await this.simulateTransaction(
+          tx,
+          void 0,
+          void 0,
+          useUpgradedAuth
+        );
+        if (Api.isSimulationError(simResponse)) {
+          throw new Error(simResponse.error);
+        }
+        return assembleTransaction(tx, simResponse).build();
+      }
+      /**
+       * Submit a real transaction to the Stellar network.
+       *
+       * Unlike Horizon, RPC does not wait for transaction completion. It
+       * simply validates the transaction and enqueues it. Clients should call
+       * {@link rpc.Server.getTransaction} to learn about transaction
+       * success/failure.
+       *
+       * @param transaction - to submit
+       * @returns the
+       *    transaction id, status, and any error if available
+       *
+       * @see {@link https://developers.stellar.org/docs/learn/fundamentals/stellar-data-structures/operations-and-transactions | transaction docs}
+       * @see {@link https://developers.stellar.org/docs/data/rpc/api-reference/methods/sendTransaction | sendTransaction docs}
+       *
+       * @example
+       * ```ts
+       * const contractId = 'CA3D5KRYM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY6YQGAXE';
+       * const contract = new StellarSdk.Contract(contractId);
+       *
+       * // Your max inclusion fee per operation. BASE_FEE is the network minimum
+       * // and gets outbid when the network is busy.
+       * const fee = "<your max inclusion fee per operation, in stroops>";
+       * const transaction = new StellarSdk.TransactionBuilder(account, { fee })
+       *   // Uncomment the following line to build transactions for the live network. Be
+       *   // sure to also change the horizon hostname.
+       *   //.setNetworkPassphrase(StellarSdk.Networks.PUBLIC)
+       *   .setNetworkPassphrase(StellarSdk.Networks.FUTURENET)
+       *   .setTimeout(30) // valid for the next 30s
+       *   // Add an operation to call increment() on the contract
+       *   .addOperation(contract.call("increment"))
+       *   .build();
+       *
+       * // Sign this transaction with the secret key
+       * // NOTE: signing is transaction is network specific. Test network transactions
+       * // won't work in the public network. To switch networks, use the Network object
+       * // as explained above (look for StellarSdk.Network).
+       * const sourceKeypair = StellarSdk.Keypair.fromSecret(sourceSecretKey);
+       * transaction.sign(sourceKeypair);
+       *
+       * server.sendTransaction(transaction).then((result) => {
+       *   console.log("hash:", result.hash);
+       *   console.log("status:", result.status);
+       *   console.log("errorResultXdr:", result.errorResultXdr);
+       * });
+       * ```
+       */
+      async sendTransaction(transaction) {
+        return this._sendTransaction(transaction).then(parseRawSendTransaction);
+      }
+      async _sendTransaction(transaction) {
+        return postObject(
+          this.httpClient,
+          this.serverURL.toString(),
+          "sendTransaction",
+          {
+            transaction: transaction.toXdr()
+          }
+        );
+      }
+      /**
+       * Fund a new account using the network's Friendbot faucet, if any.
+       *
+       * @param address - The address or account instance that we
+       *    want to create and fund with Friendbot
+       * @param friendbotUrl - (optional) Optionally, an explicit address for
+       *    friendbot (by default: this calls the Soroban RPC
+       *    {@link rpc.Server.getNetwork | getNetwork} method to try to
+       *    discover this network's Friendbot url).
+       * @returns An {@link Account} object for the created
+       *    account, or the existing account if it's already funded with the
+       *    populated sequence number (note that the account will not be "topped
+       *    off" if it already exists)
+       * @throws If Friendbot is not configured on this network or request failure
+       *
+       * @see {@link https://developers.stellar.org/docs/learn/fundamentals/networks#friendbot | Friendbot docs}
+       * @see {@link Friendbot.Api.Response}
+       *
+       * @deprecated Use {@link Server.fundAddress} instead, which supports both
+       *    account (G...) and contract (C...) addresses.
+       *
+       * @example
+       * ```ts
+       * server
+       *    .requestAirdrop("GBZC6Y2Y7Q3ZQ2Y4QZJ2XZ3Z5YXZ6Z7Z2Y4QZJ2XZ3Z5YXZ6Z7Z2Y4")
+       *    .then((accountCreated) => {
+       *      console.log("accountCreated:", accountCreated);
+       *    }).catch((error) => {
+       *      console.error("error:", error);
+       *    });
+       * ```
+       */
+      async requestAirdrop(address, friendbotUrl) {
+        const account = typeof address === "string" ? address : address.accountId();
+        friendbotUrl = friendbotUrl || (await this.getNetwork()).friendbotUrl;
+        if (!friendbotUrl) {
+          throw new Error("No friendbot URL configured for current network");
+        }
+        try {
+          const response = await this.httpClient.post(
+            `${friendbotUrl}?addr=${encodeURIComponent(account)}`
+          );
+          let meta;
+          if (!response.data.result_meta_xdr) {
+            const txMeta = await this.getTransaction(response.data.hash);
+            if (txMeta.status !== Api.GetTransactionStatus.SUCCESS) {
+              throw new Error(`Funding account ${address} failed`);
+            }
+            meta = txMeta.resultMetaXdr;
+          } else {
+            meta = TransactionMeta.fromXdr(response.data.result_meta_xdr, "base64");
+          }
+          const sequence = findCreatedAccountSequenceInTransactionMeta(meta);
+          return new Account(account, sequence);
+        } catch (error) {
+          if (error.response?.status === 400) {
+            if (error.response.data?.detail?.includes("createAccountAlreadyExist")) {
+              return this.getAccount(account);
+            }
+          }
+          throw error;
+        }
+      }
+      /**
+       * Fund an address using the network's Friendbot faucet, if any.
+       *
+       * This method supports both account (G...) and contract (C...) addresses.
+       *
+       * @param address - The address to fund. Can be either a Stellar
+       *    account (G...) or contract (C...) address.
+       * @param friendbotUrl - (optional) Optionally, an explicit Friendbot URL
+       *    (by default: this calls the Stellar RPC
+       *    {@link rpc.Server.getNetwork | getNetwork} method to try to
+       *    discover this network's Friendbot url).
+       * @returns The transaction
+       *    response from the Friendbot funding transaction.
+       * @throws If Friendbot is not configured on this network or the
+       *    funding transaction fails.
+       *
+       * @see {@link https://developers.stellar.org/docs/learn/fundamentals/networks#friendbot | Friendbot docs}
+       *
+       * @example
+       * ```ts
+       * // Funding an account (G... address)
+       * const tx = await server.fundAddress("GBZC6Y2Y7...");
+       * console.log("Funded! Hash:", tx.txHash);
+       * // If you need the Account object:
+       * const account = await server.getAccount("GBZC6Y2Y7...");
+       * ```
+       *
+       * @example
+       * ```ts
+       * // Funding a contract (C... address)
+       * const tx = await server.fundAddress("CBZC6Y2Y7...");
+       * console.log("Contract funded! Hash:", tx.txHash);
+       * ```
+       */
+      async fundAddress(address, friendbotUrl) {
+        if (!StrKey.isValidEd25519PublicKey(address) && !StrKey.isValidContract(address)) {
+          throw new Error(
+            `Invalid address: ${address}. Expected a Stellar account (G...) or contract (C...) address.`
+          );
+        }
+        friendbotUrl = friendbotUrl || (await this.getNetwork()).friendbotUrl;
+        if (!friendbotUrl) {
+          throw new Error("No friendbot URL configured for current network");
+        }
+        try {
+          const response = await this.httpClient.post(
+            `${friendbotUrl}?addr=${encodeURIComponent(address)}`
+          );
+          const txResponse = await this.getTransaction(response.data.hash);
+          if (txResponse.status !== Api.GetTransactionStatus.SUCCESS) {
+            throw new Error(
+              `Funding address ${address} failed: transaction status ${txResponse.status}`
+            );
+          }
+          return txResponse;
+        } catch (error) {
+          if (error.response?.status === 400) {
+            throw new Error(error.response.data?.detail ?? "Bad Request");
+          }
+          throw error;
+        }
+      }
+      /**
+       * Provides an analysis of the recent fee stats for regular and smart
+       * contract operations.
+       *
+       * @returns the fee stats
+       * @see https://developers.stellar.org/docs/data/rpc/api-reference/methods/getFeeStats
+       */
+      async getFeeStats() {
+        return postObject(
+          this.httpClient,
+          this.serverURL.toString(),
+          "getFeeStats"
+        );
+      }
+      /**
+       * Provides information about the current version details of the Soroban RPC and captive-core
+       *
+       * @returns the version info
+       * @see https://developers.stellar.org/docs/data/rpc/api-reference/methods/getVersionInfo
+       */
+      async getVersionInfo() {
+        return postObject(
+          this.httpClient,
+          this.serverURL.toString(),
+          "getVersionInfo"
+        );
+      }
+      /**
+       * Returns a contract's balance of a particular SAC asset, if any.
+       *
+       * This is a convenience wrapper around {@link Server.getLedgerEntries}.
+       *
+       * @param address - the contract (string `C...`) whose balance of
+       *    `sac` you want to know
+       * @param sac - the built-in SAC token (e.g. `USDC:GABC...`) that
+       *    you are querying from the given `contract`.
+       * @param networkPassphrase - (optional) optionally, the network passphrase to
+       *    which this token applies. If omitted, a request about network
+       *    information will be made (see {@link getNetwork}), since contract IDs
+       *    for assets are specific to a network. You can refer to {@link Networks}
+       *    for a list of built-in passphrases, e.g., `Networks.TESTNET`.
+       *
+       * @returns , which will contain the balance
+       *    entry details if and only if the request returned a valid balance ledger
+       *    entry. If it doesn't, the `balanceEntry` field will not exist.
+       *
+       * @throws If `address` is not a valid contract ID (`C...`).
+       *
+       * @see getLedgerEntries
+       * @see https://developers.stellar.org/docs/tokens/stellar-asset-contract
+       *
+       * @deprecated Use {@link getAssetBalance}, instead
+       * @example
+       * ```ts
+       * // assume `address` is some contract or account with an XLM balance
+       * // assume server is an instantiated `Server` instance.
+       * const entry = (await server.getSACBalance(
+       *   new Address(address),
+       *   Asset.native(),
+       *   Networks.PUBLIC
+       * ));
+       *
+       * // assumes BigInt support:
+       * console.log(
+       *   entry.balanceEntry ?
+       *   BigInt(entry.balanceEntry.amount) :
+       *   "Address has no XLM");
+       * ```
+       */
+      async getSACBalance(address, sac, networkPassphrase) {
+        const addressString = address instanceof Address ? address.toString() : address;
+        if (!StrKey.isValidContract(addressString)) {
+          assertNotMuxed(
+            addressString,
+            "has no balance of its own; use its base address"
+          );
+          throw new TypeError(`expected contract ID, got ${addressString}`);
+        }
+        const passphrase = networkPassphrase ?? await this.getNetwork().then((n) => n.passphrase);
+        const sacId = sac.contractId(passphrase);
+        const key = nativeToScVal(["Balance", addressString], {
+          type: ["symbol", "address"]
+        });
+        const ledgerKey = LedgerKey.contractData(
+          new LedgerKeyContractData({
+            contract: new Address(sacId).toScAddress(),
+            durability: ContractDataDurability.persistent,
+            key
+          })
+        );
+        const response = await this.getLedgerEntries(ledgerKey);
+        if (response.entries.length === 0) {
+          return { latestLedger: response.latestLedger };
+        }
+        const { lastModifiedLedgerSeq, liveUntilLedgerSeq, val } = response.entries[0];
+        if (val.type !== "contractData") {
+          return { latestLedger: response.latestLedger };
+        }
+        const entry = scValToNative(val.value.val);
+        return {
+          latestLedger: response.latestLedger,
+          balanceEntry: {
+            liveUntilLedgerSeq,
+            lastModifiedLedgerSeq,
+            amount: entry.amount.toString(),
+            authorized: entry.authorized,
+            clawback: entry.clawback
+          }
+        };
+      }
+      /**
+       * Fetch a detailed list of ledgers starting from a specified point.
+       *
+       * Returns ledger data with support for pagination as long as the requested
+       * pages fall within the history retention of the RPC provider.
+       *
+       * @param request - The request parameters for fetching ledgers. {@link Api.GetLedgersRequest}
+       * @returns A promise that resolves to the
+       *    ledgers response containing an array of ledger data and pagination info. {@link Api.GetLedgersResponse}
+       *
+       * @throws If startLedger is less than the oldest ledger stored in this
+       *    node, or greater than the latest ledger seen by this node.
+       *
+       * @see {@link https://developers.stellar.org/docs/data/rpc/api-reference/methods/getLedgers | getLedgers docs}
+       *
+       * @example
+       * ```ts
+       * // Fetch ledgers starting from a specific sequence number
+       * server.getLedgers({
+       *   startLedger: 36233,
+       *   pagination: {
+       *     limit: 10
+       *   }
+       * }).then((response) => {
+       *   console.log("Ledgers:", response.ledgers);
+       *   console.log("Latest Ledger:", response.latestLedger);
+       *   console.log("Cursor:", response.cursor);
+       * });
+       * ```
+       *
+       * @example
+       * ```ts
+       * // Paginate through ledgers using cursor
+       * const firstPage = await server.getLedgers({
+       *   startLedger: 36233,
+       *   pagination: {
+       *     limit: 5
+       *   }
+       * });
+       *
+       * const nextPage = await server.getLedgers({
+       *   pagination: {
+       *     cursor: firstPage.cursor,
+       *     limit: 5
+       *   }
+       * });
+       * ```
+       */
+      async getLedgers(request2) {
+        return this._getLedgers(request2).then((raw) => {
+          const result = {
+            ledgers: (raw.ledgers || []).map(parseRawLedger),
+            latestLedger: raw.latestLedger,
+            latestLedgerCloseTime: raw.latestLedgerCloseTime,
+            oldestLedger: raw.oldestLedger,
+            oldestLedgerCloseTime: raw.oldestLedgerCloseTime,
+            cursor: raw.cursor
+          };
+          return result;
+        });
+      }
+      async _getLedgers(request2) {
+        return postObject(
+          this.httpClient,
+          this.serverURL.toString(),
+          "getLedgers",
+          request2
+        );
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/rpc/index.js
+var rpc_exports = {};
+__export(rpc_exports, {
+  Api: () => Api,
+  BasicSleepStrategy: () => BasicSleepStrategy,
+  Durability: () => Durability,
+  LinearSleepStrategy: () => LinearSleepStrategy,
+  Server: () => RpcServer,
+  assembleTransaction: () => assembleTransaction,
+  inspectChargedFees: () => inspectChargedFees,
+  inspectDiagnosticEvents: () => inspectDiagnosticEvents,
+  parseRawEvents: () => parseRawEvents,
+  parseRawQueryEvents: () => parseRawQueryEvents,
+  parseRawSimulation: () => parseRawSimulation
+});
+init_api();
+init_server();
+init_parsers();
+init_transaction3();
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/rpc/fees.js
+init_numbers();
+function inspectChargedFees(tx) {
+  if (!tx.envelopeXdr || !tx.resultXdr || !tx.resultMetaXdr) {
+    throw new Error(
+      "inspectChargedFees needs a landed transaction: a getTransaction response with status SUCCESS or FAILED"
+    );
+  }
+  const declared = declaredFees(tx.envelopeXdr);
+  const total = tx.resultXdr.feeCharged;
+  const bid = declared.max - (declared.resource ?? 0n);
+  let inclusion = null;
+  let split = null;
+  let refunded = null;
+  if (declared.resource === null) {
+    inclusion = total;
+  } else {
+    split = resourceSplit(tx.resultMetaXdr, declared.resource);
+    const events2 = feeEvents(tx.resultMetaXdr, total);
+    if (events2 !== null) {
+      inclusion = within(events2.charged - declared.resource, bid);
+      refunded = events2.refunded;
+    } else if (split !== null) {
+      const consumed = consumedResourceFee(split);
+      inclusion = within(total - consumed, bid);
+      refunded = inclusion === null ? null : declared.resource - consumed;
+    }
+  }
+  return {
+    declared: {
+      max: declared.max.toString(),
+      resource: declared.resource === null ? null : declared.resource.toString(),
+      inclusion: bid.toString()
+    },
+    charged: {
+      total: total.toString(),
+      inclusion: inclusion === null ? null : inclusion.toString(),
+      resource: split === null ? null : {
+        total: consumedResourceFee(split).toString(),
+        nonRefundable: split.totalNonRefundableResourceFeeCharged.toString(),
+        refundable: split.totalRefundableResourceFeeCharged.toString(),
+        rent: split.rentFeeCharged.toString()
+      }
+    },
+    refunded: refunded === null ? null : refunded.toString()
+  };
+}
+function within(value, max) {
+  return value >= 0n && value <= max ? value : null;
+}
+function consumedResourceFee(split) {
+  return split.totalNonRefundableResourceFeeCharged + split.totalRefundableResourceFeeCharged;
+}
+function declaredFees(envelope) {
+  switch (envelope.type) {
+    case "envelopeTypeTxV0":
+      return { max: BigInt(envelope.v0.tx.fee), resource: null };
+    case "envelopeTypeTx":
+      return {
+        max: BigInt(envelope.v1.tx.fee),
+        resource: resourceFee(envelope.v1.tx.ext)
+      };
+    case "envelopeTypeTxFeeBump":
+      return {
+        max: envelope.feeBump.tx.fee,
+        resource: resourceFee(envelope.feeBump.tx.innerTx.v1.tx.ext)
+      };
+  }
+}
+function resourceFee(ext) {
+  return ext.type === "sorobanData" ? ext.sorobanData.resourceFee : null;
+}
+function resourceSplit(meta, declaredResource) {
+  let sorobanMeta;
+  if (meta.type === "v3") {
+    sorobanMeta = meta.v3.sorobanMeta;
+  } else if (meta.type === "v4") {
+    sorobanMeta = meta.v4.sorobanMeta;
+  }
+  if (sorobanMeta?.ext.type !== "v1") {
+    return null;
+  }
+  const split = sorobanMeta.ext.v1;
+  const fits = split.totalNonRefundableResourceFeeCharged >= 0n && split.rentFeeCharged >= 0n && split.rentFeeCharged <= split.totalRefundableResourceFeeCharged && consumedResourceFee(split) <= declaredResource;
+  return fits ? split : null;
+}
+function feeEvents(meta, feeCharged) {
+  if (meta.type !== "v4" || meta.v4.events.length === 0) {
+    return null;
+  }
+  let charged = 0n;
+  let refunded = 0n;
+  for (const { stage, event } of meta.v4.events) {
+    const { topics, data } = event.body.v0;
+    const [name] = topics;
+    if (name?.type !== "scvSymbol" || name.value !== "fee" || data.type !== "scvI128") {
+      return null;
+    }
+    const amount = scValToBigInt(data);
+    if (stage.name === "transactionEventStageBeforeAllTxs") {
+      charged += amount;
+    } else {
+      refunded -= amount;
+    }
+  }
+  return charged - refunded === feeCharged && refunded >= 0n ? { charged, refunded } : null;
+}
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/events.js
+init_strkey();
+init_scval();
+function extractEvent(event) {
+  const contractId = event.contractId;
+  const body = event.body.value;
+  return {
+    ...contractId !== null && contractId !== void 0 && {
+      contractId: StrKey.encodeContract(contractId.toBytes())
+    },
+    type: event.type.name,
+    topics: body.topics.map((t) => scValToNative(t)),
+    data: scValToNative(body.data)
+  };
+}
+function humanizeEvents(events2) {
+  return events2.map((e) => {
+    if ("inSuccessfulContractCall" in e) {
+      return extractEvent(e.event);
+    }
+    return extractEvent(e);
+  });
+}
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/rpc/diagnostics.js
+function inspectDiagnosticEvents(response) {
+  const events2 = diagnosticEventsOf(response);
+  return humanizeEvents(events2).map((event, i) => ({
+    ...event,
+    inSuccessfulContractCall: events2[i].inSuccessfulContractCall
+  }));
+}
+function diagnosticEventsOf(response) {
+  if ("diagnosticEvents" in response) {
+    return response.diagnosticEvents ?? [];
+  }
+  if ("diagnosticEventsXdr" in response && response.diagnosticEventsXdr?.length) {
+    return response.diagnosticEventsXdr;
+  }
+  if ("events" in response && Array.isArray(response.events)) {
+    return response.events;
+  }
+  if ("resultMetaXdr" in response) {
+    return diagnosticEventsOfMeta(response.resultMetaXdr);
+  }
+  return [];
+}
+function diagnosticEventsOfMeta(meta) {
+  switch (meta.type) {
+    case "v4":
+      return meta.value.diagnosticEvents;
+    case "v3":
+      return meta.value.sorobanMeta?.diagnosticEvents ?? [];
+    default:
+      return [];
+  }
+}
 
 // ../../node_modules/@stellar/stellar-sdk/lib/esm/index.js
 init_xdr();
 init_address();
 init_scval();
-
-// src/constants.ts
-var CLAIM_ACCOUNT_WASM_HASH = "c514d35ea67eaea9bfc1fb3327854c0c06111bc1ddebd4fe217c504c1004b9e1";
 
 // ../../deployments/testnet.json
 var testnet_default = {
@@ -38980,34 +54410,85 @@ var testnet_default = {
       pay: "7f3181995e965c1b2219ab5555d4bc66c9d8cb6c3e1bf26b06fee8e169ba1189",
       restore: "2fe0c167d9d827cf232d561d2442ddcb826396c6592aa9c728f10e321da43d30"
     },
+    "4": {
+      create: "042d99f4c5b0b77069f52a939d9b27471d684802475c73840c2fbfecb5f54e35",
+      pay: "3b086666f9f1adc3ae32d3d61949a0ba00e9bd11bc221a937186628ac877fb9d",
+      claim2: "252ef970d71586e3638a5f90e0629a6f87580b7e4cc3edfa61f510915feae645",
+      setDestination: "7fc15408286fc309f81c8f140f3749addd8be622f7651605b3f8e9e31adcb476",
+      pay2: "62bc7f0692056bd27f31065ef39a5052cf59db19936298483d812b4af51cb41d"
+    },
+    "18": {
+      create: "08cd73538f71ba8977717703a8d4b169672e088ff1686b80f6603144a784aa51",
+      pay: "11b87166c73775b519cc066374d043ed9222feef739fa9b8290cf0dc42f2ee7c",
+      pay2: "ca65b3b431f89e3af6d3ff2e909f30ebc074ec159c57d4899ab0a51cfa85dedf"
+    },
     wasmUpload: "8286497ec53caece9a9fa4bad9bcf38a930b5c9b707d085c289f896ab3e71f22"
   }
 };
+
+// ../../packages/client/src/generated/index.ts
+import { Buffer as Buffer4 } from "buffer";
+if (typeof window !== "undefined") {
+  window.Buffer = window.Buffer || Buffer4;
+}
+
+// ../../packages/client/src/index.ts
+async function retryRead(step, delaysMs = [400, 1e3, 2500]) {
+  for (const delay of delaysMs) {
+    try {
+      return await step();
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+  return step();
+}
+
+// src/constants.ts
+var CLAIM_ACCOUNT_WASM_HASH = "c514d35ea67eaea9bfc1fb3327854c0c06111bc1ddebd4fe217c504c1004b9e1";
 
 // src/deployment.ts
 var deployment = testnet_default;
 
 // server/relayPolicy.ts
-function isSponsoredCall(funcBase64) {
+var hex = (bytes) => Buffer.from(bytes).toString("hex");
+var codeHashOnChain = (contractId) => retryRead(async () => {
+  try {
+    const server = new rpc_exports.Server(deployment.rpcUrl);
+    const entry = await server.getContractData(contractId, xdr_exports.ScVal.scvLedgerKeyContractInstance(), rpc_exports.Durability.Persistent);
+    if (entry.val.type !== "contractData" || entry.val.contractData.val.type !== "scvContractInstance") return null;
+    const { executable } = entry.val.contractData.val.instance;
+    return executable.type === "contractExecutableWasm" ? hex(executable.wasmHash.value) : null;
+  } catch (e) {
+    if (e.code === 404) return null;
+    throw e;
+  }
+});
+async function isSponsoredCall(funcBase64, codeHashOf = codeHashOnChain) {
+  const actor = actingAccount(funcBase64);
+  if (actor === null) return false;
+  return actor === "new account" || await codeHashOf(actor) === CLAIM_ACCOUNT_WASM_HASH;
+}
+function actingAccount(funcBase64) {
   try {
     const func = xdr_exports.HostFunction.fromXdr(funcBase64, "base64");
     if (func.type === "hostFunctionTypeCreateContractV2") {
       const { executable } = func.createContractV2;
-      return executable.type === "contractExecutableWasm" && Buffer.from(executable.wasmHash.value).toString("hex") === CLAIM_ACCOUNT_WASM_HASH;
+      return executable.type === "contractExecutableWasm" && hex(executable.wasmHash.value) === CLAIM_ACCOUNT_WASM_HASH ? "new account" : null;
     }
-    if (func.type !== "hostFunctionTypeInvokeContract") return false;
+    if (func.type !== "hostFunctionTypeInvokeContract") return null;
     const { contractAddress, functionName, args } = func.invokeContract;
     const contract = Address.fromScAddress(contractAddress).toString();
     const name = Buffer.from(functionName.bytes).toString("utf8");
-    if (name === "execute" && args.length === 3) {
-      return scValToNative(args[0]) === deployment.contractId && scValToNative(args[1]) === "claim";
+    if (args.length !== 3) return null;
+    if (name === "execute" && scValToNative(args[0]) === deployment.contractId && scValToNative(args[1]) === "claim") return contract;
+    if (name === "transfer" && contract === deployment.xlmSac) {
+      const from = String(scValToNative(args[0]));
+      return from.startsWith("C") ? from : null;
     }
-    if (name === "transfer" && args.length === 3) {
-      return contract === deployment.xlmSac && String(scValToNative(args[0])).startsWith("C");
-    }
-    return false;
+    return null;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -39071,18 +54552,22 @@ function buildRelayerParams(body) {
   return { params: { func, auth } };
 }
 var shared = null;
-async function handleSend(request, env, deps = {}) {
+function log(request2, message) {
+  console.warn(`[send] ${(/* @__PURE__ */ new Date()).toISOString()} ${message} (request ${request2.headers.get("x-vercel-id") ?? "local"})`);
+}
+var upstreamId = (res) => res.headers.get("x-request-id") ?? res.headers.get("cf-ray") ?? "none";
+async function handleSend(request2, env, deps = {}) {
   const fetchImpl = deps.fetchImpl ?? fetch;
-  if (request.method === "GET") {
+  if (request2.method === "GET") {
     return json(200, { ok: true, service: "purse-relayer-proxy", configured: Boolean(env.CHANNELS_API_KEY) });
   }
-  if (request.method !== "POST") return json(405, { success: false, error: "method not allowed" });
+  if (request2.method !== "POST") return json(405, { success: false, error: "method not allowed" });
   const apiKey = (env.CHANNELS_API_KEY ?? "").trim();
   if (!apiKey) return json(503, { success: false, error: "relayer not configured" });
   const limiter = deps.limiter ?? (shared ??= createRateLimiter(SEND_RATE_LIMIT));
-  const verdict = limiter.check(clientIp(request.headers, deps.socketAddress));
+  const verdict = limiter.check(clientIp(request2.headers, deps.socketAddress));
   if (!verdict.ok) return json(429, { success: false, error: "Too many requests. Try again in a few minutes." });
-  const raw = await request.text();
+  const raw = await request2.text();
   if (raw.length > MAX_SEND_BODY_BYTES) return json(413, { success: false, error: "request too large" });
   let body;
   try {
@@ -39092,7 +54577,14 @@ async function handleSend(request, env, deps = {}) {
   }
   const built = buildRelayerParams(body);
   if ("error" in built) return json(400, { success: false, error: built.error });
-  if (!isSponsoredCall(built.params.func)) return json(403, { success: false, error: "This relayer only sponsors Purse claims." });
+  let sponsored;
+  try {
+    sponsored = await isSponsoredCall(built.params.func, deps.codeHashOf);
+  } catch {
+    log(request2, "could not look up the account");
+    return json(502, { success: false, error: "Could not check this request. Try again." });
+  }
+  if (!sponsored) return json(403, { success: false, error: "This relayer only sponsors Purse claims." });
   const upstreamUrl = (env.CHANNELS_BASE_URL ?? "").trim() || DEFAULT_CHANNELS_URL;
   const init = {
     method: "POST",
@@ -39105,17 +54597,17 @@ async function handleSend(request, env, deps = {}) {
       const upstream = await fetchImpl(upstreamUrl, init);
       lastStatus = upstream.status;
       if ([502, 503, 504].includes(upstream.status) && attempt === 1) {
-        console.warn(`[send] upstream status ${upstream.status}, retrying`);
+        log(request2, `upstream status ${upstream.status}, id ${upstreamId(upstream)}, retrying`);
         continue;
       }
-      if (upstream.status >= 400) console.warn(`[send] upstream status ${upstream.status} (attempt ${attempt})`);
+      if (upstream.status >= 400) log(request2, `upstream status ${upstream.status}, id ${upstreamId(upstream)} (attempt ${attempt})`);
       const text = await upstream.text();
       return new Response(text, {
         status: upstream.status,
         headers: { "content-type": upstream.headers.get("content-type") ?? "application/json", "cache-control": "no-store" }
       });
     } catch (e) {
-      console.warn(`[send] upstream fetch failed (attempt ${attempt}): ${e instanceof Error ? e.name : "error"}`);
+      log(request2, `upstream fetch failed (attempt ${attempt}): ${e instanceof Error ? e.name : "error"}`);
       if (attempt === 2) return json(502, { success: false, error: "upstream fetch failed" });
     }
   }
@@ -39124,8 +54616,8 @@ async function handleSend(request, env, deps = {}) {
 
 // server/entries/send.ts
 var send_default = {
-  async fetch(request) {
-    return handleSend(request, {
+  async fetch(request2) {
+    return handleSend(request2, {
       CHANNELS_API_KEY: process.env.CHANNELS_API_KEY,
       CHANNELS_BASE_URL: process.env.CHANNELS_BASE_URL
     });
@@ -39134,3 +54626,8 @@ var send_default = {
 export {
   send_default as default
 };
+/*! Bundled license information:
+
+@noble/ed25519/index.js:
+  (*! noble-ed25519 - MIT License (c) 2019 Paul Miller (paulmillr.com) *)
+*/

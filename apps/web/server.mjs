@@ -5,6 +5,7 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { Keypair } from "@stellar/stellar-sdk";
 import { loadDotEnv } from "./server/env.ts";
 import { handleSend } from "./server/send.ts";
 import { handleDemo, DEMO_RATE_LIMIT } from "./server/demo.ts";
@@ -21,6 +22,29 @@ loadDotEnv(path.resolve(here, ".env"));
 const PORT = Number(process.env.PORT ?? 3000);
 const DIST = path.resolve(here, "dist");
 const limiter = createRateLimiter(DEMO_RATE_LIMIT);
+
+/**
+ * Without DEMO_ORGANIZER_SECRET (any copy but the hosted one), the demo button uses a
+ * throwaway testnet account that friendbot funds the first time it is needed.
+ */
+let throwaway;
+async function demoEnv() {
+  if (process.env.DEMO_ORGANIZER_SECRET) return process.env;
+  throwaway ??= (async () => {
+    const key = Keypair.random();
+    const res = await fetch(`https://friendbot.stellar.org/?addr=${key.publicKey()}`);
+    if (!res.ok) throw new Error(`friendbot HTTP ${res.status}`);
+    console.log(`Demo organizer for this server: ${key.publicKey()} (throwaway, testnet)`);
+    return key.secret();
+  })();
+  try {
+    return { ...process.env, DEMO_ORGANIZER_SECRET: await throwaway };
+  } catch (e) {
+    throwaway = undefined;
+    console.error(`Could not fund a demo organizer: ${e.message}`);
+    return process.env;
+  }
+}
 
 const TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -93,7 +117,7 @@ const server = http.createServer(async (req, res) => {
       return sendResponse(
         res,
         await handleDemo(await toRequest(req), {
-          env: process.env,
+          env: await demoEnv(),
           limiter,
           socketAddress: req.socket.remoteAddress,
         }),
@@ -111,4 +135,5 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, () => {
   console.log(`Purse web listening on http://localhost:${PORT}`);
+  if (!process.env.CHANNELS_API_KEY) console.log("Passkey claims are off. Run `npm run relayer-key` once, then start again.");
 });

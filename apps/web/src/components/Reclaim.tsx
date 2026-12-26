@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Entry, Run } from "@purse/client";
-import { demoOrganizer } from "../deployment";
+import { isDemoRun } from "../lib/demoRuns";
 import { createSignedPurseClient } from "../lib/client";
 import { DemoApiError, reclaimDemoRun } from "../lib/demoApi";
 import { createWalletSigner, describeWalletError } from "../lib/wallet";
@@ -12,7 +12,7 @@ export function ReclaimButton({ run, entry, onDone }: { run: Run; entry: Entry; 
   const wallet = useWallet();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const isDemo = demoOrganizer() !== null && run.organizer === demoOrganizer();
+  const isDemo = isDemoRun(run);
 
   async function reclaim() {
     setBusy(true);

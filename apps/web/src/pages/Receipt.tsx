@@ -14,7 +14,8 @@ import { isMemoRequiredAddress } from "../lib/blocklist";
 import { muxedString } from "../lib/address";
 import { runOrigin } from "../lib/client";
 import { describeRefusal } from "../lib/refusal";
-import { getRunTxs, refusalTxHashes, type RunTxs } from "../lib/runTxs";
+import { useRunTxs } from "../hooks/useRunTxs";
+import { refusalTxHashes, type RunTxs } from "../lib/runTxs";
 import { deployedContractId, deployment } from "../deployment";
 import { limitDuration } from "../lib/limits";
 import { CheckReceipt } from "../components/CheckReceipt";
@@ -51,7 +52,7 @@ function entryTx(entry: Entry, txs: RunTxs, round: number | null, totalRounds: n
 function Receipt({ run, reload }: { run: Run; reload: () => void }) {
   const state = paymentState(run);
   const origin = runOrigin(run);
-  const txs = getRunTxs(run.id);
+  const txs = useRunTxs(run);
   const receipts = run.receipts;
   const rounds = receipts.length;
   const link = absoluteAppUrl(receiptPath(run.id));
@@ -146,7 +147,7 @@ function Receipt({ run, reload }: { run: Run; reload: () => void }) {
                 <th className="num">USD</th>
                 <th className="num">XLM</th>
                 <th>Received at</th>
-                <th>Round</th>
+                <th className="hide-narrow">Round</th>
                 <th>Tx</th>
               </tr>
             </thead>
@@ -176,11 +177,11 @@ function Receipt({ run, reload }: { run: Run; reload: () => void }) {
                       )}
                       {fix ? (
                         <div className="small muted">
-                          Was blocked: {fix.wasListedAs ? `${fix.wasListedAs} deposit address` : "address"} needs a memo. Address fixed before {round !== null ? roundLabel(round).toLowerCase() : "payment"} · <TxLink hash={fix.tx} />
+                          {fix.wasListedAs ? `Was blocked: ${fix.wasListedAs} deposit address needs a memo. Address fixed` : "The organizer replaced this address"} before {round !== null ? roundLabel(round).toLowerCase() : "payment"} · <TxLink hash={fix.tx} />
                         </div>
                       ) : null}
                     </td>
-                    <td style={{ whiteSpace: "nowrap" }}>{round !== null ? roundLabel(round) : <span className="muted">—</span>}</td>
+                    <td className="hide-narrow" style={{ whiteSpace: "nowrap" }}>{round !== null ? roundLabel(round) : <span className="muted">—</span>}</td>
                     <td>
                       {tx ? <TxLink hash={tx} /> : <span className="muted">—</span>}
                       {e.status === "held" && !expired ? (

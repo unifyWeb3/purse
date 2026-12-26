@@ -6,10 +6,8 @@ import { browserSupportsPasskeys, CLAIM_ERROR_COPY, classifyClaimError } from ".
 import { formatXlm } from "../lib/format";
 import { createPasskeyKit } from "../lib/passkeyKit";
 import { checkDestination } from "../lib/readiness";
-import { xlmBalance } from "../lib/xlmBalance";
+import { stroopsToKitAmount, xlmBalance } from "../lib/xlmBalance";
 import { Notice, TxLink } from "./ui";
-
-const STROOPS_PER_XLM = 10_000_000;
 
 /** Lets a winner send their XLM on from the passkey account. Same address check as payouts; fees are sponsored. */
 export function SendPrize({ account, kit: openKit }: { account: string; kit: SmartAccountKit | null }) {
@@ -46,7 +44,7 @@ export function SendPrize({ account, kit: openKit }: { account: string; kit: Sma
         setError("That passkey belongs to a different account. Use the one you claimed with.");
         return;
       }
-      const result = await kit.transfer(deployment.xlmSac, parsed.destination.address, Number(balance) / STROOPS_PER_XLM);
+      const result = await kit.transfer(deployment.xlmSac, parsed.destination.address, stroopsToKitAmount(balance));
       if (!result.success) throw result.error;
       setSent({ hash: result.hash, amount: balance });
       setValue("");

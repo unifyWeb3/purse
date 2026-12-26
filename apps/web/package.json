@@ -2,6 +2,7 @@
   "name": "@purse/web",
   "private": true,
   "version": "0.1.0",
+  "license": "MIT",
   "type": "module",
   "description": "Purse \u2014 pay dollar-priced prizes in XLM with a public rate receipt (Stellar testnet).",
   "scripts": {

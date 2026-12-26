@@ -11,7 +11,7 @@ import { browserSupportsPasskeys, classifyClaimError, CLAIM_ERROR_COPY, type Cla
 import { parseEntryIndexParam } from "../lib/client";
 import { formatRate, formatUsdCents, formatUtcDate, formatUtcDateTime, formatUtcDeadline, formatXlm } from "../lib/format";
 import { createPasskeyKit } from "../lib/passkeyKit";
-import { getRunTxs } from "../lib/runTxs";
+import { useRunTxs } from "../hooks/useRunTxs";
 import { recordClaimTx } from "../lib/txstore";
 
 type Step = "idle" | "passkey" | "submitting" | "done";
@@ -56,7 +56,7 @@ function ClaimView({ run, entry, secret, reload }: { run: Run; entry: Entry; sec
   const handle = useRef<KitHandle | null>(null);
   const now = Math.floor(Date.now() / 1000);
   const expired = entry.status === "held" && now > entry.deadline;
-  const txs = getRunTxs(run.id);
+  const txs = useRunTxs(run);
   const claimTx = done?.hash ?? txs.claims[String(entry.index)];
   const busy = step === "passkey" || step === "submitting";
 

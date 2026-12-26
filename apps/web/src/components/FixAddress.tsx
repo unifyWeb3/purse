@@ -1,7 +1,8 @@
 import { recordFixTx } from "../lib/txstore";
 import { useState } from "react";
 import type { Entry, Run } from "@purse/client";
-import { demoOrganizer, deployment } from "../deployment";
+import { deployment } from "../deployment";
+import { isDemoRun } from "../lib/demoRuns";
 import { useWallet } from "../hooks/useWallet";
 import { parseAddressInput } from "../lib/address";
 import { createSignedPurseClient, isDeploymentUnavailable } from "../lib/client";
@@ -22,7 +23,7 @@ export function FixAddress({ run, entry, onFixed }: { run: Run; entry: Entry; on
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState<"checking" | "submitting" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const isDemo = demoOrganizer() !== null && run.organizer === demoOrganizer();
+  const isDemo = isDemoRun(run);
   const inputId = `fix-${run.id.toString()}-${entry.index}`;
 
   async function submit() {

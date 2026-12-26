@@ -2,6 +2,7 @@ import { deployment } from "../deployment";
 import { getLocalRunTxs, type RunTxRecord } from "./txstore";
 import { isTxHash } from "./explorer";
 import { memoEntryFor } from "./memoList";
+import type { ChainRunTxs } from "./runEvents";
 
 export interface RunTxs {
   create?: string;
@@ -140,4 +141,19 @@ export function refusalTxHashes(runId: bigint | number | string, txs: RunTxs, ha
   // A deployment `pay` hash for a run with refusals and no receipt is the refusal tx.
   if (!hasReceipt && txs.pay && isTxHash(txs.pay) && !out.includes(txs.pay)) out.push(txs.pay);
   return out;
+}
+
+/** Prefer what the chain says; keep the known value where the chain no longer has events. */
+export function mergeChainTxs(known: RunTxs, chain: ChainRunTxs): RunTxs {
+  const fixes = { ...known.fixes };
+  for (const [entry, tx] of Object.entries(chain.fixes)) fixes[entry] = { tx, wasListedAs: known.fixes[entry]?.wasListedAs ?? null };
+  return {
+    create: chain.create ?? known.create,
+    pay: known.pay ?? chain.pays[0],
+    pays: chain.pays.length > known.pays.length ? chain.pays : known.pays,
+    refusalTxs: chain.refusalTxs.length > known.refusalTxs.length ? chain.refusalTxs : known.refusalTxs,
+    claims: { ...known.claims, ...chain.claims },
+    reclaims: { ...known.reclaims, ...chain.reclaims },
+    fixes,
+  };
 }

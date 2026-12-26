@@ -1,5 +1,6 @@
 import { PurseClient, type SignTransaction } from "@purse/client";
-import { demoOrganizer, demoRunId, deployedContractId, deployment } from "../deployment";
+import { deployedContractId, deployment } from "../deployment";
+import { isDemoOrSeeded } from "./demoRuns";
 
 export class DeploymentUnavailableError extends Error {
   constructor() {
@@ -75,8 +76,6 @@ export interface RunOrigin {
 
 /** Label a run truthfully as the demo run or an own run, always noting testnet. */
 export function runOrigin(run: { id: bigint; organizer: string }): RunOrigin {
-  const org = demoOrganizer();
-  const seeded = demoRunId();
-  const isDemo = (org !== null && run.organizer === org) || (seeded !== null && run.id === seeded);
+  const isDemo = isDemoOrSeeded(run);
   return { isDemo, label: isDemo ? "Demo run · testnet" : `Run #${run.id.toString()} · testnet` };
 }

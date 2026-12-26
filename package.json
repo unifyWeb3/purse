@@ -21,7 +21,8 @@
     "lint": "eslint .",
     "check:contract": "cargo test --manifest-path contracts/purse/Cargo.toml && cargo clippy --manifest-path contracts/purse/Cargo.toml --all-targets -- -D warnings",
     "check": "npm run lint && npm run typecheck && npm test && npm run build && npm run check:contract",
-    "start": "npm start --workspace apps/web"
+    "start": "npm start --workspace apps/web",
+    "relayer-key": "node scripts/relayer-key.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

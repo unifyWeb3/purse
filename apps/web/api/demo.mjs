@@ -48015,6 +48015,18 @@ var testnet_default = {
       pay: "7f3181995e965c1b2219ab5555d4bc66c9d8cb6c3e1bf26b06fee8e169ba1189",
       restore: "2fe0c167d9d827cf232d561d2442ddcb826396c6592aa9c728f10e321da43d30"
     },
+    "4": {
+      create: "042d99f4c5b0b77069f52a939d9b27471d684802475c73840c2fbfecb5f54e35",
+      pay: "3b086666f9f1adc3ae32d3d61949a0ba00e9bd11bc221a937186628ac877fb9d",
+      claim2: "252ef970d71586e3638a5f90e0629a6f87580b7e4cc3edfa61f510915feae645",
+      setDestination: "7fc15408286fc309f81c8f140f3749addd8be622f7651605b3f8e9e31adcb476",
+      pay2: "62bc7f0692056bd27f31065ef39a5052cf59db19936298483d812b4af51cb41d"
+    },
+    "18": {
+      create: "08cd73538f71ba8977717703a8d4b169672e088ff1686b80f6603144a784aa51",
+      pay: "11b87166c73775b519cc066374d043ed9222feef739fa9b8290cf0dc42f2ee7c",
+      pay2: "ca65b3b431f89e3af6d3ff2e909f30ebc074ec159c57d4899ab0a51cfa85dedf"
+    },
     wasmUpload: "8286497ec53caece9a9fa4bad9bcf38a930b5c9b707d085c289f896ab3e71f22"
   }
 };
@@ -50080,6 +50092,7 @@ async function createAction(ops) {
   return json(200, {
     runId: runId.toString(),
     claimIndex: CLAIM_ENTRY_INDEX,
+    organizer: ops.organizer,
     claimLink: `/c/${runId.toString()}/${CLAIM_ENTRY_INDEX}#${secret}`,
     createTxHash: txHash
   });
@@ -50189,9 +50202,6 @@ async function handleDemo(request2, deps) {
   if (!deps.ops && !deployedContractId()) return json(503, { error: "not_deployed" });
   const ops = deps.ops ?? createDemoOps(secret);
   if (!ops) return json(503, { error: "demo_unavailable" });
-  if (deployment.demoOrganizer && ops.organizer !== deployment.demoOrganizer) {
-    return json(503, { error: "demo_unavailable" });
-  }
   try {
     if (action === "create") {
       const slot = (deps.createLimiter ?? sharedCreateLimiter()).check("global-create");
@@ -50203,7 +50213,8 @@ async function handleDemo(request2, deps) {
     if (action === "fix") return await fixAction(ops, body);
     return await reclaimAction(ops, body);
   } catch (e) {
-    console.error(`[demo] ${action} failed: ${describeError(e)}`);
+    const requestId = request2.headers.get("x-vercel-id") ?? "local";
+    console.error(`[demo] ${(/* @__PURE__ */ new Date()).toISOString()} ${action} failed (request ${requestId}): ${describeError(e)}`);
     return json(502, { error: "upstream_error" });
   }
 }

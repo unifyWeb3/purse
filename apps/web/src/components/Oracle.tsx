@@ -127,9 +127,9 @@ export function RateProofTable({ proof, caption }: { proof: RateProof; caption?:
           <thead>
             <tr>
               <th>Source</th>
-              <th>Contract</th>
+              <th className="hide-narrow">Contract</th>
               <th className="num">XLM/USD</th>
-              <th>Updated (UTC)</th>
+              <th className="hide-narrow">Updated (UTC)</th>
               <th className="num">Age</th>
               <th>Limit</th>
             </tr>
@@ -137,17 +137,17 @@ export function RateProofTable({ proof, caption }: { proof: RateProof; caption?:
           <tbody>
             <tr>
               <td>Reflector (SEP-40)</td>
-              <td><ContractLink id={proof.reflector} /></td>
+              <td className="hide-narrow"><ContractLink id={proof.reflector} /></td>
               <td className="num">{formatRate(proof.reflectorPrice)}</td>
-              <td>{formatUtcTime(proof.reflectorTs)}</td>
+              <td className="hide-narrow">{formatUtcTime(proof.reflectorTs)}</td>
               <td className="num">{formatDuration(rAge)}</td>
               <td>{limitCell(rAge <= proof.reflectorMaxAge)} <span className="muted small">{limitDuration(proof.reflectorMaxAge)}</span></td>
             </tr>
             <tr>
               <td>RedStone adapter</td>
-              <td><ContractLink id={proof.redstone} /></td>
+              <td className="hide-narrow"><ContractLink id={proof.redstone} /></td>
               <td className="num">{formatRate(proof.redstonePrice)}</td>
-              <td>{formatUtcTime(proof.redstoneTs)}</td>
+              <td className="hide-narrow">{formatUtcTime(proof.redstoneTs)}</td>
               <td className="num">{formatDuration(sAge)}</td>
               <td>{limitCell(sAge <= proof.redstoneMaxAge)} <span className="muted small">{limitDuration(proof.redstoneMaxAge)}</span></td>
             </tr>

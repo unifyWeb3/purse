@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Address, Keypair, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import { CLAIM_ACCOUNT_WASM_HASH } from "../src/constants";
 import { deployment } from "../src/deployment";
-import { isSponsoredCall } from "./relayPolicy";
+import { isSponsoredCall as check } from "./relayPolicy";
 
 // The two calls a real claim on testnet sent (Dec 26 2026).
 const CREATE_ACCOUNT = "AAAAAwAAAAAAAAAAAAAAAAB+Onv0YiEAygRM9ujrPPTXBqU7uGocHhF/RUOMZXXLBgim9lx//hzAiPGwg1J+31OfCZ7+qN+Tf9Ep185riBEAAAAAxRTTXqZ+rqm/wfszJ4VMDAYRG8Hd69T+IXxQTBAEueEAAAACAAAAEAAAAAEAAAABAAAAEAAAAAEAAAADAAAADwAAAAhFeHRlcm5hbAAAABIAAAABvkUg8H7m3ggRgNo/CI7GqXXawtX6Y8x9asE/hN0z8ocAAAANAAAAYQTO5LyuhhRieApuqttANQhMSaJkIVAW36ViopkdgjK1ItAZtRoA6F8e4MpHV/O+AEgn8aUyFiN7bl42jGHOzwyQNvNEPRE0XCmZAbwKOy14+6qzts1frCviR1vO4ZecdQcAAAAAAAARAAAAAQAAAAA=";
@@ -10,6 +10,9 @@ const CLAIM = "AAAAAAAAAAEMFqORnmbRZwQigUDO4iSIct5osYirvetVnupQSEf9zQAAAAdleGVjd
 
 const ACCOUNT = deployment.redstone; // any contract address stands in for a passkey account
 const otherCode = Buffer.from(Buffer.from(CREATE_ACCOUNT, "base64").toString("hex").replace(CLAIM_ACCOUNT_WASM_HASH, "00".repeat(32)), "hex").toString("base64");
+const passkeyAccounts = async () => CLAIM_ACCOUNT_WASM_HASH;
+const otherContracts = async () => "ab".repeat(32);
+const isSponsoredCall = (func: string) => check(func, passkeyAccounts);
 const symbol = (s: string) => nativeToScVal(s, { type: "symbol" });
 const address = (a: string) => new Address(a).toScVal();
 function invoke(contract: string, name: string, args: xdr.ScVal[]): string {
@@ -20,19 +23,19 @@ function invoke(contract: string, name: string, args: xdr.ScVal[]): string {
 const none = xdr.ScVal.scvVec([]);
 
 describe("relay sponsorship policy", () => {
-  it("accepts the two calls a real claim makes", () => {
-    expect(isSponsoredCall(CREATE_ACCOUNT)).toBe(true);
+  it("accepts the two calls a real claim makes", async () => {
+    expect(await isSponsoredCall(CREATE_ACCOUNT)).toBe(true);
     // The claim fixture targets the contract it was captured on; rebuild it for the current one.
-    expect(isSponsoredCall(invoke(ACCOUNT, "execute", [address(deployment.contractId!), symbol("claim"), none]))).toBe(true);
+    expect(await isSponsoredCall(invoke(ACCOUNT, "execute", [address(deployment.contractId!), symbol("claim"), none]))).toBe(true);
     expect(xdr.HostFunction.fromXdr(CLAIM, "base64").type).toBe("hostFunctionTypeInvokeContract");
   });
 
-  it("accepts a passkey account sending XLM on", () => {
+  it("accepts a passkey account sending XLM on", async () => {
     const args = [address(deployment.contractId!), address(Keypair.random().publicKey()), nativeToScVal(1n, { type: "i128" })];
-    expect(isSponsoredCall(invoke(deployment.xlmSac, "transfer", args))).toBe(true);
+    expect(await isSponsoredCall(invoke(deployment.xlmSac, "transfer", args))).toBe(true);
   });
 
-  it("refuses everything else", () => {
+  it("refuses everything else", async () => {
     expect(otherCode).not.toBe(CREATE_ACCOUNT);
     const g = Keypair.random().publicKey();
     const amount = nativeToScVal(1n, { type: "i128" });
@@ -46,6 +49,20 @@ describe("relay sponsorship policy", () => {
       "not XDR": "hello",
       empty: "",
     };
-    for (const [name, func] of Object.entries(refused)) expect(isSponsoredCall(func), name).toBe(false);
+    for (const [name, func] of Object.entries(refused)) expect(await isSponsoredCall(func), name).toBe(false);
+  });
+
+  it("refuses contracts that only look like a passkey account", async () => {
+    const claim = invoke(ACCOUNT, "execute", [address(deployment.contractId!), symbol("claim"), none]);
+    const send = invoke(deployment.xlmSac, "transfer", [address(ACCOUNT), address(Keypair.random().publicKey()), nativeToScVal(1n, { type: "i128" })]);
+    for (const codeHashOf of [otherContracts, async () => null]) {
+      expect(await check(claim, codeHashOf)).toBe(false);
+      expect(await check(send, codeHashOf)).toBe(false);
+    }
+  });
+
+  it("does not guess when the account can't be looked up", async () => {
+    const claim = invoke(ACCOUNT, "execute", [address(deployment.contractId!), symbol("claim"), none]);
+    await expect(check(claim, async () => { throw new Error("rpc down"); })).rejects.toThrow("rpc down");
   });
 });
