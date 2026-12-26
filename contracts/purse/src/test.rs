@@ -6,7 +6,10 @@ use crate::{
 use ed25519_dalek::{Signer, SigningKey};
 use soroban_sdk::{
     contract, contracterror, contractimpl, symbol_short,
-    testutils::{Address as _, Events, Ledger, MockAuth, MockAuthInvoke},
+    testutils::{
+        storage::{Instance as _, Persistent as _},
+        Address as _, Events, Ledger, MockAuth, MockAuthInvoke,
+    },
     token, vec, Address, Bytes, BytesN, Env, IntoVal, String, Symbol, Val, Vec, U256,
 };
 
@@ -2100,4 +2103,108 @@ fn test_muxed_payout_carries_the_id_in_the_transfer_event() {
     assert!(events.contains("987654321"), "{events}");
     let entry = ctx.purse().get_entry(&run_id, &0).unwrap();
     assert_eq!(ctx.balance(&ctx.muxed_base), entry.stroops);
+}
+
+// ---------------------------------------------------------------------------
+// Storage lifetime, at testnet's real settings.
+// ---------------------------------------------------------------------------
+
+const LEDGERS_PER_DAY: u32 = 17_280;
+
+/// Days the run entry has left.
+fn run_days(ctx: &Ctx, run_id: u64) -> u32 {
+    ctx.env.as_contract(&ctx.purse, || {
+        ctx.env
+            .storage()
+            .persistent()
+            .get_ttl(&crate::DataKey::Run(run_id))
+    }) / LEDGERS_PER_DAY
+}
+
+fn pass_days(ctx: &Ctx, days: u32) {
+    ctx.env.ledger().with_mut(|l| {
+        l.sequence_number += days * LEDGERS_PER_DAY;
+        l.timestamp += u64::from(days) * 86_400;
+    });
+    ctx.set_rate(
+        REFLECTOR_PRICE,
+        ctx.env.ledger().timestamp(),
+        REDSTONE_PRICE_8DP,
+        ctx.env.ledger().timestamp(),
+    );
+}
+
+#[test]
+fn test_every_write_keeps_a_run_for_180_days() {
+    let ctx = setup();
+    ctx.env.ledger().with_mut(|l| {
+        l.min_persistent_entry_ttl = 120_960;
+        l.max_entry_ttl = 3_110_400;
+    });
+    let deadline = NOW + 90 * 86_400;
+    let entries = vec![
+        &ctx.env,
+        wallet_entry(&ctx.env, "A", 1000, &ctx.wallet_a),
+        claim_entry(&ctx.env, "B", 1000, &ctx.claim_pub, deadline),
+        wallet_entry(&ctx.env, "C", 1000, &ctx.wallet_b),
+        claim_entry(&ctx.env, "D", 1000, &ctx.claim_pub, NOW + 86_400),
+    ];
+    let name = String::from_str(&ctx.env, "Lifetime");
+    let id = ctx.purse().create_run(&ctx.organizer, &name, &entries);
+    assert!(
+        run_days(&ctx, id) >= 179,
+        "create_run: {}",
+        run_days(&ctx, id)
+    );
+
+    pass_days(&ctx, 5);
+    ctx.purse()
+        .set_destination(&id, &2, &EntryDestination::Wallet(ctx.wallet_a.clone()), &0);
+    assert!(
+        run_days(&ctx, id) >= 179,
+        "set_destination: {}",
+        run_days(&ctx, id)
+    );
+
+    pass_days(&ctx, 5);
+    ctx.set_rate(REFLECTOR_PRICE, NOW, REDSTONE_PRICE_8DP, NOW);
+    ctx.purse().pay_run(&id, &vec![&ctx.env, 0u32]);
+    assert!(
+        run_days(&ctx, id) >= 179,
+        "refused pay_run: {}",
+        run_days(&ctx, id)
+    );
+
+    pass_days(&ctx, 5);
+    ctx.purse().pay_run(&id, &vec![&ctx.env, 0u32, 1, 3]);
+    assert!(run_days(&ctx, id) >= 179, "pay_run: {}", run_days(&ctx, id));
+
+    pass_days(&ctx, 5);
+    let winner = Address::generate(&ctx.env);
+    ctx.purse()
+        .claim(&id, &1, &winner, &sign_claim(&ctx.env, id, 1, &winner));
+    assert!(run_days(&ctx, id) >= 179, "claim: {}", run_days(&ctx, id));
+
+    pass_days(&ctx, 5);
+    ctx.purse().reclaim(&id, &3);
+    assert!(run_days(&ctx, id) >= 179, "reclaim: {}", run_days(&ctx, id));
+}
+
+#[test]
+fn test_writes_do_not_pay_for_the_whole_contract() {
+    // Extending the code to 180 days costs about 50 XLM on testnet, so that is the
+    // operator's job (scripts), never a bill for whoever pays the next prize.
+    let ctx = setup();
+    ctx.env.ledger().with_mut(|l| {
+        l.min_persistent_entry_ttl = 120_960;
+        l.max_entry_ttl = 3_110_400;
+    });
+    let before = ctx
+        .env
+        .as_contract(&ctx.purse, || ctx.env.storage().instance().get_ttl());
+    create_wallet_run(&ctx, 1000);
+    let after = ctx
+        .env
+        .as_contract(&ctx.purse, || ctx.env.storage().instance().get_ttl());
+    assert!(after <= before.max(518_400), "{before} -> {after}");
 }

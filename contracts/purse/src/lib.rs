@@ -12,8 +12,17 @@ const REFLECTOR_MAX_AGE: u64 = 900;
 const REDSTONE_MAX_AGE: u64 = 21_600;
 const MAX_DIVERGENCE_BPS: u32 = 200;
 
-const TTL_THRESHOLD: u32 = 17_280;
-const TTL_EXTEND_TO: u32 = 518_400;
+const LEDGERS_PER_DAY: u32 = 17_280;
+
+/// The contract itself: topped up to 30 days when a day or less is left. Longer
+/// extensions are the operator's job, because extending the code is expensive.
+const TTL_THRESHOLD: u32 = LEDGERS_PER_DAY;
+const TTL_EXTEND_TO: u32 = 30 * LEDGERS_PER_DAY;
+
+/// A run holds the receipt and unclaimed prizes, so every write keeps it 180 days
+/// (at most one top-up a day). New entries start with only about 7 days.
+const RUN_TTL_EXTEND_TO: u32 = 180 * LEDGERS_PER_DAY - 1;
+const RUN_TTL_THRESHOLD: u32 = RUN_TTL_EXTEND_TO - LEDGERS_PER_DAY;
 
 /// Numerator for USD cents -> stroops conversion:
 /// cents / 100 / (median / 1e14) * 1e7 = cents * 1e19 / median.
@@ -638,7 +647,7 @@ fn load_run(env: &Env, run_id: u64) -> Option<Run> {
     if run.is_some() {
         env.storage()
             .persistent()
-            .extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
+            .extend_ttl(&key, RUN_TTL_THRESHOLD, RUN_TTL_EXTEND_TO);
     }
     run
 }
@@ -648,7 +657,7 @@ fn save_run(env: &Env, run: &Run) {
     env.storage().persistent().set(&key, run);
     env.storage()
         .persistent()
-        .extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
+        .extend_ttl(&key, RUN_TTL_THRESHOLD, RUN_TTL_EXTEND_TO);
 }
 
 fn read_reflector(env: &Env, reflector: &Address) -> Option<(i128, u64)> {
