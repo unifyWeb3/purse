@@ -77,6 +77,7 @@ test("a call that pays nobody may not carry a transfer", () => {
 
 test("another contract, no authorization, or a wrapped transaction is refused", () => {
   assert.throws(refusal(pay, { contractId: deployment.previousContracts[0].contractId }), UnexpectedAuthorizationError);
+  assert.throws(refusal(create, { contractId: deployment.previousContracts[0].contractId }), UnexpectedAuthorizationError);
   assert.throws(refusal(altered(() => [])), UnexpectedAuthorizationError);
   const bump = TransactionBuilder.buildFeeBumpTransaction(Keypair.random(), "100000", parse(pay), Networks.TESTNET);
   assert.ok(bump instanceof FeeBumpTransaction);
