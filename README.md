@@ -18,6 +18,15 @@ A hackathon promises "$400, paid in XLM". Someone then picks a rate off a websit
 
 No clicking: read [a run paid in two rounds](https://purse-lime.vercel.app/r/1001) and [a payment the contract refused](https://purse-lime.vercel.app/r/1002).
 
+## Pay your own list
+
+1. Open [New run](https://purse-lime.vercel.app/new) and paste your winners from a spreadsheet, or choose a CSV file: `label,usd,address`. Leave the address empty for a winner without a wallet.
+2. Fix the rows it marks. A typo in an address, `12,50` instead of `12.50`, a repeated address: each shows on its own row, and no row is skipped silently.
+3. Connect a wallet set to Testnet and save. A new wallet can get free test XLM on the page.
+4. Copy the claim links, check the summary (what leaves the wallet, who is left out and why) and pay. Lists over 20 are paid in several payments, and nobody can be paid twice in a run.
+
+If the network is slow to confirm, Purse keeps asking until it knows what happened, instead of inviting you to do it again.
+
 ## How to run
 
 Needs Node 22.12 or later. No keys, no `.env`, no wallet.
@@ -70,13 +79,13 @@ These are our own test runs. Runs below 1001 are on the [first contract](https:/
 
 - Testnet only, no outside audit, and testnet is reset a few times a year. The contract admin can change the oracle limits, which every receipt records; it can't move funds, swap oracles or change the code.
 - The exchange block runs in the app and its server, not in the contract. It uses a dated StellarExpert list (2026-12-21), so it can miss addresses.
-- Paying your own run with a wallet (`/new`: Varial, Albedo, Hana or Rabet) is built but has not been tested with a real wallet extension yet.
-- Passkey claims were tested in a browser with a virtual authenticator, not yet on a phone.
+- Paying your own run with a wallet (`/new`: Varial, Albedo, Hana or Rabet) is tested here with a simulated wallet, not yet with a real extension. The wallet list can't be used with the keyboard alone.
+- Our own passkey tests use a virtual authenticator. In a first outside test on 26 December, four prizes were claimed on phones ([run 41](https://purse-lime.vercel.app/r/41), on the first contract). Nobody outside the project has completed the organizer side yet.
 - A claim link works like cash: whoever opens it first can claim, and the organizer has seen it. No claim has been made more than a day after payment on testnet yet; contract tests cover 90 days. The shared demo runs are open to any visitor.
-- **Known issue:** if you replace a claim link in a second tab, then reload the first tab and tick "I've saved it", the first tab pays the prize to the new link even if you only kept the old one. That prize is stuck until its deadline, when the organizer can take it back. Keep one run in one tab.
+- **Fixed in this version, present up to commit `52a1ef4`:** replacing a claim link in a second tab, then reloading the first and ticking "I've saved it", paid the prize to a link nobody had kept. The pay page now needs the current link in the same tab. `apps/web/src/lib/claimLinks.test.ts` covers it.
 
 ## Layout
 
-`contracts/purse` Soroban contract · `packages/client` typed client · `apps/web` React app and its two server routes · `scripts` deploy, demo, refusal, smoke · `deployments/testnet.json` every ID and hash in one place · [`AGENTS.md`](AGENTS.md) for coding agents
+`contracts/purse` Soroban contract · `packages/client` typed client · `apps/web` React app and its two server routes · `scripts` deploy, demo, refusal, smoke · `deployments/testnet.json` every ID and hash in one place · [`docs/design.md`](docs/design.md) how the screens should look and behave · [`AGENTS.md`](AGENTS.md) for coding agents
 
 MIT licensed. Exchange list: [StellarExpert Open Directory](https://stellar.expert/explorer/directory?tag[]=memo-required), MIT, © 2022 StellarExpert. The committed server bundles include other packages; their licences are in [`apps/web/THIRD_PARTY_LICENSES.txt`](apps/web/THIRD_PARTY_LICENSES.txt), and the site lists its own at [/licenses.txt](https://purse-lime.vercel.app/licenses.txt).
