@@ -1,6 +1,7 @@
 import { Buffer } from "buffer";
 import { SentTransaction } from "@stellar/stellar-sdk/contract";
 import deploymentJson from "../../../deployments/testnet.json";
+import { assertExpectedAuthorization } from "./authorization";
 import { contractForRun, purseContracts } from "./contracts";
 import { Client as GeneratedClient } from "./generated/index";
 import {
@@ -13,6 +14,7 @@ import {
 } from "./encoding";
 
 export { buildClaimMessage, encodeMuxedAddress, parseMuxedAddress, stroopsForUsdCents, bytesToHex, hexToBytes };
+export { AmountMovedError, UnexpectedAuthorizationError } from "./authorization";
 export * as generated from "./generated/index";
 export { contractForRun, purseContracts, type PurseContract } from "./contracts";
 export { default as deployment } from "../../../deployments/testnet.json";
@@ -525,7 +527,7 @@ export class PurseClient {
     return new GeneratedClient({ contractId, rpcUrl: this.config.rpcUrl, networkPassphrase: this.config.networkPassphrase } as any);
   }
 
-  private genForSigner(publicKey: string, runId?: bigint): any {
+  private genForSigner(publicKey: string, runId?: bigint, maxStroops?: bigint): any {
     if (!this.options.signTransaction) {
       throw new Error("PurseClient: signTransaction option is required for signing methods");
     }
@@ -533,6 +535,13 @@ export class PurseClient {
       xdr: string,
       signOpts?: { address?: string; networkPassphrase?: string },
     ): Promise<{ signedTxXdr: string }> => {
+      assertExpectedAuthorization(xdr, {
+        contractId: this.contractFor(runId),
+        organizer: publicKey,
+        xlmSac: this.config.xlmSac,
+        networkPassphrase: this.config.networkPassphrase,
+        maxStroops,
+      });
       const res = await this.options.signTransaction!(xdr, {
         address: signOpts?.address ?? publicKey,
         networkPassphrase: signOpts?.networkPassphrase ?? this.config.networkPassphrase,
@@ -570,8 +579,9 @@ export class PurseClient {
     publicKey: string,
     call: (gen: any) => Promise<any>,
     runId?: bigint,
+    maxStroops?: bigint,
   ): Promise<{ result: T; txHash: string }> {
-    const gen = this.genForSigner(publicKey, runId);
+    const gen = this.genForSigner(publicKey, runId, maxStroops);
     const tries = this.resendRejected ? 3 : 1;
     for (let attempt = 1; ; attempt++) {
       // Building only loads the account and simulates, so it is always safe to repeat.
@@ -621,6 +631,8 @@ export class PurseClient {
     organizer: string;
     runId: bigint;
     entryIndices: number[];
+    /** Don't sign if the payment comes out above this. The price may have moved since it was shown. */
+    maxStroops?: bigint;
   }): Promise<{ outcome: PayOutcome; txHash: string }> {
     const { result, txHash } = await this.submit<any>(params.organizer, (gen) =>
       gen.pay_run({
@@ -628,6 +640,7 @@ export class PurseClient {
         entry_indices: params.entryIndices.map((i) => Number(i)),
       }),
       BigInt(params.runId),
+      params.maxStroops,
     );
     return { outcome: normalizePayOutcome(result), txHash };
   }
