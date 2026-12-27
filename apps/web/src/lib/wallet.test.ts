@@ -29,7 +29,7 @@ describe("describeSendProblem", () => {
 
   it("says why Purse itself stopped a payment before the wallet opened", () => {
     expect(describeSendProblem(new AmountMovedError(1n), false, "payment")).toMatchObject({ kind: "not-sent", message: expect.stringMatching(/price moved.*wasn't sent/) });
-    expect(describeSendProblem(new UnexpectedAuthorizationError("x"), false, "payment")).toMatchObject({ kind: "not-sent", message: expect.stringMatching(/stopped before your wallet saw it/) });
+    expect(describeSendProblem(new UnexpectedAuthorizationError("x"), false, "payment")).toMatchObject({ kind: "not-sent", message: expect.stringMatching(/stopped this payment before your wallet saw it/) });
   });
 
   // Regression: paying a run that another tab had already paid said "nothing was paid".

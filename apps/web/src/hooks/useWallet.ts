@@ -6,11 +6,11 @@ interface WalletState {
   address: string | null;
   busy: boolean;
   error: string | null;
-  /** The list on screen while someone chooses, and what to do with their answer (null: closed). */
-  choosing: { wallets: WalletChoice[]; choose: (id: string | null) => void } | null;
+  /** What the dialog shows: the list, or the wallet it is waiting for. */
+  dialog: { step: "choose"; wallets: WalletChoice[]; choose: (wallet: WalletChoice | null) => void } | { step: "wait"; name: string; cancel: () => void } | null;
 }
 
-let state: WalletState = { address: null, busy: false, error: null, choosing: null };
+let state: WalletState = { address: null, busy: false, error: null, dialog: null };
 let connecting: Promise<string | null> | null = null;
 const listeners = new Set<() => void>();
 
@@ -24,17 +24,17 @@ async function chooseAndConnect(): Promise<string | null> {
   set({ busy: true, error: null });
   try {
     const wallets = await listWallets();
-    const id = await new Promise<string | null>((choose) => set({ choosing: { wallets, choose } }));
-    set({ choosing: null });
-    if (id === null) throw new Error("closed");
-    const { address } = await connectWallet(id);
+    const wallet = await new Promise<WalletChoice | null>((choose) => set({ dialog: { step: "choose", wallets, choose } }));
+    if (wallet === null) throw new Error("closed");
+    const cancelled = new Promise<never>((_, reject) => set({ dialog: { step: "wait", name: wallet.name, cancel: () => reject(new Error("closed")) } }));
+    const { address } = await connectWallet(wallet.id, cancelled);
     set({ address });
     return address;
   } catch (e) {
     set({ error: describeWalletError(e) });
     return null;
   } finally {
-    set({ busy: false, choosing: null });
+    set({ busy: false, dialog: null });
     // The button was disabled meanwhile, which drops the keyboard's place on the page.
     requestAnimationFrame(() => {
       if (document.activeElement === document.body && opener instanceof HTMLElement && opener.isConnected) opener.focus();

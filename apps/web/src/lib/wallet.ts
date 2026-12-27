@@ -46,14 +46,26 @@ export async function listWallets(): Promise<WalletChoice[]> {
   return wallets.map(({ id, name, isAvailable, url }) => ({ id, name, ready: isAvailable, url })).sort((a, b) => Number(b.ready) - Number(a.ready));
 }
 
-/** Ask the chosen wallet for the organizer's address. */
-export async function connectWallet(id: string): Promise<{ address: string }> {
+/** The wallet that last gave its address. It must be the one that is asked to sign. */
+let connectedId: string | null = null;
+
+/**
+ * Ask the chosen wallet for the organizer's address. `cancelled` rejects when the organizer gives
+ * up, because a wallet can stay silent for ever. The wallet connected before then stays in use.
+ */
+export async function connectWallet(id: string, cancelled: Promise<never>): Promise<{ address: string }> {
   const { StellarWalletsKit } = await loadKit();
   StellarWalletsKit.setWallet(id);
-  const result = await StellarWalletsKit.fetchAddress();
-  const address = typeof result?.address === "string" ? result.address.trim() : "";
-  if (!address) throw new Error("The wallet didn't return an address.");
-  return { address };
+  try {
+    const result = await Promise.race([StellarWalletsKit.fetchAddress(), cancelled]);
+    const address = typeof result?.address === "string" ? result.address.trim() : "";
+    if (!address) throw new Error("The wallet didn't return an address.");
+    connectedId = id;
+    return { address };
+  } catch (e) {
+    if (connectedId !== null) StellarWalletsKit.setWallet(connectedId);
+    throw e;
+  }
 }
 
 /** A signer that remembers what the wallet signed. Before that, nothing can have been sent. */
@@ -134,7 +146,7 @@ export function describeSendProblem(error: unknown, signed: boolean, what: "paym
     return { kind: "not-sent", message: `The price moved, so ${it} would take over 1% more XLM than the amount shown. It wasn't sent. Look at the new amount, then pay again.` };
   }
   if (error instanceof UnexpectedAuthorizationError) {
-    return { kind: "not-sent", message: `Something other than Purse tried to add its own request to ${it}, so it was stopped before your wallet saw it. Nothing was sent. Don't try again until the cause is known.` };
+    return { kind: "not-sent", message: `Purse stopped ${it} before your wallet saw it, because it asked for more than it should. Nothing was sent. Don't try again until the cause is known.` };
   }
   const text = rawErrorText(error).toLowerCase();
   if (/account not found/.test(text)) {

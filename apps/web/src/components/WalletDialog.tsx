@@ -1,38 +1,50 @@
 import { useEffect, useRef } from "react";
 import { useWallet } from "../hooks/useWallet";
 
-/** The wallet list. A native dialog brings the keyboard, Escape and focus handling with it. */
+/** The wallet list, then the wait for the chosen wallet. A native dialog brings the keyboard, Escape and focus with it. */
 export function WalletDialog() {
-  const { choosing } = useWallet();
-  const dialog = useRef<HTMLDialogElement>(null);
+  const { dialog } = useWallet();
+  const element = useRef<HTMLDialogElement>(null);
+  const open = dialog !== null;
   useEffect(() => {
-    if (choosing) dialog.current?.showModal();
-  }, [choosing]);
+    if (open) element.current?.showModal();
+  }, [open]);
 
-  if (!choosing) return null;
-  const { wallets, choose } = choosing;
+  if (!dialog) return null;
+  const close = () => (dialog.step === "choose" ? dialog.choose(null) : dialog.cancel());
   return (
-    <dialog ref={dialog} aria-labelledby="wallet-h" onClose={() => choose(null)}>
-      <h2 id="wallet-h" className="h3">Connect a wallet</h2>
-      <p className="muted small">Set it to Testnet first. Purse asks for your address now, and for a signature only when you save or pay.</p>
-      <ul className="plain-list wallet-list">
-        {wallets.map((w) => (
-          <li key={w.id}>
-            {w.ready ? (
-              <button type="button" className="btn" onClick={() => choose(w.id)}>
-                {w.name}{" "}
-                <span className="small muted">{w.id === "albedo" ? "opens a window, nothing to install" : "ready"}</span>
-              </button>
-            ) : (
-              <a className="btn" href={w.url} target="_blank" rel="noreferrer noopener">
-                {w.name}{" "}
-                <span className="small muted">not found here, get it ↗</span>
-              </a>
-            )}
-          </li>
-        ))}
-      </ul>
-      <form method="dialog"><button type="submit" className="btn link">Cancel</button></form>
+    <dialog ref={element} aria-labelledby="wallet-h" onClose={close} onClick={(e) => e.target === element.current && close()}>
+      <div className="dialog-body">
+        {dialog.step === "wait" ? (
+          <div role="status">
+            <h2 id="wallet-h" className="h3">Waiting for {dialog.name}</h2>
+            <p>Say yes in its window. If you don't see one, look behind this window or open the extension.</p>
+          </div>
+        ) : (
+          <>
+            <h2 id="wallet-h" className="h3">Connect a wallet</h2>
+            <p className="muted small">Set it to Testnet first. Purse asks for your address now, and for a signature only when you save or pay.</p>
+            <ul className="plain-list wallet-list">
+              {dialog.wallets.map((w) => (
+                <li key={w.id}>
+                  {w.ready ? (
+                    <button type="button" className="btn" onClick={() => dialog.choose(w)}>
+                      {w.name}{" "}
+                      <span className="small muted">{w.id === "albedo" ? "opens a window, nothing to install" : "ready"}</span>
+                    </button>
+                  ) : (
+                    <a className="btn" href={w.url} target="_blank" rel="noreferrer noopener">
+                      {w.name}{" "}
+                      <span className="small muted">not found here, get it ↗</span>
+                    </a>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        <button type="button" className="btn link" onClick={close}>Cancel</button>
+      </div>
     </dialog>
   );
 }
