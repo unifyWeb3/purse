@@ -161,8 +161,9 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
 
   // A payment signed before a reload, or in another tab, is waited for as if it were made here.
   useEffect(() => {
-    const earlier = done || isDemoOrganizer ? null : pendingPayment(run.id);
-    if (earlier) void attempt(() => followPayment(earlier, earlier.entries, steps));
+    const earlier = isDemoOrganizer ? null : pendingPayment(run.id);
+    if (earlier && done) removePending(earlier.hash); // the run itself has the answer
+    else if (earlier) void attempt(() => followPayment(earlier, earlier.entries, steps));
     // Only when the page opens: a payment made on this page follows itself.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [run.id]);
