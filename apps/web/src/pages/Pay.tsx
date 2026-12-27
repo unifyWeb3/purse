@@ -16,7 +16,7 @@ import { createSignedPurseClient, getPurseClient, isDeploymentUnavailable } from
 import { DemoApiError, payDemoRun } from "../lib/demoApi";
 import { ClaimLinkActions } from "../components/ClaimLinkActions";
 import { createWalletSigner, describeSendProblem, type WalletSigner } from "../lib/wallet";
-import { waitForEffect } from "../lib/settle";
+import { hasExpired, waitForEffect } from "../lib/settle";
 import { GetTestXlm } from "../components/GetTestXlm";
 import { recordPayTx, recordRefusalTx } from "../lib/txstore";
 import { useRunTxs } from "../hooks/useRunTxs";
@@ -138,6 +138,7 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
             if (indices.every((i) => latest.entries[i]?.status !== "pending")) return "paid";
             return latest.refusals.length > run.refusals.length ? "refused" : null;
           },
+          () => hasExpired(signer?.validUntil ?? null),
           { stop: () => gone.current },
         );
         if (gone.current) return;
@@ -289,7 +290,7 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
           ) : null}
           {confirming ? (
             <Notice tone="warn" title="Checking whether the payment went through">
-              The network was slow to answer. Keep this page open: it shows the result as soon as it's certain, at most 6 minutes from now. No winner can be paid twice in a run.
+              The network was slow to answer. Keep this page open: it shows the result as soon as it's certain, which can take about 6 minutes. No winner can be paid twice in a run.
             </Notice>
           ) : null}
           {error ? <Notice tone="bad" title="Payment didn't go through" action={unfunded && wallet.address ? <GetTestXlm address={wallet.address} onFunded={() => { setError(null); setUnfunded(false); refreshFunds(); }} /> : undefined}>{error}</Notice> : null}

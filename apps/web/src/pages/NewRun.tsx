@@ -17,7 +17,7 @@ import { FieldMessage } from "../components/FieldMessage";
 import { useRate } from "../hooks/data";
 import { useWalletFunds } from "../hooks/useWalletFunds";
 import { createWalletSigner, describeSendProblem, type SendProblem, type WalletSigner } from "../lib/wallet";
-import { findCreatedRun, waitForEffect } from "../lib/settle";
+import { findCreatedRun, hasExpired, waitForEffect } from "../lib/settle";
 import { GetTestXlm } from "../components/GetTestXlm";
 import { recordRunTx } from "../lib/txstore";
 
@@ -177,7 +177,7 @@ export default function NewRunPage() {
         if (problem.kind !== "unknown") return setSaveError(problem);
         // It may still go through. Saving again could make the same run twice, so find out first.
         setConfirming(true);
-        const runId = await waitForEffect(() => findCreatedRun(reader, from, address, trimmed, v.entries), { stop: () => gone.current });
+        const runId = await waitForEffect(() => findCreatedRun(reader, from, address, trimmed, v.entries), () => hasExpired(signer?.validUntil ?? null), { stop: () => gone.current });
         if (gone.current) return;
         if (runId !== null) open(runId);
         else setSaveError({ message: "The network never accepted this run, so nothing was saved. You can save it again." });
@@ -279,7 +279,7 @@ export default function NewRunPage() {
           <p className="muted small">Everything in a run is public and can't be deleted: its name, labels, amounts, addresses, your wallet's address, and when each prize was paid or claimed. Use nicknames, not real names.</p>
           {confirming ? (
             <Notice tone="warn" title="Checking whether the run was saved">
-              The network was slow to answer. Keep this page open: it opens the run as soon as it appears, or tells you it's safe to save again. This takes at most 6 minutes.
+              The network was slow to answer. Keep this page open: it opens the run as soon as it appears, or tells you it's safe to save again. This can take about 6 minutes.
             </Notice>
           ) : null}
           {saveError ? (

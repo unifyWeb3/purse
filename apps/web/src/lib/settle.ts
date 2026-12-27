@@ -1,25 +1,40 @@
+import { rpc } from "@stellar/stellar-sdk";
 import type { NewEntry, Run } from "@purse/client";
+import { deployment } from "../deployment";
 
-/** The Stellar SDK gives a transaction 5 minutes to be included. After that it can't be. */
-export const SETTLE_MS = 330_000;
+/** Nodes behind the public RPC can be a few ledgers apart, so allow for that before giving up. */
+const NODE_LAG_SEC = 30;
+
+/**
+ * Can the network no longer accept a transaction valid until `validUntil`? Asked of the
+ * network, whose clock decides. The visitor's own clock may be wrong by any amount.
+ */
+export async function hasExpired(validUntil: number | null, ledgerTime: () => Promise<number> = latestLedgerTime): Promise<boolean> {
+  return validUntil !== null && (await ledgerTime()) > validUntil + NODE_LAG_SEC;
+}
+
+async function latestLedgerTime(): Promise<number> {
+  return Number((await new rpc.Server(deployment.rpcUrl).getLatestLedger()).closeTime);
+}
 
 /**
  * After an unconfirmed transaction, ask the chain until its effect shows up or it can no
- * longer happen. Returns null only when it certainly didn't: the last look, made after the
- * deadline, has to succeed.
+ * longer happen. Returns null only when it certainly didn't: it had expired before a look
+ * that succeeded and found nothing. Without an answer it keeps asking.
  */
 export async function waitForEffect<T>(
   look: () => Promise<T | null>,
-  { deadline = Date.now() + SETTLE_MS, everyMs = 5_000, stop = () => false }: { deadline?: number; everyMs?: number; stop?: () => boolean } = {},
+  expired: () => Promise<boolean>,
+  { everyMs = 5_000, stop = () => false }: { everyMs?: number; stop?: () => boolean } = {},
 ): Promise<T | null> {
   for (;;) {
-    const late = Date.now() >= deadline;
     try {
+      const late = await expired();
       const found = await look();
       if (found !== null) return found;
       if (late) return null;
     } catch {
-      // The network is down: no answer, so keep asking even after the deadline.
+      // The network is down, so there is no answer yet.
     }
     if (stop()) return null;
     await new Promise((resolve) => setTimeout(resolve, everyMs));

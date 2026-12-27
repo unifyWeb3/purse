@@ -1,3 +1,4 @@
+import { FeeBumpTransaction, TransactionBuilder } from "@stellar/stellar-sdk";
 import { wasNotApplied, type SignTransaction } from "@purse/client";
 
 type WalletKitModule = typeof import("@creit.tech/stellar-wallets-kit");
@@ -36,8 +37,11 @@ export async function connectWallet(): Promise<{ address: string }> {
   return { address };
 }
 
-/** A signer that knows whether the wallet signed: before that, nothing can have been sent. */
-export type WalletSigner = SignTransaction & { signed: boolean };
+/**
+ * A signer that knows whether the wallet signed (before that, nothing can have been sent)
+ * and until when the network may still accept what it signed, in unix seconds.
+ */
+export type WalletSigner = SignTransaction & { signed: boolean; validUntil: number | null };
 
 /**
  * Build a signTransaction callback compatible with @purse/client using the
@@ -54,10 +58,18 @@ export async function createWalletSigner(address: string): Promise<WalletSigner>
       throw new Error("The wallet returned an empty signed transaction.");
     }
     signer.signed = true;
+    signer.validUntil = expiryOf(signedTxXdr, opts.networkPassphrase);
     return { signedTxXdr };
   };
-  const signer: WalletSigner = Object.assign(sign, { signed: false });
+  const signer: WalletSigner = Object.assign(sign, { signed: false, validUntil: null as number | null });
   return signer;
+}
+
+/** The last moment the network accepts a signed transaction, or null when it has no limit. */
+export function expiryOf(signedTxXdr: string, networkPassphrase: string): number | null {
+  const tx = TransactionBuilder.fromXDR(signedTxXdr, networkPassphrase);
+  const until = Number((tx instanceof FeeBumpTransaction ? tx.innerTransaction : tx).timeBounds?.maxTime ?? 0);
+  return until > 0 ? until : null;
 }
 
 function rawErrorText(error: unknown): string {

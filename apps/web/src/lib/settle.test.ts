@@ -1,25 +1,58 @@
 import { describe, expect, it, vi } from "vitest";
 import type { NewEntry, Run } from "@purse/client";
-import { findCreatedRun, waitForEffect } from "./settle";
+import { Account, Keypair, Networks, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
+import { findCreatedRun, hasExpired, waitForEffect } from "./settle";
+import { expiryOf } from "./wallet";
 
 const fast = { everyMs: 1 };
 
 describe("waitForEffect", () => {
+  const no = async () => false;
+  const yes = async () => true;
+
   it("returns the effect when it shows up late", async () => {
     const look = vi.fn().mockResolvedValueOnce(null).mockRejectedValueOnce(new Error("rpc down")).mockResolvedValue("paid");
-    expect(await waitForEffect(look, { ...fast, deadline: Date.now() + 1_000 })).toBe("paid");
+    expect(await waitForEffect(look, no, fast)).toBe("paid");
   });
 
-  it("says it didn't happen only after a successful look past the deadline", async () => {
-    const look = vi.fn().mockRejectedValueOnce(new Error("rpc down")).mockRejectedValueOnce(new Error("rpc down")).mockResolvedValue(null);
-    expect(await waitForEffect(look, { ...fast, deadline: Date.now() - 1 })).toBeNull();
-    expect(look).toHaveBeenCalledTimes(3);
+  it("prefers a late effect over giving up", async () => {
+    expect(await waitForEffect(async () => "paid", yes, fast)).toBe("paid");
+  });
+
+  it("says it didn't happen only after a look that worked, made after the transaction expired", async () => {
+    const look = vi.fn().mockRejectedValueOnce(new Error("rpc down")).mockResolvedValue(null);
+    const expired = vi.fn().mockRejectedValueOnce(new Error("rpc down")).mockResolvedValueOnce(false).mockResolvedValue(true);
+    expect(await waitForEffect(look, expired, fast)).toBeNull();
+    // no clock; not expired and no look; expired and a look
+    expect([expired.mock.calls.length, look.mock.calls.length]).toEqual([3, 2]);
   });
 
   it("stops when the page is left", async () => {
     const look = vi.fn().mockResolvedValue(null);
-    expect(await waitForEffect(look, { ...fast, stop: () => true })).toBeNull();
+    expect(await waitForEffect(look, no, { ...fast, stop: () => true })).toBeNull();
     expect(look).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("hasExpired", () => {
+  // Regression: the SDK sets the limit from the visitor's clock. Ten minutes fast makes a
+  // transaction valid for fifteen, and the page used to say "safe to do again" after six.
+  it("goes by the network's clock, however wrong the visitor's is", async () => {
+    const network = 1_798_000_000;
+    vi.useFakeTimers({ now: (network + 600) * 1000 });
+    const key = Keypair.random();
+    const tx = new TransactionBuilder(new Account(key.publicKey(), "1"), { fee: "100", networkPassphrase: Networks.TESTNET }).addOperation(Operation.bumpSequence({ bumpTo: "2" })).setTimeout(300).build();
+    tx.sign(key);
+    vi.useRealTimers();
+    const until = expiryOf(tx.toXDR(), Networks.TESTNET);
+    expect(until).toBe(network + 900);
+    expect(await hasExpired(until, async () => network + 400)).toBe(false);
+    expect(await hasExpired(until, async () => network + 901)).toBe(false); // another node may be behind
+    expect(await hasExpired(until, async () => network + 931)).toBe(true);
+  });
+
+  it("never expires a transaction without a limit", async () => {
+    expect(await hasExpired(null, async () => Number.MAX_SAFE_INTEGER)).toBe(false);
   });
 });
 
