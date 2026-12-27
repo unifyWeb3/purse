@@ -1,0 +1,128 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import type { ReactNode } from "react";
+import { MemoryRouter } from "react-router-dom";
+import { describe, expect, it } from "vitest";
+import type { Entry, RateProof, Receipt as Round, Run } from "@purse/client";
+import { deployment } from "../deployment";
+import { quoteStroops } from "../lib/format";
+import { ClaimView } from "./Claim";
+import { PayView } from "./Pay";
+import { Receipt } from "./Receipt";
+
+// What the money pages say in each state, drawn once without a browser. Clicks and wallets are tested by hand.
+const text = (node: ReactNode) =>
+  renderToStaticMarkup(<MemoryRouter>{node}</MemoryRouter>)
+    .replace(/<\/(p|h1|h2|td|th|dd|dt|li|div|span|button)>/g, " ")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&#x27;/g, "'")
+    .replace(/\s+/g, " ");
+
+const G = "GBS4CNWNIQ4T7NRRWPQ5HU7LJTVT2RINVZDHGUGAB6GLLNPV3QQKISZO";
+const C = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
+const LATER = 4_000_000_000;
+const rate = (medianPrice: bigint): RateProof => ({
+  reflector: deployment.reflector, redstone: deployment.redstone, reflectorPrice: medianPrice, redstonePrice: medianPrice, reflectorTs: 1_798_318_700, redstoneTs: 1_798_318_000, medianPrice, divergenceBps: 0,
+  reflectorMaxAge: 900, redstoneMaxAge: 21_600, maxDivergenceBps: 200, observedAt: 1_798_318_800,
+});
+const wallet = (index: number, over: Partial<Entry> = {}): Entry => ({ index, label: `Winner ${index}`, usdCents: 5000n, destination: { kind: "wallet", address: G }, deadline: 0, status: "pending", stroops: 0n, claimedAt: 0, claimTo: null, ...over });
+const claim = (index: number, over: Partial<Entry> = {}) => wallet(index, { usdCents: 3000n, destination: { kind: "claim", pubkeyHex: "ab".repeat(32) }, deadline: LATER, ...over });
+
+/** A run paid in the given rounds; each round takes its own price and marks its winners paid or held. */
+function makeRun(entries: Entry[], rounds: { price: bigint; winners: number[] }[] = [], refusals: Run["refusals"] = []): Run {
+  const receipts: Round[] = rounds.map(({ price, winners }) => {
+    const payouts = winners.map((i) => {
+      const e = entries[i];
+      e.stroops = quoteStroops(e.usdCents, price);
+      if (e.status === "pending") e.status = e.destination.kind === "claim" ? "held" : "paid";
+      return { entryIndex: i, usdCents: e.usdCents, stroops: e.stroops, status: e.destination.kind === "claim" ? ("held" as const) : ("paid" as const) };
+    });
+    return { rate: rate(price), payouts, paidUsdCents: payouts.reduce((a, p) => a + p.usdCents, 0n), paidStroops: payouts.reduce((a, p) => a + p.stroops, 0n) };
+  });
+  return { id: 5000n, organizer: G, name: "Spring Hackathon", createdAt: 1, totalUsdCents: entries.reduce((a, e) => a + e.usdCents, 0n), status: receipts.length ? "paid" : "created", entries, receipts, receipt: receipts.at(-1) ?? null, refusals };
+}
+const TEN_CENTS = 10_000_000_000_000n;
+const noop = () => undefined;
+
+describe("the claim page", () => {
+  const page = (run: Run, index: number) => text(<ClaimView run={run} entry={run.entries[index]} secret="S" reload={noop} />);
+
+  it("tells a stranger who it is from, how much, that it is test money, and until when", () => {
+    const said = page(makeRun([claim(0)], [{ price: TEN_CENTS, winners: [0] }]), 0);
+    expect(said).toMatch(/A prize from Spring Hackathon .*For Winner 0 \$30\.00 300\.0000000 XLM, at \$0\.100000 each/);
+    expect(said).toMatch(/Test money on Stellar testnet/);
+    expect(said).toMatch(/Waiting for you until 2 Oct 2096/);
+    expect(said).toMatch(/Claim my prize/);
+    expect(said).toMatch(/Anyone can give a payout any name/);
+  });
+
+  it("shows the rate of the round that funded this prize, not of the first one", () => {
+    const run = makeRun([wallet(0), claim(1)], [{ price: TEN_CENTS, winners: [0] }, { price: TEN_CENTS * 2n, winners: [1] }]);
+    expect(page(run, 1)).toMatch(/150\.0000000 XLM, at \$0\.200000 each/);
+  });
+
+  it.each([
+    ["not paid yet", claim(0), false, /Not funded yet/],
+    ["past its deadline", claim(0, { deadline: 1 }), true, /This claim expired on 1 Jan 1970/],
+    ["taken back", claim(0, { status: "reclaimed" }), true, /Returned to the organizer/],
+    ["claimed", claim(0, { status: "claimed", claimTo: C, claimedAt: 1_798_318_900 }), true, /Claimed on 26 Dec 2026/],
+  ])("offers no claim button when the prize is %s", (_state, entry, funded, says) => {
+    const said = page(makeRun([entry], funded ? [{ price: TEN_CENTS, winners: [0] }] : []), 0);
+    expect(said).toMatch(says);
+    expect(said).not.toMatch(/Claim my prize/);
+  });
+});
+
+describe("the receipt", () => {
+  const page = (run: Run) => text(<Receipt run={run} reload={noop} />);
+
+  it("never calls a run simply paid while a prize waits, and leaves out what is zero", () => {
+    const said = page(makeRun([wallet(0), claim(1)], [{ price: TEN_CENTS, winners: [0, 1] }]));
+    expect(said).toMatch(/Paid, 1 waiting to be claimed/);
+    expect(said).toMatch(/Received by winners \$50\.00 Waiting to be claimed \$30\.00/);
+    expect(said).toMatch(/Total \$80\.00 800\.0000000/);
+    expect(said).toMatch(/Sent 800\.0000000 XLM = paid 500\.0000000 \+ held for claims 300\.0000000/);
+    expect(said).not.toMatch(/returned 0/);
+    expect(said).toMatch(/All 9 checks pass/);
+  });
+
+  it("totals only what was paid in a part-paid run, and leads to the rest", () => {
+    const said = page(makeRun([wallet(0), wallet(1)], [{ price: TEN_CENTS, winners: [0] }]));
+    expect(said).toMatch(/Part paid, 1 not paid yet/);
+    expect(said).toMatch(/1 winner still to be paid\. Fix addresses and pay the rest/);
+    expect(said).toMatch(/Paid so far \$50\.00 500\.0000000/);
+  });
+
+  it("fails its own check, with the reason in view, when the price came from somewhere else", () => {
+    const run = makeRun([wallet(0)], [{ price: TEN_CENTS, winners: [0] }]);
+    run.receipts[0].rate.redstone = C;
+    expect(page(run)).toMatch(/1 of 8 checks fail/);
+    expect(renderToStaticMarkup(<MemoryRouter><Receipt run={run} reload={noop} /></MemoryRouter>)).toMatch(/<details open=""/);
+  });
+
+  it("puts the winners before the proof of the rate", () => {
+    const said = page(makeRun([wallet(0)], [{ price: TEN_CENTS, winners: [0] }]));
+    expect(said.indexOf("Winner 0")).toBeLessThan(said.indexOf("The rate, and where it came from"));
+  });
+
+  it("shows a refusal as nobody paid", () => {
+    const said = page(makeRun([wallet(0)], [], [{ ...rate(TEN_CENTS), reason: "redstone_stale" }]));
+    expect(said).toMatch(/Refused, nobody paid/);
+    expect(said).toMatch(/Nothing moved/);
+    expect(said).not.toMatch(/checks pass/);
+  });
+});
+
+describe("the pay page", () => {
+  it("doesn't let anyone pay before the addresses are checked, and says so", () => {
+    const html = renderToStaticMarkup(<MemoryRouter><PayView run={makeRun([wallet(0)])} reload={noop} /></MemoryRouter>);
+    expect(html).toMatch(/Checking every address first\./);
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Checking addresses…/);
+  });
+
+  it("after the last payment, puts what is still to be sent first: the claim links", () => {
+    const said = text(<PayView run={makeRun([wallet(0), claim(1)], [{ price: TEN_CENTS, winners: [0, 1] }])} reload={noop} />);
+    expect(said).toMatch(/Every winner is paid or can claim/);
+    expect(said).toMatch(/One prize is waiting for its winner/);
+    expect(said).not.toMatch(/Claim as/); // only in the demo
+  });
+});

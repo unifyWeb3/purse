@@ -45,9 +45,9 @@ export function isDeploymentUnavailable(error: unknown): boolean {
 
 const U64_MAX = 0xffff_ffff_ffff_ffffn;
 
-/** Parse a run id path segment as a non-negative 64-bit integer. */
+/** Parse a run id path segment as a 64-bit integer, without leading zeros so each run has one address. */
 export function parseRunIdParam(value: string | undefined): bigint | null {
-  if (typeof value !== "string" || !/^\d{1,20}$/.test(value)) return null;
+  if (typeof value !== "string" || !/^(0|[1-9]\d{0,19})$/.test(value)) return null;
   try {
     const id = BigInt(value);
     return id >= 0n && id <= U64_MAX ? id : null;
