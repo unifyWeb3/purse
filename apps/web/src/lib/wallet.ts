@@ -30,10 +30,27 @@ function loadKit(): Promise<WalletKitModule> {
   return kitPromise;
 }
 
-/** Open the Stellar Wallets Kit modal and return the connected testnet address. */
-export async function connectWallet(): Promise<{ address: string }> {
-  const kit = await loadKit();
-  const result = await kit.StellarWalletsKit.authModal();
+export interface WalletChoice {
+  id: string;
+  name: string;
+  /** Usable now: the extension answered, or the wallet needs none. */
+  ready: boolean;
+  /** Where to get it. */
+  url: string;
+}
+
+/** The supported wallets, usable ones first. Purse shows them itself: the kit's own list can't be used with a keyboard. */
+export async function listWallets(): Promise<WalletChoice[]> {
+  const { StellarWalletsKit } = await loadKit();
+  const wallets = await StellarWalletsKit.refreshSupportedWallets();
+  return wallets.map(({ id, name, isAvailable, url }) => ({ id, name, ready: isAvailable, url })).sort((a, b) => Number(b.ready) - Number(a.ready));
+}
+
+/** Ask the chosen wallet for the organizer's address. */
+export async function connectWallet(id: string): Promise<{ address: string }> {
+  const { StellarWalletsKit } = await loadKit();
+  StellarWalletsKit.setWallet(id);
+  const result = await StellarWalletsKit.fetchAddress();
   const address = typeof result?.address === "string" ? result.address.trim() : "";
   if (!address) throw new Error("The wallet didn't return an address.");
   return { address };

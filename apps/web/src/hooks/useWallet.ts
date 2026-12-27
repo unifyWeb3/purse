@@ -1,42 +1,63 @@
 import { useSyncExternalStore } from "react";
-import { connectWallet, describeWalletError } from "../lib/wallet";
+import { connectWallet, describeWalletError, listWallets, type WalletChoice } from "../lib/wallet";
 
-// The organizer's connected wallet address lives in memory only (never persisted).
-let address = null as string | null;
-let busy = false;
-let error = null as string | null;
+interface WalletState {
+  /** The connected organizer. Kept in memory only, never stored. */
+  address: string | null;
+  busy: boolean;
+  error: string | null;
+  /** The list on screen while someone chooses, and what to do with their answer (null: closed). */
+  choosing: { wallets: WalletChoice[]; choose: (id: string | null) => void } | null;
+}
+
+let state: WalletState = { address: null, busy: false, error: null, choosing: null };
+let connecting: Promise<string | null> | null = null;
 const listeners = new Set<() => void>();
-let snapshot = { address, busy, error };
 
-function emit() {
-  snapshot = { address, busy, error };
+function set(change: Partial<WalletState>) {
+  state = { ...state, ...change };
   listeners.forEach((l) => l());
 }
 
-export async function connect(): Promise<string | null> {
-  busy = true;
-  error = null;
-  emit();
+async function chooseAndConnect(): Promise<string | null> {
+  const opener = document.activeElement;
+  set({ busy: true, error: null });
   try {
-    const res = await connectWallet();
-    address = res.address;
+    const wallets = await listWallets();
+    const id = await new Promise<string | null>((choose) => set({ choosing: { wallets, choose } }));
+    set({ choosing: null });
+    if (id === null) throw new Error("closed");
+    const { address } = await connectWallet(id);
+    set({ address });
     return address;
   } catch (e) {
-    error = describeWalletError(e);
+    set({ error: describeWalletError(e) });
     return null;
   } finally {
-    busy = false;
-    emit();
+    set({ busy: false, choosing: null });
+    // The button was disabled meanwhile, which drops the keyboard's place on the page.
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body && opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    });
   }
 }
 
-export function useWallet(): { address: string | null; busy: boolean; error: string | null; connect: () => Promise<string | null> } {
-  const snap = useSyncExternalStore(
-    (cb) => {
-      listeners.add(cb);
-      return () => listeners.delete(cb);
+/** Let the organizer pick a wallet. Asking again while the list is open waits for the same answer. */
+export function connect(): Promise<string | null> {
+  connecting ??= chooseAndConnect().finally(() => {
+    connecting = null;
+  });
+  return connecting;
+}
+
+export function useWallet(): WalletState & { connect: () => Promise<string | null> } {
+  const snapshot = useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
     },
-    () => snapshot,
+    () => state,
+    () => state,
   );
-  return { ...snap, connect };
+  return { ...snapshot, connect };
 }
