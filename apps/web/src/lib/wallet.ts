@@ -1,5 +1,7 @@
 import { FeeBumpTransaction, TransactionBuilder } from "@stellar/stellar-sdk";
 import { wasNotApplied, type SignTransaction } from "@purse/client";
+import { bytesToHex } from "@purse/client/encoding";
+import type { SignedTx } from "./pending";
 
 type WalletKitModule = typeof import("@creit.tech/stellar-wallets-kit");
 
@@ -37,17 +39,14 @@ export async function connectWallet(): Promise<{ address: string }> {
   return { address };
 }
 
-/**
- * A signer that knows whether the wallet signed (before that, nothing can have been sent)
- * and until when the network may still accept what it signed, in unix seconds.
- */
-export type WalletSigner = SignTransaction & { signed: boolean; validUntil: number | null };
+/** A signer that remembers what the wallet signed. Before that, nothing can have been sent. */
+export type WalletSigner = SignTransaction & { tx: SignedTx | null };
 
 /**
- * Build a signTransaction callback compatible with @purse/client using the
- * wallet the organizer connected through Stellar Wallets Kit.
+ * Build a signTransaction callback compatible with @purse/client using the wallet the
+ * organizer connected. `onSigned` runs before the transaction is sent.
  */
-export async function createWalletSigner(address: string): Promise<WalletSigner> {
+export async function createWalletSigner(address: string, onSigned?: (tx: SignedTx) => void): Promise<WalletSigner> {
   const kit = await loadKit();
   const sign = async (xdr: string, opts: { address: string; networkPassphrase: string }) => {
     const { signedTxXdr } = await kit.StellarWalletsKit.signTransaction(xdr, {
@@ -57,19 +56,18 @@ export async function createWalletSigner(address: string): Promise<WalletSigner>
     if (typeof signedTxXdr !== "string" || signedTxXdr.length === 0) {
       throw new Error("The wallet returned an empty signed transaction.");
     }
-    signer.signed = true;
-    signer.validUntil = expiryOf(signedTxXdr, opts.networkPassphrase);
+    signer.tx = signedTx(signedTxXdr, opts.networkPassphrase);
+    onSigned?.(signer.tx);
     return { signedTxXdr };
   };
-  const signer: WalletSigner = Object.assign(sign, { signed: false, validUntil: null as number | null });
+  const signer: WalletSigner = Object.assign(sign, { tx: null as SignedTx | null });
   return signer;
 }
 
-/** The last moment the network accepts a signed transaction, or null when it has no limit. */
-export function expiryOf(signedTxXdr: string, networkPassphrase: string): number | null {
+export function signedTx(signedTxXdr: string, networkPassphrase: string): SignedTx {
   const tx = TransactionBuilder.fromXDR(signedTxXdr, networkPassphrase);
   const until = Number((tx instanceof FeeBumpTransaction ? tx.innerTransaction : tx).timeBounds?.maxTime ?? 0);
-  return until > 0 ? until : null;
+  return { hash: bytesToHex(tx.hash()), validUntil: until > 0 ? until : null };
 }
 
 function rawErrorText(error: unknown): string {
@@ -104,22 +102,26 @@ export interface SendProblem {
 /**
  * What went wrong with a wallet transaction. Whether it can still take effect is decided by
  * facts (did the wallet sign, did the network refuse it), never by words in the error.
+ *
+ * The message speaks only about this attempt. It must not say that nothing was paid: an
+ * earlier payment or another tab may have done it, and only reading the run can tell.
  */
-export function describeSendProblem(error: unknown, signed: boolean, done: "paid" | "saved" | "changed"): SendProblem {
+export function describeSendProblem(error: unknown, signed: boolean, what: "payment" | "run" | "change"): SendProblem {
+  const it = `this ${what}`;
   if (signed) {
     return wasNotApplied(error)
-      ? { kind: "failed", message: `The network turned the transaction down, so nothing was ${done}. A price may have moved while you were signing. Try again.` }
-      : { kind: "unknown", message: "The network hasn't confirmed this yet, so it may still go through. Don't do it again." };
+      ? { kind: "failed", message: `The network turned ${it} down, so it had no effect.${what === "payment" ? " A price may have moved while you were signing." : ""} Try again.` }
+      : { kind: "unknown", message: `The network hasn't confirmed ${it} yet, so it may still go through. Don't do it again.` };
   }
   const text = rawErrorText(error).toLowerCase();
   if (/account not found/.test(text)) {
-    return { kind: "no-account", message: `This account isn't on Stellar testnet yet, so nothing was ${done}. It needs test XLM first. If it already has some, check your connection and try again.` };
+    return { kind: "no-account", message: `This wallet isn't on Stellar testnet yet, so ${it} wasn't sent. It needs test XLM first. If it already has some, check your connection and try again.` };
   }
   if (/balance is not sufficient|resulting balance|insufficient/.test(text)) {
-    return { kind: "low-balance", message: `Your wallet doesn't have enough XLM for this, so nothing was ${done}.` };
+    return { kind: "low-balance", message: `Your wallet doesn't have enough XLM, so ${it} wasn't sent.` };
   }
-  if (CANCELLED.test(text)) return { kind: "cancelled", message: `Wallet signing was cancelled, so nothing was ${done}.` };
-  return { kind: "not-sent", message: `Something went wrong before the transaction was sent, so nothing was ${done}. Try again.` };
+  if (CANCELLED.test(text)) return { kind: "cancelled", message: `Signing was cancelled, so ${it} wasn't sent.` };
+  return { kind: "not-sent", message: `Something went wrong before signing, so ${it} wasn't sent. Try again.` };
 }
 
 /** One line for small controls whose action the contract can't do twice. */

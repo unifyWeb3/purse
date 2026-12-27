@@ -1,60 +1,50 @@
-import { rpc } from "@stellar/stellar-sdk";
-import type { NewEntry, Run } from "@purse/client";
+import { rpc, scValToNative, type xdr } from "@stellar/stellar-sdk";
 import { deployment } from "../deployment";
+import type { SignedTx } from "./pending";
 
-/** Nodes behind the public RPC can be a few ledgers apart, so allow for that before giving up. */
-const NODE_LAG_SEC = 30;
+export type Settled =
+  | { status: "success"; value: unknown }
+  /** On-chain, and it had no effect. */
+  | { status: "failed" }
+  /** Never reached the chain, and no longer can. */
+  | { status: "never" }
+  /** So old that the node no longer knows. */
+  | { status: "forgotten" }
+  | { status: "stopped" };
 
-/**
- * Can the network no longer accept a transaction valid until `validUntil`? Asked of the
- * network, whose clock decides. The visitor's own clock may be wrong by any amount.
- */
-export async function hasExpired(validUntil: number | null, ledgerTime: () => Promise<number> = latestLedgerTime): Promise<boolean> {
-  return validUntil !== null && (await ledgerTime()) > validUntil + NODE_LAG_SEC;
+/** What a node knows about a transaction, and up to which ledger time it knows it. */
+export interface TxLookup {
+  status: "SUCCESS" | "FAILED" | "NOT_FOUND";
+  returnValue?: xdr.ScVal;
+  latestLedgerCloseTime: number | string;
+  oldestLedgerCloseTime: number | string;
 }
 
-async function latestLedgerTime(): Promise<number> {
-  return Number((await new rpc.Server(deployment.rpcUrl).getLatestLedger()).closeTime);
-}
+const lookUp = (hash: string): Promise<TxLookup> => new rpc.Server(deployment.rpcUrl).getTransaction(hash) as Promise<TxLookup>;
 
 /**
- * After an unconfirmed transaction, ask the chain until its effect shows up or it can no
- * longer happen. Returns null only when it certainly didn't: it had expired before a look
- * that succeeded and found nothing. Without an answer it keeps asking.
+ * Ask the network about a signed transaction until the answer is certain. "Never" needs one
+ * node to say it has seen every ledger that could have held the transaction and it isn't
+ * there. That uses the network's clock: the visitor's may be wrong by any amount.
  */
-export async function waitForEffect<T>(
-  look: () => Promise<T | null>,
-  expired: () => Promise<boolean>,
-  { everyMs = 5_000, stop = () => false }: { everyMs?: number; stop?: () => boolean } = {},
-): Promise<T | null> {
+export async function settle(
+  tx: SignedTx,
+  { look = lookUp, everyMs = 5_000, stop = () => false }: { look?: (hash: string) => Promise<TxLookup>; everyMs?: number; stop?: () => boolean } = {},
+): Promise<Settled> {
   for (;;) {
     try {
-      const late = await expired();
-      const found = await look();
-      if (found !== null) return found;
-      if (late) return null;
+      const t = await look(tx.hash);
+      if (t.status === "SUCCESS") return { status: "success", value: t.returnValue ? scValToNative(t.returnValue) : null };
+      if (t.status === "FAILED") return { status: "failed" };
+      if (tx.validUntil !== null) {
+        // The node forgets old ledgers, so "not found" means nothing about those.
+        if (Number(t.oldestLedgerCloseTime) >= tx.validUntil - 3_600) return { status: "forgotten" };
+        if (Number(t.latestLedgerCloseTime) > tx.validUntil) return { status: "never" };
+      }
     } catch {
       // The network is down, so there is no answer yet.
     }
-    if (stop()) return null;
+    if (stop()) return { status: "stopped" };
     await new Promise((resolve) => setTimeout(resolve, everyMs));
   }
-}
-
-interface RunReader {
-  getConfig(): Promise<{ nextRunId: bigint }>;
-  getRun(id: bigint): Promise<Run | null>;
-}
-
-const same = (a: unknown, b: unknown) => JSON.stringify(a, (_k, v) => (typeof v === "bigint" ? String(v) : v)) === JSON.stringify(b, (_k, v) => (typeof v === "bigint" ? String(v) : v));
-
-/** The run this organizer just created with exactly these winners, among runs numbered `from` and up. */
-export async function findCreatedRun(client: RunReader, from: bigint, organizer: string, name: string, entries: NewEntry[]): Promise<bigint | null> {
-  const { nextRunId } = await client.getConfig();
-  for (let id = from; id < nextRunId; id++) {
-    const run = await client.getRun(id);
-    if (!run || run.organizer !== organizer || run.name !== name || run.entries.length !== entries.length) continue;
-    if (run.entries.every((e, i) => e.label === entries[i].label && e.usdCents === entries[i].usdCents && same(e.destination, entries[i].destination))) return id;
-  }
-  return null;
 }

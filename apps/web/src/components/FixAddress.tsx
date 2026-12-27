@@ -74,7 +74,7 @@ export function FixAddress({ run, entry, onFixed }: { run: Run; entry: Entry; on
     } catch (e) {
       if (e instanceof DemoApiError) setError(e.message);
       else if (isDeploymentUnavailable(e)) setError("Purse isn't live on testnet yet.");
-      else setError(problemText(describeSendProblem(e, signer?.signed ?? false, "changed")));
+      else setError(problemText(describeSendProblem(e, Boolean(signer?.tx), "change")));
     } finally {
       setBusy(null);
     }

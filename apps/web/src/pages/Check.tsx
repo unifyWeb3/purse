@@ -1,4 +1,4 @@
-import { ClaimLinkRow } from "../components/ClaimLinkRow";
+import { ClaimLinkRow, CopyAllLinks } from "../components/ClaimLinkRow";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import type { Entry, Run } from "@purse/client";
@@ -111,6 +111,7 @@ function CheckView({ run, reload }: { run: Run; reload: () => void }) {
             {claimEntries.map((e) => (
               <ClaimLinkRow key={e.index} run={run} entry={e} onReplaced={reload} />
             ))}
+            <CopyAllLinks run={run} entries={claimEntries} />
           </div>
         </section>
       ) : null}

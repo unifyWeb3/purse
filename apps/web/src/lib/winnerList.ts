@@ -21,13 +21,39 @@ export interface WinnerIssues {
   address?: string;
 }
 
-export type ParsedList = { ok: true; winners: WinnerInput[]; claims: number } | { ok: false; error: string };
+export type ParsedList =
+  | {
+      ok: true;
+      winners: WinnerInput[];
+      /** Winners without an address, who get a claim link. */
+      claims: number;
+      /** Headings of columns that were not used. */
+      ignored: string[];
+      /** The heading line has no address column at all. */
+      noAddresses: boolean;
+    }
+  | { ok: false; error: string };
 
-const HEADERS: Record<"label" | "usd" | "address", readonly string[]> = {
-  label: ["label", "winner", "name", "team", "nickname", "project"],
-  usd: ["usd", "amount", "prize", "amount usd", "usd amount", "prize usd"],
-  address: ["address", "wallet", "stellar address", "wallet address", "destination"],
+/** A Stellar secret key as a word of its own; a long M address can contain the same letters. */
+export const SECRET_KEY = /\bS[A-Z2-7]{55}\b/g;
+const ADDRESS = /^[GMC][A-Z2-7]{50,}$/;
+const TOTAL = /^(grand |sub ?)?total\b|^sum\b/i;
+
+/** Headings, most exact first: the first pattern that fits exactly one column wins. */
+const HEADERS: Record<"label" | "usd" | "address", readonly RegExp[]> = {
+  label: [/^label$/, /^(winner|team|project|nickname|name)$/, /\b(winner|team|project|nickname)\b/],
+  usd: [/^usd$/, /^(amount|prize)( \(?(in )?(usd|\$)\)?)?$/, /\b(usd|amount|prize)\b/],
+  address: [/^(stellar |wallet |xlm )?address$/, /^(stellar |xlm )?wallet$/, /\b(address|wallet|public key|destination|account)\b/],
 };
+
+function findColumn(head: string[], patterns: readonly RegExp[]): number {
+  for (const p of patterns) {
+    const at = head.flatMap((c, i) => (p.test(c) && !/mail/.test(c) ? [i] : []));
+    if (at.length === 1) return at[0];
+    if (at.length > 1) return -2; // more than one could be meant
+  }
+  return -1;
+}
 
 /** Split quoted or plain delimited text into rows of trimmed cells. Blank lines are dropped. */
 function readCells(text: string, delimiter: string): string[][] | null {
@@ -77,31 +103,53 @@ export function parseWinnerList(input: string): ParsedList {
   if (!rows) return { ok: false, error: 'A quote mark (") is opened but never closed. Close it and try again.' };
 
   let columns = { label: 0, usd: 1, address: 2 };
-  const head = rows[0].map((c) => c.toLowerCase().replace(/[_\s]+/g, " "));
-  const find = (names: readonly string[]) => head.findIndex((c) => names.includes(c));
-  const named = { label: find(HEADERS.label), usd: find(HEADERS.usd), address: find(HEADERS.address) };
+  const head = rows[0].map((c) => c.toLowerCase().replace(/[_\s]+/g, " ").trim());
+  const named = { label: findColumn(head, HEADERS.label), usd: findColumn(head, HEADERS.usd), address: findColumn(head, HEADERS.address) };
   let width = 3;
   let offset = 1;
-  if (named.usd >= 0 || (named.label >= 0 && named.address >= 0)) {
-    if (named.label < 0 || named.usd < 0) return { ok: false, error: "The first line needs the columns label, usd and address." };
+  let ignored: string[] = [];
+  const isHeading = !rows[0].some((c) => ADDRESS.test(c) || parseUsdToCents(c).ok) && Object.values(named).filter((i) => i !== -1).length >= 2;
+  if (isHeading) {
+    const unclear = Object.entries(named).filter(([, i]) => i === -2).map(([k]) => k);
+    if (unclear.length > 0) return { ok: false, error: `More than one column could be the ${unclear.join(" and the ")}. Rename the right ones to label, usd and address.` };
+    if (named.label < 0 || named.usd < 0) return { ok: false, error: "The first line needs the columns label and usd, and address for winners who have a wallet." };
     columns = named;
     width = head.length;
     offset = 2;
-    rows.shift();
+    const headings = rows.shift() ?? [];
+    ignored = headings.flatMap((h, i) => (Object.values(named).includes(i) ? [] : [h || `column ${i + 1}`]));
+    for (const [i, h] of headings.entries()) {
+      if (!Object.values(named).includes(i) && rows.some((r) => ADDRESS.test(r[i] ?? ""))) {
+        return { ok: false, error: `The column "${h || i + 1}" has Stellar addresses in it, but its heading doesn't say so. Rename it to address.` };
+      }
+    }
   }
   if (rows.length === 0) return { ok: false, error: "There is a heading line but no winners under it." };
   if (rows.length > MAX_WINNERS) return { ok: false, error: `This list has ${rows.length} winners. A run holds at most ${MAX_WINNERS}, so split it into more runs.` };
 
   const winners: WinnerInput[] = [];
+  let sum = 0n;
   for (const [i, cells] of rows.entries()) {
+    const place = `Winner ${i + 1} (line ${i + offset})`;
     if (cells.slice(width).some((c) => c !== "")) {
-      return { ok: false, error: `Winner ${i + 1} (line ${i + offset}) has too many columns. If an amount has a comma, write 1250.00 or put it in quotes.` };
+      return { ok: false, error: `${place} has too many columns. If an amount has a comma, write 1250.00 or put it in quotes.` };
     }
     const cell = (at: number) => (at < 0 ? "" : (cells[at] ?? ""));
     const address = cell(columns.address);
-    winners.push({ label: cell(columns.label), usd: cell(columns.usd), address, mode: address === "" ? "claim" : "address" });
+    if (cells.some((c) => c.search(SECRET_KEY) >= 0)) {
+      return { ok: false, error: `${place} has a secret key in it. Take it out of your list and don't share it: whoever has it controls that wallet.` };
+    }
+    // Team A,1,250 is one thousand two hundred and fifty split in two, not one dollar.
+    if (/^[\d.,]+$/.test(address)) return { ok: false, error: `${place} has a number where the address goes. If an amount has a comma, write 1250.00 or put it in quotes.` };
+    const label = cell(columns.label);
+    const usd = parseUsdToCents(cell(columns.usd));
+    if (address === "" && (TOTAL.test(label) || (label === "" && usd.ok && winners.length > 1 && usd.cents === sum))) {
+      return { ok: false, error: `Line ${i + offset} looks like a total, not a winner. Remove it and add the list again.` };
+    }
+    if (usd.ok) sum += usd.cents;
+    winners.push({ label, usd: cell(columns.usd), address, mode: address === "" ? "claim" : "address" });
   }
-  return { ok: true, winners, claims: winners.filter((w) => w.mode === "claim").length };
+  return { ok: true, winners, claims: winners.filter((w) => w.mode === "claim").length, ignored, noAddresses: isHeading && columns.address < 0 };
 }
 
 /** What must be fixed before a winner can be saved. */
@@ -117,7 +165,7 @@ export function winnerErrors(w: WinnerInput): WinnerIssues {
     const parsed = parseAddressInput(value);
     if (!parsed.ok) {
       if (value === "") out.address = "Add an address, or choose 'no wallet yet'";
-      else if (/^S[A-Z2-7]{55}$/.test(value)) out.address = "This is a secret key, not an address. Remove it and don't share it with anyone";
+      else if (value.search(SECRET_KEY) >= 0) out.address = "This is a secret key, not an address. Remove it and don't share it with anyone";
       else if (/^C[A-Z2-7]{55}$/.test(value)) out.address = "This is a contract address. Ask for one that starts with G or M";
       else if (/^[GM]/.test(value)) out.address = "This address has a mistake in it. Copy it again in full";
       else out.address = parsed.error;

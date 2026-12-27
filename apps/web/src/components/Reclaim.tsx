@@ -37,7 +37,7 @@ export function ReclaimButton({ run, entry, onDone }: { run: Run; entry: Entry; 
       }
       onDone();
     } catch (e) {
-      setError(e instanceof DemoApiError ? e.message : e instanceof Error && e.message === "connect" ? "Wallet connection was cancelled." : problemText(describeSendProblem(e, signer?.signed ?? false, "changed")));
+      setError(e instanceof DemoApiError ? e.message : e instanceof Error && e.message === "connect" ? "Wallet connection was cancelled." : problemText(describeSendProblem(e, Boolean(signer?.tx), "change")));
     } finally {
       setBusy(false);
     }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Keypair } from "@stellar/stellar-sdk";
 import { deployment } from "../deployment";
-import { LIST_TEMPLATE, MAX_WINNERS, parseWinnerList, winnerErrors, winnerWarnings, type WinnerInput } from "./winnerList";
+import { LIST_TEMPLATE, MAX_WINNERS, SECRET_KEY, parseWinnerList, winnerErrors, winnerWarnings, type WinnerInput } from "./winnerList";
 
 const G = Keypair.random().publicKey();
 const winners = (text: string) => {
@@ -23,6 +23,7 @@ describe("parseWinnerList", () => {
 
   it("uses the heading line to find columns in any order, and ignores the others", () => {
     expect(winners(`Wallet,Team,Email,Prize USD\n${G},Team A,x@y.z,$400`)).toEqual([winner({ label: "Team A", usd: "$400" })]);
+    expect(parseWinnerList(`Wallet,Team,Email,Prize USD\n${G},Team A,x@y.z,$400`)).toMatchObject({ ignored: ["Email"], noAddresses: false });
   });
 
   it("gives a claim link when there is no address, even with no third column", () => {
@@ -34,8 +35,34 @@ describe("parseWinnerList", () => {
     expect(winners(`\uFEFFlabel,usd,address\n"Team ""A"", Lagos","1,250.00",${G}`)).toEqual([winner({ label: 'Team "A", Lagos', usd: "1,250.00" })]);
   });
 
-  it("never turns an unquoted 1,250 into $1", () => {
+  it("never turns an unquoted 1,250 into $1, with or without an address", () => {
     expect(error(`Team A,1,250.00,${G}`)).toMatch(/Winner 1 \(line 1\) has too many columns/);
+    expect(error("Team A,1,250")).toMatch(/number where the address goes/);
+    expect(error("Team A,1,250.00\nTeam B,2,000")).toMatch(/number where the address goes/);
+  });
+
+  it("finds the address column under the headings people use", () => {
+    for (const h of ["Stellar wallet", "Public key", "XLM address", "Wallet address", "stellar_address", "Payout account"]) {
+      expect(winners(`Team,Prize (USD),${h}\nA,10,${G}`), h).toEqual([winner({ usd: "10" })]);
+    }
+  });
+
+  it("never loses a column of addresses", () => {
+    expect(error(`Team,Prize,Where\nA,10,${G}`)).toMatch(/"Where" has Stellar addresses in it/);
+    expect(parseWinnerList("Team,Prize,Notes\nA,10,late")).toMatchObject({ ok: true, claims: 1, ignored: ["Notes"], noAddresses: true });
+    expect(error(`Team,Name,Prize\nA,B,10`)).toMatch(/More than one column could be the label/);
+  });
+
+  it("does not pay a total line", () => {
+    for (const total of ["Total,30", "Grand total,30,", ",30", "TOTAL:,30"]) expect(error(`A,10\nB,20\n${total}`), total).toMatch(/Line 3 looks like a total/);
+    expect(winners("Totally Spies,10\nB,10")).toHaveLength(2);
+  });
+
+  it("stops at a secret key, and not at an address that looks like one", () => {
+    expect(error(`A,10,${Keypair.random().secret()}`)).toMatch(/secret key/);
+    const muxed = `MS${"A".repeat(67)}`;
+    expect(muxed.search(SECRET_KEY)).toBe(-1);
+    expect(`{"address":"${Keypair.random().secret()}"}`.replace(SECRET_KEY, "")).toBe('{"address":""}');
   });
 
   it("keeps a wrong amount or address as typed, so the row can show it", () => {
@@ -47,7 +74,7 @@ describe("parseWinnerList", () => {
   it("refuses lists it can't import whole", () => {
     expect(error("")).toMatch(/at least one/);
     expect(error("label,usd,address\n")).toMatch(/no winners/);
-    expect(error("label,address\nA,G")).toMatch(/needs the columns/);
+    expect(error(`label,address\nA,${G}`)).toMatch(/needs the columns/);
     expect(error('"A,10,')).toMatch(/never closed/);
     expect(error("A,1\n".repeat(MAX_WINNERS + 1))).toMatch(/51 winners/);
     expect(winners("A,1\n".repeat(MAX_WINNERS))).toHaveLength(MAX_WINNERS);

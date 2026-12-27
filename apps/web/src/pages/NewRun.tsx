@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Keypair } from "@stellar/stellar-sdk";
 import type { NewEntry } from "@purse/client";
 import { claimPubkeyHexForSecret } from "../lib/claim";
@@ -11,13 +11,14 @@ import { isDeploymentReady } from "../deployment";
 import { parseAddressInput } from "../lib/address";
 import { createSignedPurseClient, getPurseClient } from "../lib/client";
 import { formatUsdCents, formatXlmRounded, parseUsdToCents, pluralize, quoteStroops } from "../lib/format";
-import { MAX_WINNERS, hasIssues, winnerErrors, winnerWarnings, type WinnerInput, type WinnerIssues } from "../lib/winnerList";
+import { MAX_WINNERS, SECRET_KEY, hasIssues, winnerErrors, winnerWarnings, type WinnerInput, type WinnerIssues } from "../lib/winnerList";
 import { ImportWinners } from "../components/ImportWinners";
 import { FieldMessage } from "../components/FieldMessage";
 import { useRate } from "../hooks/data";
 import { useWalletFunds } from "../hooks/useWalletFunds";
 import { createWalletSigner, describeSendProblem, type SendProblem, type WalletSigner } from "../lib/wallet";
-import { findCreatedRun, hasExpired, waitForEffect } from "../lib/settle";
+import { settle } from "../lib/settle";
+import { addPending, pendingSave, removePending, type SignedTx } from "../lib/pending";
 import { GetTestXlm } from "../components/GetTestXlm";
 import { recordRunTx } from "../lib/txstore";
 
@@ -67,7 +68,8 @@ function readDraft(): { name: string; rows: Row[] } | null {
 
 function writeDraft(draft: { name: string; rows: Row[] } | null): void {
   try {
-    if (draft) sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+    // Someone may paste a secret key by mistake. It must not outlive the page.
+    if (draft) sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft).replace(SECRET_KEY, ""));
     else sessionStorage.removeItem(DRAFT_KEY);
   } catch {
     // Storage is off or full: the form still works, it just doesn't survive a reload.
@@ -87,13 +89,17 @@ export default function NewRunPage() {
   const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
   const [showAll, setShowAll] = useState(false);
   const [imported, setImported] = useState<string | null>(null);
+  const importNote = useRef<HTMLParagraphElement>(null);
+  // The import box closes, so the keyboard goes to what it did.
+  useEffect(() => importNote.current?.focus(), [imported]);
   const rate = useRate();
   const { funds, refresh: refreshFunds } = useWalletFunds(wallet.address);
   useEffect(() => {
     writeDraft(name || rows.length > 1 || !untouched(rows[0]) ? { name, rows } : null);
   }, [name, rows]);
   const [saving, setSaving] = useState(false);
-  const [confirming, setConfirming] = useState(false);
+  const [signed, setSigned] = useState(false);
+  const [savedEarlier, setSavedEarlier] = useState<bigint | null>(null);
   const [saveError, setSaveError] = useState<Pick<SendProblem, "message"> & { kind?: SendProblem["kind"] } | null>(null);
   const gone = useRef(false);
   useEffect(() => {
@@ -122,7 +128,8 @@ export default function NewRunPage() {
     setLeft((s) => (s.has(`${key}.${field}`) ? s : new Set(s).add(`${key}.${field}`)));
   }
 
-  function addList(winners: WinnerInput[], claimCount: number): string | null {
+  function addList(list: { winners: WinnerInput[]; claims: number; ignored: string[]; noAddresses: boolean }): string | null {
+    const { winners, claims: claimCount } = list;
     const kept = rows.filter((r) => !untouched(r));
     if (kept.length + winners.length > MAX_WINNERS) return `That would make ${kept.length + winners.length} winners. A run holds at most ${MAX_WINNERS}.`;
     const added = winners.map((w): Row => ({ ...blank(), ...w }));
@@ -130,7 +137,12 @@ export default function NewRunPage() {
     setRows([...kept, ...added]);
     setLeft((s) => new Set([...s, ...added.flatMap((r) => [`${r.key}.label`, `${r.key}.usd`, `${r.key}.address`])]));
     setImported(
-      `${pluralize(added.length, "winner")} added.${claimCount > 0 ? ` ${claimCount} ${claimCount === 1 ? "has" : "have"} no address and will get a claim link.` : ""}${wrong > 0 ? ` ${wrong} ${wrong === 1 ? "needs" : "need"} fixing below.` : ""}`,
+      [
+        `${pluralize(added.length, "winner")} added.`,
+        list.noAddresses ? "The list has no address column, so all of them will get a claim link." : claimCount > 0 ? `${claimCount} ${claimCount === 1 ? "has" : "have"} no address and will get a claim link.` : "",
+        list.ignored.length > 0 ? `Not used: ${list.ignored.join(", ")}.` : "",
+        wrong > 0 ? `${wrong} ${wrong === 1 ? "needs" : "need"} fixing below.` : "",
+      ].filter(Boolean).join(" "),
     );
     return null;
   }
@@ -155,38 +167,74 @@ export default function NewRunPage() {
     };
     try {
       const address = wallet.address ?? (await wallet.connect());
-      if (!address) {
-        setSaveError({ message: "Connect a wallet to save the run. It signs and pays the network fee." });
-        return;
+      if (!address) return setSaveError({ message: "Connect a wallet to save the run. It signs and pays the network fee." });
+      // Another tab may have signed a run since this page opened. Wait for that one first.
+      const earlier = pendingSave();
+      if (earlier) return await followEarlier(earlier);
+      signer = await createWalletSigner(address, (tx) => {
+        addPending({ ...tx, kind: "save" });
+        setSigned(true);
+      });
+      const { runId, txHash } = await createSignedPurseClient(signer).createRun({ organizer: address, name: trimmed, entries: v.entries });
+      removePending(txHash);
+      recordRunTx(runId, txHash);
+      open(runId);
+    } catch (e) {
+      const problem = describeSendProblem(e, Boolean(signer?.tx), "run");
+      if (problem.kind !== "unknown" || !signer?.tx) {
+        if (signer?.tx) removePending(signer.tx.hash);
+        return setSaveError(problem);
       }
-      const reader = getPurseClient();
-      let from: bigint;
-      try {
-        from = (await reader.getConfig()).nextRunId;
-      } catch {
-        setSaveError({ message: "Can't reach Stellar testnet right now, so nothing was saved. Try again in a moment." });
-        return;
-      }
-      try {
-        signer = await createWalletSigner(address);
-        const { runId, txHash } = await createSignedPurseClient(signer).createRun({ organizer: address, name: trimmed, entries: v.entries });
-        recordRunTx(runId, txHash);
-        open(runId);
-      } catch (e) {
-        const problem = describeSendProblem(e, signer?.signed ?? false, "saved");
-        if (problem.kind !== "unknown") return setSaveError(problem);
-        // It may still go through. Saving again could make the same run twice, so find out first.
-        setConfirming(true);
-        const runId = await waitForEffect(() => findCreatedRun(reader, from, address, trimmed, v.entries), () => hasExpired(signer?.validUntil ?? null), { stop: () => gone.current });
-        if (gone.current) return;
-        if (runId !== null) open(runId);
-        else setSaveError({ message: "The network never accepted this run, so nothing was saved. You can save it again." });
-      }
+      // It may still go through. Saving again could make the same run twice, so find out first.
+      const runId = await savedRun(signer.tx);
+      if (runId !== null) open(runId);
     } finally {
       setSaving(false);
-      setConfirming(false);
+      setSigned(false);
     }
   }
+
+  /** Wait until it's certain whether a signed run was saved. Null, with the reason on screen, when it wasn't. */
+  async function savedRun(tx: SignedTx): Promise<bigint | null> {
+    const end = await settle(tx, { stop: () => gone.current });
+    if (end.status === "stopped") return null;
+    removePending(tx.hash);
+    if (end.status === "success" && typeof end.value === "bigint") {
+      recordRunTx(end.value, tx.hash);
+      return end.value;
+    }
+    if (end.status === "failed" || end.status === "never") setSaveError({ message: "The network didn't accept this run, and it can't go through any more. You can save it again." });
+    return null;
+  }
+
+  /** A run signed before a reload or in another tab. Its claim links went with that page. */
+  async function followEarlier(tx: SignedTx) {
+    setSigned(true);
+    const runId = await savedRun(tx);
+    if (runId === null) return;
+    const run = await getPurseClient().getRun(runId).catch(() => null);
+    // The list still on this page is that run, so take it away before it is saved twice.
+    const same = run !== null && run.name === name.trim() && run.entries.length === rows.length && run.entries.every((e, i) => e.label === rows[i].label.trim());
+    if (same) {
+      setName("");
+      setRows([blank()]);
+      setShowAll(false);
+    }
+    setSavedEarlier(runId);
+  }
+
+  useEffect(() => {
+    const earlier = pendingSave();
+    if (!earlier) return;
+    setSaving(true);
+    void followEarlier(earlier).finally(() => {
+      if (gone.current) return;
+      setSaving(false);
+      setSigned(false);
+    });
+    // Only when the page opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   if (!isDeploymentReady()) {
     return <div className="stack"><BackLink to="/">Runs</BackLink><h1 className="big">New payout run</h1><NotLive /></div>;
@@ -200,6 +248,12 @@ export default function NewRunPage() {
         <p className="muted">List the winners and their prizes in dollars. They are paid in XLM at the price on the day you pay.</p>
       </div>
 
+      {savedEarlier !== null ? (
+        <Notice tone="accent" title={`Run #${savedEarlier} was saved`} action={<Link to={`/run/${savedEarlier}/check`} className="btn">Open run #{savedEarlier.toString()}</Link>}>
+          You signed it before this page was reloaded, or in another tab. If it has claim links you didn't copy, make new ones there before you pay.
+        </Notice>
+      ) : null}
+
       <section className="panel">
         <div className="panel-body stack">
           <div className="field">
@@ -208,7 +262,7 @@ export default function NewRunPage() {
             <span id="run-name-help" className={showAll && nameProblem ? "err" : "hint"}>{showAll && nameProblem ? nameProblem : `${name.length}/100`}</span>
           </div>
           <ImportWinners onAdd={addList} />
-          {imported ? <p role="status">{imported}</p> : null}
+          {imported ? <p role="status" tabIndex={-1} ref={importNote}>{imported}</p> : null}
 
           <div>
             {rows.map((row, i) => (
@@ -271,24 +325,24 @@ export default function NewRunPage() {
               It needs test XLM to save and pay a run. It's free, and it isn't real money.
             </Notice>
           ) : spendable !== null && estimate !== null && spendable < estimate ? (
-            <Notice tone="warn" title="Not enough XLM to pay everyone yet">You can save the run now and top up before you pay.</Notice>
+            <Notice tone="warn" title="Not enough XLM to pay everyone yet" action={<GetTestXlm address={wallet.address} onFunded={refreshFunds} />}>You can save the run now and top up before you pay. The testnet faucet adds 10,000 test XLM at a time.</Notice>
           ) : (
             <p className="muted small">Organizer wallet: <span className="mono">{wallet.address}</span></p>
           )}
           {wallet.error ? <p className="err" role="alert">{wallet.error}</p> : null}
           <p className="muted small">Everything in a run is public and can't be deleted: its name, labels, amounts, addresses, your wallet's address, and when each prize was paid or claimed. Use nicknames, not real names.</p>
-          {confirming ? (
-            <Notice tone="warn" title="Checking whether the run was saved">
-              The network was slow to answer. Keep this page open: it opens the run as soon as it appears, or tells you it's safe to save again. This can take about 6 minutes.
+          {signed ? (
+            <Notice tone="warn" title="Waiting for the network">
+              Your wallet signed this run. Keep this page open until it's saved, usually a few seconds: the claim links exist only here.
             </Notice>
           ) : null}
           {saveError ? (
-            <Notice tone="bad" title="Run not saved" action={saveError.kind === "no-account" && wallet.address ? <GetTestXlm address={wallet.address} onFunded={() => { setSaveError(null); refreshFunds(); }} /> : undefined}>
+            <Notice tone="bad" title="Run not saved" action={(saveError.kind === "no-account" || saveError.kind === "low-balance") && wallet.address ? <GetTestXlm address={wallet.address} onFunded={() => { setSaveError(null); refreshFunds(); }} /> : undefined}>
               {saveError.message}
             </Notice>
           ) : null}
           <div className="row">
-            <button type="button" className="btn primary" onClick={() => void save()} disabled={saving}>{confirming ? "Checking…" : saving ? "Saving…" : "Save run"}</button>
+            <button type="button" className="btn primary" onClick={() => void save()} disabled={saving}>{saving ? "Saving…" : "Save run"}</button>
             {showAll && toFix > 0 ? (
               <span className="err" role="alert">{pluralize(toFix, "thing")} to fix above before saving.</span>
             ) : claims > 0 ? (

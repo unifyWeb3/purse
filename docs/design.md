@@ -55,13 +55,14 @@ A status is a coloured mark plus a word, never colour alone. The words are the s
 | Could not check | No answer from the network; not paid | warn |
 | Paid · Claimed | The money arrived | ok |
 | Held for claim | In the contract, waiting for the winner | accent |
-| Returned | Back with the organizer after the deadline | muted |
+| Reclaimed by organizer | Back with the organizer after the deadline | muted |
 
 ## Notices
 
 - Info and success stay until the page changes. Nothing important disappears on a timer.
 - An error says what happened to the money first, then what to do: "Nothing was paid. Check the prices again."
-- **Unknown is not an error.** When a signed transaction isn't confirmed, the page says so, checks the network until it knows, and doesn't offer to repeat it.
+- **Unknown is not an error.** When a signed transaction isn't confirmed, the page says so, checks the network until it knows, and doesn't offer to repeat it. A reload or another tab goes on waiting.
+- A failed attempt says only that *this* payment wasn't sent. "Nobody was paid" needs a fresh look at the run.
 - Only errors interrupt a screen reader (`role="alert"`). Notices that are part of the page are plain text.
 
 ## States every screen has

@@ -1,74 +1,82 @@
-import { describe, expect, it, vi } from "vitest";
-import type { NewEntry, Run } from "@purse/client";
-import { Account, Keypair, Networks, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
-import { findCreatedRun, hasExpired, waitForEffect } from "./settle";
-import { expiryOf } from "./wallet";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Account, Keypair, Networks, Operation, TransactionBuilder, nativeToScVal } from "@stellar/stellar-sdk";
+import { addPending, pendingPayment, pendingSave, removePending } from "./pending";
+import { settle, type TxLookup } from "./settle";
+import { signedTx } from "./wallet";
 
-const fast = { everyMs: 1 };
+const T = 1_798_000_000; // the network's time
+const answer = (status: TxLookup["status"], latest = T, over: Partial<TxLookup> = {}): TxLookup => ({ status, latestLedgerCloseTime: String(latest), oldestLedgerCloseTime: String(T - 600_000), ...over });
+const asks = (...answers: (TxLookup | Error)[]) => {
+  const look = vi.fn();
+  for (const a of answers) if (a instanceof Error) look.mockRejectedValueOnce(a); else look.mockResolvedValueOnce(a);
+  return look;
+};
+const tx = { hash: "ab".repeat(32), validUntil: T + 300 };
 
-describe("waitForEffect", () => {
-  const no = async () => false;
-  const yes = async () => true;
-
-  it("returns the effect when it shows up late", async () => {
-    const look = vi.fn().mockResolvedValueOnce(null).mockRejectedValueOnce(new Error("rpc down")).mockResolvedValue("paid");
-    expect(await waitForEffect(look, no, fast)).toBe("paid");
+describe("settle", () => {
+  it("waits through silence and slowness for the result", async () => {
+    const look = asks(answer("NOT_FOUND"), new Error("rpc down"), answer("SUCCESS", T + 20, { returnValue: nativeToScVal(1049n, { type: "u64" }) }));
+    expect(await settle(tx, { look, everyMs: 1 })).toEqual({ status: "success", value: 1049n });
   });
 
-  it("prefers a late effect over giving up", async () => {
-    expect(await waitForEffect(async () => "paid", yes, fast)).toBe("paid");
+  it("knows a transaction that ran and failed", async () => {
+    expect(await settle(tx, { look: asks(answer("FAILED")), everyMs: 1 })).toEqual({ status: "failed" });
   });
 
-  it("says it didn't happen only after a look that worked, made after the transaction expired", async () => {
-    const look = vi.fn().mockRejectedValueOnce(new Error("rpc down")).mockResolvedValue(null);
-    const expired = vi.fn().mockRejectedValueOnce(new Error("rpc down")).mockResolvedValueOnce(false).mockResolvedValue(true);
-    expect(await waitForEffect(look, expired, fast)).toBeNull();
-    // no clock; not expired and no look; expired and a look
-    expect([expired.mock.calls.length, look.mock.calls.length]).toEqual([3, 2]);
+  it("says never only when one node has seen every ledger that could have held it", async () => {
+    const look = asks(answer("NOT_FOUND", T + 299), answer("NOT_FOUND", T + 300), new Error("rpc down"), answer("NOT_FOUND", T + 301));
+    expect(await settle(tx, { look, everyMs: 1 })).toEqual({ status: "never" });
+    expect(look).toHaveBeenCalledTimes(4);
   });
 
-  it("stops when the page is left", async () => {
-    const look = vi.fn().mockResolvedValue(null);
-    expect(await waitForEffect(look, no, { ...fast, stop: () => true })).toBeNull();
-    expect(look).toHaveBeenCalledTimes(1);
+  it("does not call a transaction from before the node's memory never", async () => {
+    const look = asks(answer("NOT_FOUND", T + 900_000, { oldestLedgerCloseTime: T + 300_000 }));
+    expect(await settle(tx, { look, everyMs: 1 })).toEqual({ status: "forgotten" });
+  });
+
+  it("keeps asking about a transaction without a time limit, until the page is left", async () => {
+    const look = vi.fn(async () => answer("NOT_FOUND", T + 999_999));
+    let asked = 0;
+    expect(await settle({ ...tx, validUntil: null }, { look, everyMs: 1, stop: () => ++asked > 3 })).toEqual({ status: "stopped" });
   });
 });
 
-describe("hasExpired", () => {
-  // Regression: the SDK sets the limit from the visitor's clock. Ten minutes fast makes a
+describe("signedTx", () => {
+  // Regression: the SDK takes the limit from the visitor's clock. Ten minutes fast makes a
   // transaction valid for fifteen, and the page used to say "safe to do again" after six.
-  it("goes by the network's clock, however wrong the visitor's is", async () => {
-    const network = 1_798_000_000;
-    vi.useFakeTimers({ now: (network + 600) * 1000 });
+  it("reads the real hash and limit, whatever the visitor's clock says", () => {
+    vi.useFakeTimers({ now: (T + 600) * 1000 });
     const key = Keypair.random();
-    const tx = new TransactionBuilder(new Account(key.publicKey(), "1"), { fee: "100", networkPassphrase: Networks.TESTNET }).addOperation(Operation.bumpSequence({ bumpTo: "2" })).setTimeout(300).build();
-    tx.sign(key);
+    const built = new TransactionBuilder(new Account(key.publicKey(), "1"), { fee: "100", networkPassphrase: Networks.TESTNET }).addOperation(Operation.bumpSequence({ bumpTo: "2" })).setTimeout(300).build();
     vi.useRealTimers();
-    const until = expiryOf(tx.toXDR(), Networks.TESTNET);
-    expect(until).toBe(network + 900);
-    expect(await hasExpired(until, async () => network + 400)).toBe(false);
-    expect(await hasExpired(until, async () => network + 901)).toBe(false); // another node may be behind
-    expect(await hasExpired(until, async () => network + 931)).toBe(true);
-  });
-
-  it("never expires a transaction without a limit", async () => {
-    expect(await hasExpired(null, async () => Number.MAX_SAFE_INTEGER)).toBe(false);
+    built.sign(key);
+    const signed = signedTx(built.toXDR(), Networks.TESTNET);
+    expect(signed).toEqual({ hash: Buffer.from(built.hash()).toString("hex"), validUntil: T + 900 });
+    expect(signed.hash).toMatch(/^[0-9a-f]{64}$/);
   });
 });
 
-describe("findCreatedRun", () => {
-  const key = "ab".repeat(32);
-  const entries: NewEntry[] = [{ label: "A", usdCents: 100n, destination: { kind: "claim", pubkeyHex: key }, deadline: 9 }];
-  const run = (id: bigint, over: Partial<Run> = {}) => ({ id, organizer: "GME", name: "Prizes", entries: entries.map((e, index) => ({ ...e, index })), ...over }) as unknown as Run;
-  const chain = (runs: Run[]) => ({ getConfig: async () => ({ nextRunId: 1000n + BigInt(runs.length) }), getRun: async (id: bigint) => runs[Number(id - 1000n)] ?? null });
+describe("pending transactions", () => {
+  beforeEach(() => {
+    const data = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k) });
+  });
+  afterEach(() => vi.unstubAllGlobals());
 
-  it("finds this organizer's run and not a lookalike", async () => {
-    const other = run(1001n, { entries: [{ ...run(0n).entries[0], destination: { kind: "claim", pubkeyHex: "cd".repeat(32) } }] });
-    const runs = [run(1000n, { organizer: "GYOU" }), other, run(1002n)];
-    expect(await findCreatedRun(chain(runs), 1000n, "GME", "Prizes", entries)).toBe(1002n);
+  it("are found again after a reload, by run", () => {
+    addPending({ ...tx, kind: "pay", runId: "7" });
+    addPending({ hash: "cd".repeat(32), validUntil: null, kind: "save" });
+    expect(pendingPayment(7n)?.hash).toBe(tx.hash);
+    expect(pendingPayment(8n)).toBeNull();
+    expect(pendingSave()?.hash).toBe("cd".repeat(32));
+    removePending(tx.hash);
+    expect(pendingPayment(7n)).toBeNull();
   });
 
-  it("does not return a run made before this attempt", async () => {
-    expect(await findCreatedRun(chain([run(1000n)]), 1001n, "GME", "Prizes", entries)).toBeNull();
+  it("survive broken storage", () => {
+    localStorage.setItem("purse.pending-tx.v1", '[{"kind":"pay","hash":"x"},null,5]');
+    expect(pendingPayment(7n)).toBeNull();
+    localStorage.setItem("purse.pending-tx.v1", "{");
+    expect(pendingSave()).toBeNull();
   });
 });

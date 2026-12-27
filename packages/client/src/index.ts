@@ -429,8 +429,8 @@ function txHashOf(sent: any): string | null {
   const candidates = [
     sent?.sendTransactionResponse?.hash,
     sent?.getTransactionResponse?.txHash,
-    typeof sent?.assembled?.signed?.hash === "function" ? sent.assembled.signed.hash().toString("hex") : undefined,
-    typeof sent?.assembled?.built?.hash === "function" ? sent.assembled.built.hash().toString("hex") : undefined,
+    typeof sent?.assembled?.signed?.hash === "function" ? bytesToHex(sent.assembled.signed.hash()) : undefined,
+    typeof sent?.assembled?.built?.hash === "function" ? bytesToHex(sent.assembled.built.hash()) : undefined,
   ];
   for (const c of candidates) {
     if (typeof c === "string" && c.length > 0) return c;

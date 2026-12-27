@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { TransactionFailedError } from "@purse/client";
 import { describeSendProblem } from "./wallet";
 
-const kind = (message: string, signed: boolean) => describeSendProblem(new Error(message), signed, "saved").kind;
+const kind = (message: string, signed: boolean) => describeSendProblem(new Error(message), signed, "run").kind;
 
 describe("describeSendProblem", () => {
   // Regression: this SDK error contains "Close", and used to be shown as "signing was cancelled",
@@ -11,11 +11,11 @@ describe("describeSendProblem", () => {
 
   it("never calls a signed, unconfirmed transaction cancelled or failed", () => {
     for (const text of [pending, "fetch failed", "request aborted", "Account not found", "connection closed"]) expect(kind(text, true), text).toBe("unknown");
-    expect(describeSendProblem(new Error(pending), true, "saved").message).toMatch(/may still go through/);
+    expect(describeSendProblem(new Error(pending), true, "run").message).toMatch(/may still go through/);
   });
 
   it("says failed only when the network certainly refused it", () => {
-    expect(describeSendProblem(new TransactionFailedError("ab"), true, "paid").kind).toBe("failed");
+    expect(describeSendProblem(new TransactionFailedError("ab"), true, "payment").kind).toBe("failed");
   });
 
   it("tells the reasons apart before anything is signed", () => {
@@ -25,5 +25,15 @@ describe("describeSendProblem", () => {
     expect(kind("HostError: balance is not sufficient to spend", false)).toBe("low-balance");
     expect(kind("fetch failed", false)).toBe("not-sent");
     expect(kind(pending, false)).toBe("not-sent");
+  });
+
+  // Regression: paying a run that another tab had already paid said "nothing was paid".
+  it("speaks only about this attempt, never about the run", () => {
+    const already = new Error("HostError: entry not pending");
+    for (const signed of [false, true]) {
+      for (const e of [already, new TransactionFailedError("ab"), new Error("Account not found"), new Error("balance is not sufficient"), new Error("declined")]) {
+        expect(describeSendProblem(e, signed, "payment").message).not.toMatch(/nothing was|nobody|not paid/i);
+      }
+    }
   });
 });

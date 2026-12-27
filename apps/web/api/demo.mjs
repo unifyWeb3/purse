@@ -48437,8 +48437,8 @@ function txHashOf(sent) {
   const candidates = [
     sent?.sendTransactionResponse?.hash,
     sent?.getTransactionResponse?.txHash,
-    typeof sent?.assembled?.signed?.hash === "function" ? sent.assembled.signed.hash().toString("hex") : void 0,
-    typeof sent?.assembled?.built?.hash === "function" ? sent.assembled.built.hash().toString("hex") : void 0
+    typeof sent?.assembled?.signed?.hash === "function" ? bytesToHex2(sent.assembled.signed.hash()) : void 0,
+    typeof sent?.assembled?.built?.hash === "function" ? bytesToHex2(sent.assembled.built.hash()) : void 0
   ];
   for (const c of candidates) {
     if (typeof c === "string" && c.length > 0) return c;

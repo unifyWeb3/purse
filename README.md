@@ -25,7 +25,7 @@ No clicking: read [a run paid in two rounds](https://purse-lime.vercel.app/r/100
 3. Connect a wallet set to Testnet and save. A new wallet can get free test XLM on the page.
 4. Copy the claim links, check the summary (what leaves the wallet, who is left out and why) and pay. Lists over 20 are paid in several payments, and nobody can be paid twice in a run.
 
-If the network is slow to confirm, Purse keeps asking until it knows what happened, instead of inviting you to do it again.
+If the network is slow to confirm, Purse keeps asking until it knows what happened, also after a reload, instead of inviting you to do it again.
 
 ## How to run
 
@@ -80,7 +80,7 @@ These are our own test runs. Runs below 1001 are on the [first contract](https:/
 - Testnet only, no outside audit, and testnet is reset a few times a year. The contract admin can change the oracle limits, which every receipt records; it can't move funds, swap oracles or change the code.
 - The exchange block runs in the app and its server, not in the contract. It uses a dated StellarExpert list (2026-12-21), so it can miss addresses.
 - Paying your own run with a wallet (`/new`: Varial, Albedo, Hana or Rabet) is tested here with a simulated wallet, not yet with a real extension. The wallet list can't be used with the keyboard alone.
-- Our own passkey tests use a virtual authenticator. In a first outside test on 26 December, four prizes were claimed on phones ([run 41](https://purse-lime.vercel.app/r/41), on the first contract). Nobody outside the project has completed the organizer side yet.
+- Our own passkey tests use a virtual authenticator. In a first test with outsiders on 26 December, four prizes were claimed ([run 41](https://purse-lime.vercel.app/r/41), on the first contract): three labelled as testers and one as the organizer. The organizer reports they used their own phones. Nobody outside the project has completed the organizer side yet.
 - A claim link works like cash: whoever opens it first can claim, and the organizer has seen it. No claim has been made more than a day after payment on testnet yet; contract tests cover 90 days. The shared demo runs are open to any visitor.
 - **Fixed in this version, present up to commit `52a1ef4`:** replacing a claim link in a second tab, then reloading the first and ticking "I've saved it", paid the prize to a link nobody had kept. The pay page now needs the current link in the same tab. `apps/web/src/lib/claimLinks.test.ts` covers it.
 

@@ -84,7 +84,7 @@ export function CopyButton({ text, label = "Copy link", small = true }: { text: 
 
 export function BackLink({ to, children }: { to: string; children: ReactNode }) {
   return (
-    <Link to={to} className="muted">
+    <Link to={to} className="muted back">
       ← {children}
     </Link>
   );

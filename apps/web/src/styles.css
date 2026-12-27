@@ -56,7 +56,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .actions { display: flex; gap: var(--s2); align-items: center; flex-wrap: wrap; }
 
 main { padding: var(--s5) 0 var(--s7); }
-main:focus { outline: none; }
+main:focus, p[tabindex="-1"]:focus { outline: none; }
 .skip { position: absolute; left: var(--s4); top: -64px; z-index: 6; background: var(--accent); color: var(--on-accent); padding: var(--s2) var(--s4); border-radius: var(--radius); }
 .skip:focus { top: var(--s2); }
 .stack > * + * { margin-top: var(--s4); }
@@ -192,5 +192,6 @@ input:disabled { opacity: 0.6; }
 @media (max-width: 600px) {
   .btn, .btn.small, input[type="text"], select { min-height: 44px; }
   .btn.link { min-height: 32px; }
-  .topbar .btn { min-height: 40px; padding: 8px 12px; }
+  .topbar .btn { padding: 8px 12px; }
+  a.back { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; }
 }

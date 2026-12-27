@@ -1,5 +1,7 @@
 # Purse — design brief
 
+> Written before the build, on 23 December 2026, and kept as the plan it was. The demo, the numbers and some checks changed since. How the app works now is in the [README](../../README.md) and [design.md](../design.md).
+
 ## The person and the situation
 
 Two people, one money movement:

@@ -55,7 +55,7 @@ export function ClaimLinkRow({ run, entry, onReplaced }: { run: Run; entry: Entr
       rememberClaimLink(run.id, entry.index, fresh);
       onReplaced();
     } catch (e) {
-      const problem = describeSendProblem(e, signer?.signed ?? false, "changed");
+      const problem = describeSendProblem(e, Boolean(signer?.tx), "change");
       // Keep the new link in case it did go through: it shows up here once the contract has its key.
       if (problem.kind === "unknown" && fresh) rememberClaimLink(run.id, entry.index, fresh);
       setError(problemText(problem));
@@ -83,6 +83,21 @@ export function ClaimLinkRow({ run, entry, onReplaced }: { run: Run; entry: Entr
         </label>
       )}
       {error ? <span className="err" role="alert">{error}</span> : null}
+    </div>
+  );
+}
+
+/** Every link this tab holds, one "label: link" per line, for a list of winners to write to. */
+export function CopyAllLinks({ run, entries }: { run: Run; entries: Entry[] }) {
+  const lines = entries.flatMap((e) => {
+    const link = claimLinkFor(run.id, e);
+    return link ? [`${e.label}: ${link}`] : [];
+  });
+  if (lines.length < 2) return null;
+  return (
+    <div className="row gap-top">
+      <CopyButton text={lines.join("\n")} label={`Copy all ${lines.length} links`} />
+      <span className="muted small">With labels. Send each winner only their own.</span>
     </div>
   );
 }
