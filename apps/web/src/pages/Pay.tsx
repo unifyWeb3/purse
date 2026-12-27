@@ -25,6 +25,8 @@ import { destinationText, entryStatus } from "../lib/entryView";
 import { entriesByRound, paymentState, pendingEntries, roundLabel, roundTx, totalsAcrossRounds } from "../lib/rounds";
 import { runOrigin } from "../lib/client";
 import { isReady } from "../lib/readiness";
+import { payBlocker, paySummary } from "../lib/paySummary";
+import { useWalletFunds } from "../hooks/useWalletFunds";
 import { readySummary } from "./Check";
 
 function PayView({ run, reload }: { run: Run; reload: () => void }) {
@@ -57,11 +59,25 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
   const walletOk = isDemoOrganizer || (wallet.address !== null && wallet.address === run.organizer);
   // A Stellar transaction has a size limit, so long prize lists are paid in batches.
   const thisRound = sum.ready.slice(0, MAX_WINNERS_PER_ROUND);
-  const thisRoundCents = thisRound.reduce((a, e) => a + e.usdCents, 0n);
   // Paying locks a claim prize until its deadline, and the link exists only in this tab.
   const claimsToFund = isDemoOrganizer ? [] : thisRound.filter((e) => e.destination.kind === "claim");
-  const canPay = !done && !paying && fresh !== null && sum.ready.length > 0 && !running && sum.checking.length === 0 && walletOk && canFundClaims(run.id, claimsToFund, linksSaved);
+  const summary = paySummary(sum.ready, [...sum.blocked, ...sum.errored], fresh?.medianPrice ?? null, run.receipts.length);
+  const { funds, refresh: refreshFunds } = useWalletFunds(!done && !isDemoOrganizer && walletOk ? wallet.address : null);
+  const spendable = funds?.state === "ready" ? funds.spendable : funds?.state === "missing" ? 0n : null;
   const linksHere = canFundClaims(run.id, claimsToFund, true);
+  const blocker = payBlocker({
+    checking: running || sum.checking.length > 0,
+    ready: sum.ready.length,
+    blocked: sum.blocked.length,
+    errored: sum.errored.length,
+    price: fresh ? "fresh" : rate.load.state === "loading" ? "loading" : quote ? "refused" : "unavailable",
+    wallet: isDemoOrganizer ? "demo" : wallet.address === null ? "none" : walletOk ? "organizer" : "other",
+    linksMissing: !linksHere,
+    linksUnsaved: !canFundClaims(run.id, claimsToFund, linksSaved),
+    spendable,
+    needed: summary.stroops,
+  });
+  const canPay = !done && !paying && blocker === null;
 
   async function pay() {
     setPaying(true);
@@ -101,6 +117,7 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
       }
       reload();
       rate.refresh();
+      refreshFunds();
       window.scrollTo({ top: 0 }); // the result and the claim link are at the top
     } catch (e) {
       if (e instanceof DemoApiError) setError(e.message);
@@ -235,13 +252,19 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
           </table>
         </div>
         <div className="panel-body stack" style={{ borderTop: "1px solid var(--border)" }}>
-          {waiting.some((e) => results[e.index]?.status === "blocked") ? (
-            <p className="muted small">A blocked winner is left out of this round and stays unpaid. <Link to={`/run/${id}/check`}>Fix the address</Link> and pay them in a later round.</p>
+          <dl className="summary" aria-label="Payment summary">
+            <div><dt>{summary.rounds > 1 ? `Payment ${summary.round} of ${summary.rounds}` : "Pays"}</dt><dd>{pluralize(summary.winners, "winner")}{summary.claims > 0 ? <span className="muted"> · {summary.claims} held for a claim link</span> : null}</dd></div>
+            <div><dt>Prizes</dt><dd className="num">{formatUsdCents(summary.cents)}</dd></div>
+            <div><dt>Leaves the wallet</dt><dd className="num">{summary.stroops !== null ? <>about {formatXlm(summary.stroops, 2)} XLM <span className="muted">+ network fee</span></> : rate.load.state === "loading" ? "reading…" : "unavailable"}</dd></div>
+            {isDemoOrganizer ? null : <div><dt>Your wallet can spend</dt><dd className="num">{funds === null ? (wallet.address === null ? "not connected" : "another wallet is connected") : funds.state === "loading" ? "reading…" : spendable !== null ? `${formatXlm(spendable, 2)} XLM` : "unavailable"}</dd></div>}
+          </dl>
+          {summary.leftOut.length > 0 ? (
+            <p>
+              <strong>Left out: {pluralize(summary.leftOut.length, "winner")}, {formatUsdCents(summary.leftOut.reduce((a, e) => a + e.cents, 0n))}</strong> ({summary.leftOut.slice(0, 5).map((e) => e.label).join(", ")}{summary.leftOut.length > 5 ? ` and ${summary.leftOut.length - 5} more` : ""}). They stay unpaid. <Link to={`/run/${id}/check`}>Fix their addresses</Link> and pay them in a later round.
+            </p>
           ) : null}
-          {sum.ready.length > thisRound.length ? (
-            <p className="muted small">Winners are paid {MAX_WINNERS_PER_ROUND} at a time. The other {sum.ready.length - thisRound.length} can be paid right after this round.</p>
-          ) : null}
-          {fresh ? <p className="muted small">Preview at the midpoint, {formatRate(fresh.medianPrice)} XLM/USD. The exact amounts are fixed by the rate read when the payment is confirmed.</p> : null}
+          {summary.later > 0 ? <p className="muted small">Winners are paid {MAX_WINNERS_PER_ROUND} at a time. The other {summary.later} come right after this payment, and nobody is paid twice.</p> : null}
+          {fresh ? <p className="muted small">At the midpoint, {formatRate(fresh.medianPrice)} XLM/USD. The rate read when the payment is confirmed decides the exact amounts. Your wallet shows the network fee, usually under 1 XLM.</p> : null}
           {!isDemoOrganizer ? (
             wallet.address === null ? (
               <Notice tone="accent" title="Connect the organizer wallet to pay" action={<button type="button" className="btn" onClick={() => void wallet.connect()} disabled={wallet.busy}>{wallet.busy ? "Connecting…" : "Connect wallet"}</button>}>
@@ -268,22 +291,19 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
               The network was slow to answer. Keep this page open: it shows the result as soon as it's certain, at most 6 minutes from now. No winner can be paid twice in a run.
             </Notice>
           ) : null}
-          {error ? <Notice tone="bad" title="Payment didn't go through" action={unfunded && wallet.address ? <GetTestXlm address={wallet.address} onFunded={() => { setError(null); setUnfunded(false); }} /> : undefined}>{error}</Notice> : null}
+          {error ? <Notice tone="bad" title="Payment didn't go through" action={unfunded && wallet.address ? <GetTestXlm address={wallet.address} onFunded={() => { setError(null); setUnfunded(false); refreshFunds(); }} /> : undefined}>{error}</Notice> : null}
           <div className="row between" aria-live="polite">
-            <p>
-              {sum.checking.length > 0 ? "Checking addresses…" : `${pluralize(sum.ready.length, "winner")} ready · ${sum.blocked.length} blocked${sum.errored.length ? ` · ${sum.errored.length} not checked` : ""}`}
-            </p>
+            <p className={blocker && !paying ? "caution" : "muted"}>{paying ? "" : (blocker ?? "Everything is ready.")}</p>
             {sum.ready.length === 0 && sum.checking.length === 0 && sum.blocked.length > 0 ? (
               <Link to={`/run/${id}/check`} className="btn primary">
                 {sum.blocked.length === 1 ? `Fix ${sum.blocked[0].label}'s address` : `Fix ${sum.blocked.length} addresses`}
               </Link>
             ) : (
             <button type="button" className="btn primary" disabled={!canPay} onClick={pay}>
-              {confirming ? "Checking…" : paying ? "Waiting for confirmation…" : sum.checking.length > 0 ? "Checking addresses…" : `Pay ${thisRound.length} ${thisRound.length === 1 ? "winner" : "winners"} — ${formatUsdCents(thisRoundCents)}`}
+              {confirming ? "Checking…" : paying ? "Waiting for confirmation…" : sum.checking.length > 0 ? "Checking addresses…" : `Pay ${pluralize(summary.winners, "winner")} — ${formatUsdCents(summary.cents)}`}
             </button>
             )}
           </div>
-          {!canPay && !paying && fresh === null && rate.load.state !== "loading" ? <p className="muted small">Paying is disabled until both prices are inside the limits.</p> : null}
         </div>
       </section>
     </div>
