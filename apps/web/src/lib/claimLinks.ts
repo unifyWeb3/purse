@@ -41,3 +41,25 @@ export function claimLinkFor(runId: bigint | string | number, entry: Pick<Entry,
   if (!link || entry.destination.kind !== "claim") return null;
   return claimSecretMatchesPubkey(link.split("#")[1] ?? "", entry.destination.pubkeyHex) ? link : null;
 }
+
+type ClaimPrize = Pick<Entry, "index" | "destination">;
+
+/**
+ * Take back a link the organizer saved earlier, after a reload cleared this tab's copy.
+ * Only the link the contract accepts now is taken; a replaced one claims nothing.
+ */
+export function restoreClaimLink(runId: bigint | string | number, entry: ClaimPrize, pasted: string): boolean {
+  const secret = pasted.trim().split("#")[1] ?? "";
+  if (entry.destination.kind !== "claim" || !claimSecretMatchesPubkey(secret, entry.destination.pubkeyHex)) return false;
+  rememberClaimLink(runId, entry.index, buildClaimLink(runId, entry.index, secret));
+  return true;
+}
+
+/**
+ * May these claim prizes be paid? Ticking "I've saved it" is not enough: the link may have
+ * been replaced in another tab, and then the saved one is dead. So this tab must also hold
+ * the link the contract accepts, for every prize in the round.
+ */
+export function canFundClaims(runId: bigint | string | number, entries: ClaimPrize[], saidSaved: boolean): boolean {
+  return entries.length === 0 || (saidSaved && entries.every((e) => claimLinkFor(runId, e) !== null));
+}

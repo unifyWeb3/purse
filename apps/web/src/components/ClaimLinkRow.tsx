@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Keypair } from "@stellar/stellar-sdk";
 import type { Entry, Run } from "@purse/client";
 import { useWallet } from "../hooks/useWallet";
-import { buildClaimLink, claimLinkFor, rememberClaimLink } from "../lib/claimLinks";
+import { buildClaimLink, claimLinkFor, rememberClaimLink, restoreClaimLink } from "../lib/claimLinks";
 import { claimPubkeyHexForSecret } from "../lib/claim";
 import { createSignedPurseClient } from "../lib/client";
 import { isDemoRun } from "../lib/demoRuns";
@@ -20,7 +20,17 @@ export function ClaimLinkRow({ run, entry, onReplaced }: { run: Run; entry: Entr
   const wallet = useWallet();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pasted, setPasted] = useState("");
   const link = claimLinkFor(run.id, entry);
+
+  function restore(value: string) {
+    setPasted(value);
+    setError(null);
+    if (!value.includes("#")) return;
+    if (!restoreClaimLink(run.id, entry, value)) return setError("This isn't the current link for this prize, so it claims nothing. Paste the newest one, or make a new link.");
+    setPasted("");
+    onReplaced();
+  }
 
   async function replace() {
     setBusy(true);
@@ -59,7 +69,12 @@ export function ClaimLinkRow({ run, entry, onReplaced }: { run: Run; entry: Entr
           <button type="button" className="btn small" onClick={() => void replace()} disabled={busy}>{busy ? "Waiting for your wallet…" : "Make a new link"}</button>
         )}
       </div>
-      {link || isDemoRun(run) ? null : <p className="muted small">This tab no longer has the link. If you didn't save it, make a new one; the old one then stops working.</p>}
+      {link || isDemoRun(run) ? null : (
+        <label className="stack small">
+          <span className="muted">This tab no longer has the link. Paste the one you saved to check it still works, or make a new one; the old one then stops working.</span>
+          <input type="text" value={pasted} onChange={(e) => restore(e.target.value)} placeholder="Paste the claim link" autoComplete="off" spellCheck={false} aria-label={`Saved claim link for ${entry.label}`} />
+        </label>
+      )}
       {error ? <span className="err" role="alert">{error}</span> : null}
     </div>
   );

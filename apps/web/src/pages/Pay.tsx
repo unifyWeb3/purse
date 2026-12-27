@@ -7,6 +7,7 @@ import { RateProofTable, RefusalPanel } from "../components/Oracle";
 import { NotLive } from "../components/Layout";
 import { BackLink, Chip, CopyButton, Notice, Skeleton, TxLink } from "../components/ui";
 import { ClaimLinkRow } from "../components/ClaimLinkRow";
+import { canFundClaims } from "../lib/claimLinks";
 import { isDemoRun } from "../lib/demoRuns";
 import { useRate } from "../hooks/data";
 import { useChecks } from "../hooks/useChecks";
@@ -50,7 +51,8 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
   const thisRoundCents = thisRound.reduce((a, e) => a + e.usdCents, 0n);
   // Paying locks a claim prize until its deadline, and the link exists only in this tab.
   const claimsToFund = isDemoOrganizer ? [] : thisRound.filter((e) => e.destination.kind === "claim");
-  const canPay = !done && !paying && fresh !== null && sum.ready.length > 0 && !running && sum.checking.length === 0 && walletOk && (claimsToFund.length === 0 || linksSaved);
+  const canPay = !done && !paying && fresh !== null && sum.ready.length > 0 && !running && sum.checking.length === 0 && walletOk && canFundClaims(run.id, claimsToFund, linksSaved);
+  const linksHere = canFundClaims(run.id, claimsToFund, true);
 
   async function pay() {
     setPaying(true);
@@ -221,7 +223,7 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
                 <ClaimLinkRow key={e.index} run={run} entry={e} onReplaced={() => { setLinksSaved(false); reload(); }} />
               ))}
               <label className="row" style={{ marginTop: 8 }}>
-                <input type="checkbox" checked={linksSaved} onChange={(ev) => setLinksSaved(ev.target.checked)} />
+                <input type="checkbox" checked={linksSaved && linksHere} disabled={!linksHere} onChange={(ev) => setLinksSaved(ev.target.checked)} />
                 <span>I've saved {claimsToFund.length === 1 ? "it" : "them"}. Without the link, the prize stays locked until its deadline.</span>
               </label>
             </Notice>
