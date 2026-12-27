@@ -8,7 +8,19 @@ export type Load<T> =
   | { state: "error" }
   | { state: "ready"; data: T };
 
-/** Load one run from the contract. `null` data means no run with that ID. */
+const WATCH_MS = 15_000;
+
+/** Something can still happen to it: a payment, or a winner claiming. */
+const canChange = (run: Run) => run.entries.some((e) => e.status === "pending" || e.status === "held");
+const same = (a: Run, b: Run) => {
+  const text = (run: Run) => JSON.stringify(run, (_, v: unknown) => (typeof v === "bigint" ? v.toString() : v));
+  return text(a) === text(b);
+};
+
+/**
+ * Load one run from the contract. `null` data means no run with that ID. While a run can still
+ * change it is read again now and then, so an open page doesn't go on showing what is no longer so.
+ */
 export function useRun(runId: bigint | null): { load: Load<Run | null>; reload: () => void } {
   const [load, setLoad] = useState<Load<Run | null>>({ state: "loading" });
   const [tick, setTick] = useState(0);
@@ -38,6 +50,25 @@ export function useRun(runId: bigint | null): { load: Load<Run | null>; reload: 
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, tick]);
+
+  const watched = load.state === "ready" && load.data !== null && canChange(load.data);
+  useEffect(() => {
+    if (runId === null || !watched) return;
+    let live = true;
+    const id = window.setInterval(() => {
+      if (document.hidden) return;
+      // Nobody asked for this read, so a failure keeps what is on screen, and no news changes nothing.
+      getPurseClient().getRun(runId).then(
+        (run) => live && run && setLoad((now) => (now.state === "ready" && now.data?.id === run.id && !same(now.data, run) ? { state: "ready", data: run } : now)),
+        () => undefined,
+      );
+    }, WATCH_MS);
+    return () => {
+      live = false;
+      window.clearInterval(id);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, watched]);
 
   return { load, reload };
 }

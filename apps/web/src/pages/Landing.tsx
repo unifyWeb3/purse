@@ -18,7 +18,7 @@ export default function Landing() {
         <div className="hero">
           <div className="hero-text stack">
             <h1>Pay hackathon winners in XLM, at a rate anyone can check.</h1>
-            <p className="lead">For organizers who promise prizes in dollars. Purse checks every address, converts at two live prices, pays everyone at once and publishes the receipt. Winners without a wallet claim from a link.</p>
+            <p className="lead">For organizers who promise prizes in dollars. Purse checks every address, converts at two live prices, pays the whole list and publishes the receipt. Winners without a wallet claim from a link.</p>
             {isDeploymentReady() ? (
               <>
                 <div className="row">
@@ -42,7 +42,7 @@ export default function Landing() {
         <ol className="columns">
           <li><h3>1. List winners</h3><p>Type them, or paste a spreadsheet with a name, a dollar amount and an address.</p></li>
           <li><h3>2. Check addresses</h3><p>Exchange deposit addresses and accounts that don't exist are stopped before any money moves.</p></li>
-          <li><h3>3. Pay</h3><p>Your wallet signs once for up to 20 winners. Nobody in a run can be paid twice.</p></li>
+          <li><h3>3. Pay</h3><p>Your wallet signs once for up to 20 winners. Longer lists take more payments, and nobody in a run can be paid twice.</p></li>
           <li><h3>4. Share the receipt</h3><p>Every amount, the rate behind it and every transaction, on a public page.</p></li>
         </ol>
       </section>
@@ -84,7 +84,7 @@ function ExampleReceipt() {
       </div>
     );
   }
-  if (load.state === "loading") return <div className="slip"><SkeletonRows rows={12} /></div>;
+  if (load.state === "loading") return <div className="slip stack"><p className="small muted">Reading a real receipt from testnet…</p><SkeletonRows rows={11} /></div>;
   return (
     <Notice tone="warn" title="The example receipt couldn't be read" action={<button type="button" className="btn" onClick={reload}>Try again</button>}>
       Stellar testnet didn't answer.

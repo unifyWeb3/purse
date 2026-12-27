@@ -268,6 +268,12 @@ export function shortAddress(value: string, head = 6, tail = 6): string {
   return `${value.slice(0, head)}…${value.slice(-tail)}`;
 }
 
+/** "Ada, Bo and 3 more": enough to recognise who is meant. */
+export function nameList(winners: { label: string }[], shown = 5): string {
+  const names = winners.slice(0, shown).map((w) => w.label).join(", ");
+  return winners.length > shown ? `${names} and ${winners.length - shown} more` : names;
+}
+
 export function pluralize(count: number, singular: string, plural = `${singular}s`): string {
   return `${count} ${count === 1 ? singular : plural}`;
 }

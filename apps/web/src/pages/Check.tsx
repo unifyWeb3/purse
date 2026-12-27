@@ -9,7 +9,7 @@ import { BackLink, Chip, DestinationText, Notice, RunSteps, TxLink, useTitle } f
 import { useChecks } from "../hooks/useChecks";
 import { claimLinkFor } from "../lib/claimLinks";
 import { isReady, type CheckResult } from "../lib/readiness";
-import { formatUsdCents, pluralize } from "../lib/format";
+import { formatUsdCents, nameList, pluralize } from "../lib/format";
 import { runOrigin } from "../lib/client";
 import { entryStatus } from "../lib/entryView";
 import { paymentState, pendingEntries } from "../lib/rounds";
@@ -22,7 +22,6 @@ function resultChip(r: CheckResult | undefined) {
 }
 
 const cents = (entries: Entry[]) => entries.reduce((sum, e) => sum + e.usdCents, 0n);
-const names = (entries: Entry[]) => `${entries.slice(0, 5).map((e) => e.label).join(", ")}${entries.length > 5 ? ` and ${entries.length - 5} more` : ""}`;
 
 export function readySummary(run: Run, results: Record<number, CheckResult>) {
   const pending = pendingEntries(run);
@@ -84,8 +83,8 @@ function CheckView({ run, reload }: { run: Run; reload: () => void }) {
               ) : (
                 <>
                   <p><strong>{sum.ready.length > 0 ? `${pluralize(sum.ready.length, "winner")} can be paid, ${formatUsdCents(sum.readyCents)}.` : "Nobody can be paid yet."}</strong></p>
-                  {sum.blocked.length > 0 ? <p>{sum.blocked.length} blocked, {formatUsdCents(cents(sum.blocked))}: {names(sum.blocked)}. Fix the address below, now or after paying the others.</p> : null}
-                  {sum.errored.length > 0 ? <p>{sum.errored.length} could not be checked, {formatUsdCents(cents(sum.errored))}, and won't be paid: {names(sum.errored)}. Check again.</p> : null}
+                  {sum.blocked.length > 0 ? <p>{sum.blocked.length} blocked, {formatUsdCents(cents(sum.blocked))} ({nameList(sum.blocked)}). Fix the address below, now or after paying the others.</p> : null}
+                  {sum.errored.length > 0 ? <p>{sum.errored.length} could not be checked, {formatUsdCents(cents(sum.errored))} ({nameList(sum.errored)}), and won't be paid. Check again.</p> : null}
                 </>
               )}
             </div>

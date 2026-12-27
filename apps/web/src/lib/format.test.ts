@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
+import { nameList,
   formatBps, formatDuration, formatRate, formatUsdCents, formatXlm, formatXlmPerUsd, parseUsdToCents, quoteStroops, formatUtcTime, formatAge,
 } from "./format";
 import { limitsText, limitPercent, limitDuration } from "./limits";
@@ -94,5 +94,13 @@ describe("USD cents → stroops (bigint, floor)", () => {
   it("rejects invalid inputs", () => {
     expect(() => quoteStroops(1n, 0n)).toThrow();
     expect(() => quoteStroops(-1n, 1n)).toThrow();
+  });
+});
+
+describe("nameList", () => {
+  it("names a few and counts the rest", () => {
+    const w = (label: string) => ({ label });
+    expect(nameList([w("Ada O."), w("Bo")])).toBe("Ada O., Bo");
+    expect(nameList(["a", "b", "c"].map(w), 2)).toBe("a, b and 1 more");
   });
 });

@@ -29,7 +29,7 @@
   --field: #7c8279; /* 3:1 or better on a sheet */
   --prize: #f6b72c; /* the brand band, and prizes waiting to be claimed. Never a button. */
   --prize-pale: #fdf0cf;
-  --ok: #1e7a3e;
+  --ok: #1a6f38;
   --ok-pale: #e4f1e7;
   --warn: #8f4a00;
   --bad: #b3261e;
@@ -73,7 +73,7 @@ main:focus, [tabindex="-1"]:focus { outline: none; }
 .back { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; }
 .plain-list { list-style: none; padding: 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.skip { position: absolute; left: var(--s4); top: -64px; z-index: 6; background: var(--ink); color: #fff; padding: var(--s2) var(--s4); border-radius: var(--radius); }
+.skip { display: inline-flex; align-items: center; min-height: 44px; position: absolute; left: var(--s4); top: -64px; z-index: 6; background: var(--ink); color: #fff; padding: var(--s2) var(--s4); border-radius: var(--radius); }
 .skip:focus { top: var(--s2); }
 
 /* Text */
@@ -180,8 +180,9 @@ tfoot th, tfoot td { border-bottom: 3px double var(--ink); border-top: 1px solid
 .figures .meta { font-size: 14px; line-height: 20px; color: var(--muted); font-weight: 400; }
 .summary { background: var(--wash); border-radius: var(--radius); padding: var(--s4); }
 
-dialog { width: min(440px, calc(100vw - 32px)); padding: var(--s5); border: none; border-radius: 12px; color: var(--ink); background: var(--sheet); }
+dialog { width: min(440px, calc(100vw - 32px)); padding: 0; border: none; border-radius: 12px; color: var(--ink); background: var(--sheet); }
 dialog::backdrop { background: #1b1d18a6; }
+.dialog-body { padding: var(--s5); }
 .wallet-list { display: grid; gap: var(--s2); margin: var(--s4) 0 var(--s2); }
 .wallet-list .btn { width: 100%; justify-content: space-between; min-height: 52px; }
 

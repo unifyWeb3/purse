@@ -36,6 +36,8 @@ describe("receiptCsv", () => {
     const [, a, b] = lines(run([entry(0, { label: '=HYPERLINK("http://x","y")' }), entry(1, { label: "Ada, the first" })], [receipt([0, 1], 1n)]));
     expect(a).toContain(`1001,"'=HYPERLINK(""http://x"",""y"")",50.00`);
     expect(b).toContain('1001,"Ada, the first",50.00');
+    // Some spreadsheets split on semicolons instead.
+    expect(lines(run([entry(0, { label: "x;=1+1" })], [receipt([0], 1n)]))[1]).toContain('"x;=1+1"');
   });
 
   it("marks a held prize as unclaimed and carries no claim link", () => {

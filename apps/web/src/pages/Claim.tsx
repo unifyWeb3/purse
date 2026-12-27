@@ -12,8 +12,10 @@ import { receiptPath } from "../lib/explorer";
 import { formatRate, formatUsdCents, formatUtcDate, formatUtcDateTime, formatUtcDeadline, formatXlm } from "../lib/format";
 import { createPasskeyKit } from "../lib/passkeyKit";
 import { roundByEntry } from "../lib/rounds";
+import { useRunBytes } from "../hooks/useRunBytes";
 import { useRunTxs } from "../hooks/useRunTxs";
 import { recordClaimTx } from "../lib/txstore";
+import { hasRoomForClaims } from "../lib/verifyReceipt";
 
 type Step = "idle" | "passkey" | "submitting" | "done";
 
@@ -92,6 +94,8 @@ export function ClaimView({ run, entry, secret, reload }: { run: Run; entry: Ent
   }
 
   const account = done?.account ?? (entry.status === "claimed" ? entry.claimTo : null);
+  const bytes = useRunBytes(run);
+  const noRoom = bytes !== undefined && !hasRoomForClaims(run, bytes);
   const claimed = entry.status === "claimed" || step === "done";
   const open = entry.status === "held" && !expired && !claimed;
 
@@ -129,7 +133,7 @@ export function ClaimView({ run, entry, secret, reload }: { run: Run; entry: Ent
           <div className="stack" role="status" tabIndex={-1} ref={outcome}>
             <Chip tone="ok"><strong>Claimed{entry.claimedAt > 0 ? ` on ${formatUtcDateTime(entry.claimedAt)}` : ""}</strong></Chip>
             <p>
-              The {formatXlm(entry.stroops)} XLM went to {account ? <>the account <ContractLink id={account} /></> : "an account"} that the winner's passkey opens.
+              The {formatXlm(entry.stroops)} XLM went to {account ? <>the account <ContractLink id={account} /></> : "a new account"}. Only the passkey that claimed it can open that account.
               {claimTx ? <> <TxLink hash={claimTx} label="See the transaction ↗" /></> : null}
             </p>
           </div>
@@ -142,6 +146,7 @@ export function ClaimView({ run, entry, secret, reload }: { run: Run; entry: Ent
         ) : open ? (
           <>
             <Chip tone="accent">Waiting for you until {formatUtcDeadline(entry.deadline)}</Chip>
+            {noRoom ? <Notice tone="bad" title="This prize probably can't be claimed">The organizer saved so much in this run that a claim no longer fits. Ask them to pay you another way.</Notice> : null}
             <button type="button" className="btn primary wide" onClick={claim} disabled={busy}>
               {step === "passkey" ? "Creating your account…" : step === "submitting" ? "Claiming…" : error?.canRetry && handle.current?.contractId ? "Try again" : "Claim my prize"}
             </button>

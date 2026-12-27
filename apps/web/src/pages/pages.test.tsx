@@ -86,7 +86,7 @@ describe("the receipt", () => {
     expect(said).toMatch(/Total \$80\.00 800\.0000000/);
     expect(said).toMatch(/Sent 800\.0000000 XLM = paid 500\.0000000 \+ held for claims 300\.0000000/);
     expect(said).not.toMatch(/returned 0/);
-    expect(said).toMatch(/All 9 checks pass/);
+    expect(said).toMatch(/All 8 checks pass/);
   });
 
   it("totals only what was paid in a part-paid run, and leads to the rest", () => {

@@ -10,7 +10,7 @@ const HEADING = ["run", "winner", "usd", "xlm", "status", "usd_per_xlm", "round"
 /** A spreadsheet runs a cell that starts like a formula, and winner labels are typed by people. */
 function cell(value: string): string {
   const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
-  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+  return /[",;\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
 const decimal = (value: bigint, places: number) => {

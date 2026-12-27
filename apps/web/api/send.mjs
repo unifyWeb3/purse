@@ -54486,6 +54486,9 @@ if (typeof window !== "undefined") {
   window.Buffer = window.Buffer || Buffer4;
 }
 
+// ../../packages/client/src/runNumbers.ts
+var EXTRA_WRITE_BYTES = 64 * 1024;
+
 // ../../packages/client/src/index.ts
 async function retryRead(step, delaysMs = [400, 1e3, 2500]) {
   for (const delay of delaysMs) {

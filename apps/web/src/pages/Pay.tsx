@@ -22,7 +22,7 @@ import { settle } from "../lib/settle";
 import { addPending, pendingPayment, removePending } from "../lib/pending";
 import { GetTestXlm } from "../components/GetTestXlm";
 import { recordPayTx, recordRefusalTx } from "../lib/txstore";
-import { formatRate, formatUsdCents, formatXlmRounded, pluralize, quoteStroops } from "../lib/format";
+import { formatRate, formatUsdCents, formatXlmRounded, nameList, pluralize, quoteStroops } from "../lib/format";
 import { paymentState, pendingEntries } from "../lib/rounds";
 import { runOrigin } from "../lib/client";
 import { isReady } from "../lib/readiness";
@@ -170,9 +170,11 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
   const held = run.entries.filter((e) => e.status === "held");
 
   // The Pay button is gone once everyone is paid, so the keyboard moves to what happened.
+  // After a part payment the button is still there but was disabled meanwhile, which loses it too.
   const paidHeading = useRef<HTMLHeadingElement>(null);
+  const partPaid = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (done && lastPaidTx) paidHeading.current?.focus();
+    if (lastPaidTx) (done ? paidHeading : partPaid).current?.focus();
   }, [done, lastPaidTx]);
 
   if (done) {
@@ -208,10 +210,12 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
 
       {alreadyPaid ? <AlreadyPaid /> : null}
       {state === "part" ? (
-        <Notice tone={lastPaidTx ? "ok" : "accent"} title={`${lastPaidTx ? "Payment confirmed" : "Part paid"}. ${pluralize(waiting.length, "winner")} still to be paid.`} action={<Link to={`/r/${id}`} className="btn">Open receipt</Link>}>
-          {lastPaidTx ? <><TxLink hash={lastPaidTx} label="See the transaction ↗" />. </> : null}
-          Winners who were paid aren't in the list below, and can't be paid twice.
-        </Notice>
+        <div ref={partPaid} tabIndex={-1} role="status">
+          <Notice tone={lastPaidTx ? "ok" : "accent"} title={`${lastPaidTx ? "Payment confirmed" : "Part paid"}. ${pluralize(waiting.length, "winner")} still to be paid.`} action={<Link to={`/r/${id}`} className="btn">Open receipt</Link>}>
+            {lastPaidTx ? <><TxLink hash={lastPaidTx} label="See the transaction ↗" />. </> : null}
+            Winners who were paid aren't in the list below, and can't be paid twice.
+          </Notice>
+        </div>
       ) : null}
 
       {held.length > 0 ? <HeldPrizes run={run} held={held} /> : null}
@@ -260,7 +264,7 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
           </dl> : null}
           {summary.winners > 0 && summary.leftOut.length > 0 ? (
             <p>
-              <strong>Left out: {pluralize(summary.leftOut.length, "winner")}, {formatUsdCents(summary.leftOut.reduce((a, e) => a + e.cents, 0n))}</strong> ({summary.leftOut.slice(0, 5).map((e) => e.label).join(", ")}{summary.leftOut.length > 5 ? ` and ${summary.leftOut.length - 5} more` : ""}). They stay unpaid. <Link to={`/run/${id}/check`}>Fix their addresses</Link> and pay them in a later round.
+              <strong>Left out: {pluralize(summary.leftOut.length, "winner")}, {formatUsdCents(summary.leftOut.reduce((a, e) => a + e.cents, 0n))}</strong> ({nameList(summary.leftOut)}). They stay unpaid. <Link to={`/run/${id}/check`}>Fix their addresses</Link> and pay them in a later round.
             </p>
           ) : null}
           {summary.later > 0 ? <p className="muted">Winners are paid {MAX_WINNERS_PER_ROUND} at a time. The other {summary.later} come right after this payment, and nobody is paid twice.</p> : null}

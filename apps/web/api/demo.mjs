@@ -3408,6 +3408,26 @@ function decodeStream(type, input, format) {
   }
   return out;
 }
+function encodeArray(type, values, formatOrOptions, maybeOptions) {
+  const [format, options] = splitArrayArgs(formatOrOptions, maybeOptions);
+  assertXdrType(type, "encodeArray");
+  const codec = array(type.schema, options.maxLength ?? UNBOUNDED_MAX_LENGTH);
+  const bytes = codec.encode(
+    values.map((v) => v.toXdrObject()),
+    { maxDepth: options.maxDepth ?? MAX_XDR_DEPTH }
+  );
+  return encodeBytes(bytes, format ?? "raw");
+}
+function decodeArray(type, input, formatOrOptions, maybeOptions) {
+  const [format, options] = splitArrayArgs(formatOrOptions, maybeOptions);
+  assertXdrType(type, "decodeArray", true);
+  const codec = array(type.schema, options.maxLength ?? UNBOUNDED_MAX_LENGTH);
+  const wires = codec.decode(
+    decodeBytes(input, format),
+    { maxDepth: options.maxDepth ?? MAX_XDR_DEPTH }
+  );
+  return wires.map((w) => type.fromXdrObject(w));
+}
 function describeType(type) {
   if (typeof type === "function") {
     return type.name || "an anonymous function or class";
@@ -3429,6 +3449,9 @@ function assertXdrType(type, fn, needsFromXdrObject = false) {
       `${fn}: ${describeType(type)} has a static schema but no static fromXdrObject, so it can encode but not decode. Declare \`static fromXdrObject(wire)\` on it.`
     );
   }
+}
+function splitArrayArgs(formatOrOptions, maybeOptions) {
+  return typeof formatOrOptions === "string" ? [formatOrOptions, maybeOptions ?? {}] : [void 0, formatOrOptions ?? maybeOptions ?? {}];
 }
 function encodeBytes(bytes, format) {
   switch (format) {
@@ -3649,6 +3672,33 @@ var init_enum_value = __esm({
       }
       toXdrObject() {
         return this.value;
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/values/bigint-value.js
+var BigIntValue;
+var init_bigint_value = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/values/bigint-value.js"() {
+    init_bigint_parts();
+    init_xdr_value();
+    BigIntValue = class extends XdrValue {
+      value;
+      constructor(value, ...legacySlices) {
+        super();
+        if (legacySlices.length > 0) {
+          throw new TypeError(
+            `${this.constructor.name} takes a single value; to combine little-endian 64-bit slices use new XdrLargeInt("<type>", [lo, hi, \u2026]).toBigInt()`
+          );
+        }
+        const ctor = this.constructor;
+        const v = typeof value === "bigint" ? value : BigInt(value);
+        assertBigIntFits(v, ctor.signed, ctor.bits, ctor.name);
+        this.value = v;
+      }
+      toJson() {
+        return this.value.toString();
       }
     };
   }
@@ -4602,6 +4652,56 @@ var init_account_entry = __esm({
   }
 });
 
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/account-flags.js
+var AccountFlags;
+var init_account_flags = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/account-flags.js"() {
+    init_js_xdr();
+    init_enum_value();
+    AccountFlags = class _AccountFlags extends EnumValue {
+      static authRequiredFlag = new _AccountFlags("authRequiredFlag", 1);
+      static authRevocableFlag = new _AccountFlags("authRevocableFlag", 2);
+      static authImmutableFlag = new _AccountFlags("authImmutableFlag", 4);
+      static authClawbackEnabledFlag = new _AccountFlags(
+        "authClawbackEnabledFlag",
+        8
+      );
+      static schema = withMemberPrefix(
+        enumType("AccountFlags", {
+          authRequiredFlag: 1,
+          authRevocableFlag: 2,
+          authImmutableFlag: 4,
+          authClawbackEnabledFlag: 8
+        }),
+        "auth"
+      );
+      static fromValue(value) {
+        return enumFromValue(
+          "AccountFlags",
+          _AccountFlags.schema,
+          _AccountFlags,
+          value
+        );
+      }
+      static fromName(name) {
+        return enumFromName("AccountFlags", _AccountFlags, name);
+      }
+      static fromXdrObject(wire) {
+        return _AccountFlags.fromValue(wire);
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/account-id.js
+var AccountId;
+var init_account_id = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/account-id.js"() {
+    init_public_key();
+    AccountId = PublicKey;
+  }
+});
+
 // ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/account-merge-result-code.js
 var AccountMergeResultCode;
 var init_account_merge_result_code = __esm({
@@ -5454,6 +5554,67 @@ var init_asset = __esm({
   }
 });
 
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/auth.js
+var Auth;
+var init_auth = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/auth.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    Auth = class _Auth extends XdrValue {
+      flags;
+      static schema = struct("Auth", {
+        flags: int32()
+      });
+      constructor(input) {
+        super();
+        this.flags = input.flags;
+      }
+      toXdrObject() {
+        return {
+          flags: this.flags
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _Auth({
+          flags: wire.flags
+        });
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/curve25519-public.js
+var Curve25519Public;
+var init_curve25519_public = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/curve25519-public.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    Curve25519Public = class _Curve25519Public extends XdrValue {
+      key;
+      static schema = struct(
+        "Curve25519Public",
+        {
+          key: opaque(32)
+        }
+      );
+      constructor(input) {
+        super();
+        this.key = input.key;
+      }
+      toXdrObject() {
+        return {
+          key: this.key
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _Curve25519Public({
+          key: wire.key
+        });
+      }
+    };
+  }
+});
+
 // ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/signature.js
 var Signature;
 var init_signature = __esm({
@@ -5465,6 +5626,194 @@ var init_signature = __esm({
       static schema = varOpaque(64, "Signature");
       static fromXdrObject(wire) {
         return new _Signature(wire);
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/auth-cert.js
+var AuthCert;
+var init_auth_cert = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/auth-cert.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_curve25519_public();
+    init_signature();
+    AuthCert = class _AuthCert extends XdrValue {
+      pubkey;
+      expiration;
+      sig;
+      static schema = struct("AuthCert", {
+        pubkey: Curve25519Public.schema,
+        expiration: uint64(),
+        sig: Signature.schema
+      });
+      constructor(input) {
+        super();
+        this.pubkey = input.pubkey;
+        this.expiration = input.expiration;
+        this.sig = input.sig instanceof Signature ? input.sig : new Signature(input.sig);
+      }
+      toXdrObject() {
+        return {
+          pubkey: this.pubkey.toXdrObject(),
+          expiration: this.expiration,
+          sig: this.sig.toXdrObject()
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _AuthCert({
+          pubkey: Curve25519Public.fromXdrObject(wire.pubkey),
+          expiration: wire.expiration,
+          sig: Signature.fromXdrObject(wire.sig)
+        });
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/message-type.js
+var MessageType;
+var init_message_type = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/message-type.js"() {
+    init_js_xdr();
+    init_enum_value();
+    MessageType = class _MessageType extends EnumValue {
+      static errorMsg = new _MessageType("errorMsg", 0);
+      static auth = new _MessageType("auth", 2);
+      static dontHave = new _MessageType("dontHave", 3);
+      static peers = new _MessageType("peers", 5);
+      static getTxSet = new _MessageType("getTxSet", 6);
+      static txSet = new _MessageType("txSet", 7);
+      static generalizedTxSet = new _MessageType("generalizedTxSet", 17);
+      static transaction = new _MessageType("transaction", 8);
+      static getScpQuorumset = new _MessageType("getScpQuorumset", 9);
+      static scpQuorumset = new _MessageType("scpQuorumset", 10);
+      static scpMessage = new _MessageType("scpMessage", 11);
+      static getScpState = new _MessageType("getScpState", 12);
+      static hello = new _MessageType("hello", 13);
+      static sendMore = new _MessageType("sendMore", 16);
+      static sendMoreExtended = new _MessageType("sendMoreExtended", 20);
+      static floodAdvert = new _MessageType("floodAdvert", 18);
+      static floodDemand = new _MessageType("floodDemand", 19);
+      static timeSlicedSurveyRequest = new _MessageType(
+        "timeSlicedSurveyRequest",
+        21
+      );
+      static timeSlicedSurveyResponse = new _MessageType(
+        "timeSlicedSurveyResponse",
+        22
+      );
+      static timeSlicedSurveyStartCollecting = new _MessageType(
+        "timeSlicedSurveyStartCollecting",
+        23
+      );
+      static timeSlicedSurveyStopCollecting = new _MessageType(
+        "timeSlicedSurveyStopCollecting",
+        24
+      );
+      static schema = enumType("MessageType", {
+        errorMsg: 0,
+        auth: 2,
+        dontHave: 3,
+        peers: 5,
+        getTxSet: 6,
+        txSet: 7,
+        generalizedTxSet: 17,
+        transaction: 8,
+        getScpQuorumset: 9,
+        scpQuorumset: 10,
+        scpMessage: 11,
+        getScpState: 12,
+        hello: 13,
+        sendMore: 16,
+        sendMoreExtended: 20,
+        floodAdvert: 18,
+        floodDemand: 19,
+        timeSlicedSurveyRequest: 21,
+        timeSlicedSurveyResponse: 22,
+        timeSlicedSurveyStartCollecting: 23,
+        timeSlicedSurveyStopCollecting: 24
+      });
+      static fromValue(value) {
+        return enumFromValue("MessageType", _MessageType.schema, _MessageType, value);
+      }
+      static fromName(name) {
+        return enumFromName("MessageType", _MessageType, name);
+      }
+      static fromXdrObject(wire) {
+        return _MessageType.fromValue(wire);
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/error-code.js
+var ErrorCode;
+var init_error_code = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/error-code.js"() {
+    init_js_xdr();
+    init_enum_value();
+    ErrorCode = class _ErrorCode extends EnumValue {
+      static errMisc = new _ErrorCode("errMisc", 0);
+      static errData = new _ErrorCode("errData", 1);
+      static errConf = new _ErrorCode("errConf", 2);
+      static errAuth = new _ErrorCode("errAuth", 3);
+      static errLoad = new _ErrorCode("errLoad", 4);
+      static schema = withMemberPrefix(
+        enumType("ErrorCode", {
+          errMisc: 0,
+          errData: 1,
+          errConf: 2,
+          errAuth: 3,
+          errLoad: 4
+        }),
+        "err"
+      );
+      static fromValue(value) {
+        return enumFromValue("ErrorCode", _ErrorCode.schema, _ErrorCode, value);
+      }
+      static fromName(name) {
+        return enumFromName("ErrorCode", _ErrorCode, name);
+      }
+      static fromXdrObject(wire) {
+        return _ErrorCode.fromValue(wire);
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/error.js
+var Error2;
+var init_error = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/error.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_xdr_string();
+    init_error_code();
+    Error2 = class _Error extends XdrValue {
+      code;
+      msg;
+      static schema = struct("Error", {
+        code: ErrorCode.schema,
+        msg: xdrString(100)
+      });
+      constructor(input) {
+        super();
+        this.code = input.code;
+        this.msg = input.msg instanceof XdrString ? input.msg : new XdrString(input.msg);
+      }
+      toXdrObject() {
+        return {
+          code: this.code.toXdrObject(),
+          msg: this.msg
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _Error({
+          code: ErrorCode.fromXdrObject(wire.code),
+          msg: wire.msg
+        });
       }
     };
   }
@@ -5482,6 +5831,264 @@ var init_hash = __esm({
       static schema = opaque(32, "Hash");
       static fromXdrObject(wire) {
         return new _Hash(wire);
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/hello.js
+var Hello;
+var init_hello = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/hello.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_xdr_string();
+    init_hash();
+    init_public_key();
+    init_auth_cert();
+    init_uint256_bytes();
+    Hello = class _Hello extends XdrValue {
+      ledgerVersion;
+      overlayVersion;
+      overlayMinVersion;
+      networkId;
+      versionStr;
+      listeningPort;
+      peerId;
+      cert;
+      nonce;
+      static schema = struct("Hello", {
+        ledgerVersion: uint32(),
+        overlayVersion: uint32(),
+        overlayMinVersion: uint32(),
+        networkId: Hash.schema,
+        versionStr: xdrString(100),
+        listeningPort: int32(),
+        peerId: PublicKey.schema,
+        cert: AuthCert.schema,
+        nonce: Uint256Bytes.schema
+      });
+      constructor(input) {
+        super();
+        this.ledgerVersion = input.ledgerVersion;
+        this.overlayVersion = input.overlayVersion;
+        this.overlayMinVersion = input.overlayMinVersion;
+        this.networkId = input.networkId instanceof Hash ? input.networkId : new Hash(input.networkId);
+        this.versionStr = input.versionStr instanceof XdrString ? input.versionStr : new XdrString(input.versionStr);
+        this.listeningPort = input.listeningPort;
+        this.peerId = input.peerId;
+        this.cert = input.cert;
+        this.nonce = input.nonce instanceof Uint256Bytes ? input.nonce : new Uint256Bytes(input.nonce);
+      }
+      toXdrObject() {
+        return {
+          ledgerVersion: this.ledgerVersion,
+          overlayVersion: this.overlayVersion,
+          overlayMinVersion: this.overlayMinVersion,
+          networkId: this.networkId.toXdrObject(),
+          versionStr: this.versionStr,
+          listeningPort: this.listeningPort,
+          peerId: this.peerId.toXdrObject(),
+          cert: this.cert.toXdrObject(),
+          nonce: this.nonce.toXdrObject()
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _Hello({
+          ledgerVersion: wire.ledgerVersion,
+          overlayVersion: wire.overlayVersion,
+          overlayMinVersion: wire.overlayMinVersion,
+          networkId: Hash.fromXdrObject(wire.networkId),
+          versionStr: wire.versionStr,
+          listeningPort: wire.listeningPort,
+          peerId: PublicKey.fromXdrObject(wire.peerId),
+          cert: AuthCert.fromXdrObject(wire.cert),
+          nonce: Uint256Bytes.fromXdrObject(wire.nonce)
+        });
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/dont-have.js
+var DontHave;
+var init_dont_have = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/dont-have.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_message_type();
+    init_uint256_bytes();
+    DontHave = class _DontHave extends XdrValue {
+      type;
+      reqHash;
+      static schema = struct("DontHave", {
+        type: MessageType.schema,
+        reqHash: Uint256Bytes.schema
+      });
+      constructor(input) {
+        super();
+        this.type = input.type;
+        this.reqHash = input.reqHash instanceof Uint256Bytes ? input.reqHash : new Uint256Bytes(input.reqHash);
+      }
+      toXdrObject() {
+        return {
+          type: this.type.toXdrObject(),
+          reqHash: this.reqHash.toXdrObject()
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _DontHave({
+          type: MessageType.fromXdrObject(wire.type),
+          reqHash: Uint256Bytes.fromXdrObject(wire.reqHash)
+        });
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/ip-addr-type.js
+var IpAddrType;
+var init_ip_addr_type = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/ip-addr-type.js"() {
+    init_js_xdr();
+    init_enum_value();
+    IpAddrType = class _IpAddrType extends EnumValue {
+      static iPv4 = new _IpAddrType("iPv4", 0);
+      static iPv6 = new _IpAddrType("iPv6", 1);
+      static schema = enumType("IpAddrType", {
+        iPv4: 0,
+        iPv6: 1
+      });
+      static fromValue(value) {
+        return enumFromValue("IpAddrType", _IpAddrType.schema, _IpAddrType, value);
+      }
+      static fromName(name) {
+        return enumFromName("IpAddrType", _IpAddrType, name);
+      }
+      static fromXdrObject(wire) {
+        return _IpAddrType.fromValue(wire);
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/peer-address-ip.js
+var PeerAddressIpBase, PeerAddressIpIPv4, PeerAddressIpIPv6, PeerAddressIp;
+var init_peer_address_ip = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/peer-address-ip.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_ip_addr_type();
+    PeerAddressIpBase = class _PeerAddressIpBase extends XdrValue {
+      constructor() {
+        super();
+        if (new.target === _PeerAddressIpBase) {
+          throw new TypeError(
+            "new xdr.PeerAddressIp(...) is not supported: XDR unions are built from per-variant factories. Call xdr.PeerAddressIp.iPv4(...) (or another arm factory) instead."
+          );
+        }
+      }
+      static schema = union("PeerAddressIp", {
+        switchOn: IpAddrType.schema,
+        cases: [
+          case_("iPv4", 0, field("ipv4", opaque(4))),
+          case_("iPv6", 1, field("ipv6", opaque(16)))
+        ]
+      });
+      static iPv4(ipv4) {
+        return new PeerAddressIpIPv4(ipv4);
+      }
+      static iPv6(ipv6) {
+        return new PeerAddressIpIPv6(ipv6);
+      }
+      static fromXdrObject(wire) {
+        switch (wire.type) {
+          case 0:
+            return new PeerAddressIpIPv4(wire.ipv4);
+          case 1:
+            return new PeerAddressIpIPv6(wire.ipv6);
+        }
+        throw new XdrError(
+          `PeerAddressIp: unknown type ${wire.type}`
+        );
+      }
+      /**
+       * Type guard narrowing an unknown value to a concrete PeerAddressIp variant.
+       * Use this instead of `instanceof PeerAddressIp`: the exported `PeerAddressIp` value
+       * is the abstract base, so `instanceof` narrows to the base (not the
+       * variant union) and forces a cast. `PeerAddressIp.is(x)` narrows to the union.
+       */
+      static is(value) {
+        return value instanceof _PeerAddressIpBase;
+      }
+    };
+    PeerAddressIpIPv4 = class extends PeerAddressIpBase {
+      type = "iPv4";
+      ipv4;
+      constructor(ipv4) {
+        super();
+        this.ipv4 = ipv4;
+      }
+      get value() {
+        return this.ipv4;
+      }
+      toXdrObject() {
+        return { type: 0, ipv4: this.ipv4 };
+      }
+    };
+    PeerAddressIpIPv6 = class extends PeerAddressIpBase {
+      type = "iPv6";
+      ipv6;
+      constructor(ipv6) {
+        super();
+        this.ipv6 = ipv6;
+      }
+      get value() {
+        return this.ipv6;
+      }
+      toXdrObject() {
+        return { type: 1, ipv6: this.ipv6 };
+      }
+    };
+    PeerAddressIp = PeerAddressIpBase;
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/peer-address.js
+var PeerAddress;
+var init_peer_address = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/peer-address.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_peer_address_ip();
+    PeerAddress = class _PeerAddress extends XdrValue {
+      ip;
+      port;
+      numFailures;
+      static schema = struct("PeerAddress", {
+        ip: PeerAddressIp.schema,
+        port: uint32(),
+        numFailures: uint32()
+      });
+      constructor(input) {
+        super();
+        this.ip = input.ip;
+        this.port = input.port;
+        this.numFailures = input.numFailures;
+      }
+      toXdrObject() {
+        return {
+          ip: this.ip.toXdrObject(),
+          port: this.port,
+          numFailures: this.numFailures
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _PeerAddress({
+          ip: PeerAddressIp.fromXdrObject(wire.ip),
+          port: wire.port,
+          numFailures: wire.numFailures
+        });
       }
     };
   }
@@ -14410,6 +15017,482 @@ var init_generalized_transaction_set = __esm({
   }
 });
 
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/survey-message-command-type.js
+var SurveyMessageCommandType;
+var init_survey_message_command_type = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/survey-message-command-type.js"() {
+    init_js_xdr();
+    init_enum_value();
+    SurveyMessageCommandType = class _SurveyMessageCommandType extends EnumValue {
+      static timeSlicedSurveyTopology = new _SurveyMessageCommandType(
+        "timeSlicedSurveyTopology",
+        1
+      );
+      static schema = enumType("SurveyMessageCommandType", {
+        timeSlicedSurveyTopology: 1
+      });
+      static fromValue(value) {
+        return enumFromValue(
+          "SurveyMessageCommandType",
+          _SurveyMessageCommandType.schema,
+          _SurveyMessageCommandType,
+          value
+        );
+      }
+      static fromName(name) {
+        return enumFromName(
+          "SurveyMessageCommandType",
+          _SurveyMessageCommandType,
+          name
+        );
+      }
+      static fromXdrObject(wire) {
+        return _SurveyMessageCommandType.fromValue(wire);
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/survey-request-message.js
+var SurveyRequestMessage;
+var init_survey_request_message = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/survey-request-message.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_public_key();
+    init_curve25519_public();
+    init_survey_message_command_type();
+    SurveyRequestMessage = class _SurveyRequestMessage extends XdrValue {
+      surveyorPeerId;
+      surveyedPeerId;
+      ledgerNum;
+      encryptionKey;
+      commandType;
+      static schema = struct(
+        "SurveyRequestMessage",
+        {
+          surveyorPeerId: PublicKey.schema,
+          surveyedPeerId: PublicKey.schema,
+          ledgerNum: uint32(),
+          encryptionKey: Curve25519Public.schema,
+          commandType: SurveyMessageCommandType.schema
+        }
+      );
+      constructor(input) {
+        super();
+        this.surveyorPeerId = input.surveyorPeerId;
+        this.surveyedPeerId = input.surveyedPeerId;
+        this.ledgerNum = input.ledgerNum;
+        this.encryptionKey = input.encryptionKey;
+        this.commandType = input.commandType;
+      }
+      toXdrObject() {
+        return {
+          surveyorPeerId: this.surveyorPeerId.toXdrObject(),
+          surveyedPeerId: this.surveyedPeerId.toXdrObject(),
+          ledgerNum: this.ledgerNum,
+          encryptionKey: this.encryptionKey.toXdrObject(),
+          commandType: this.commandType.toXdrObject()
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _SurveyRequestMessage({
+          surveyorPeerId: PublicKey.fromXdrObject(wire.surveyorPeerId),
+          surveyedPeerId: PublicKey.fromXdrObject(wire.surveyedPeerId),
+          ledgerNum: wire.ledgerNum,
+          encryptionKey: Curve25519Public.fromXdrObject(wire.encryptionKey),
+          commandType: SurveyMessageCommandType.fromXdrObject(wire.commandType)
+        });
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/time-sliced-survey-request-message.js
+var TimeSlicedSurveyRequestMessage;
+var init_time_sliced_survey_request_message = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/time-sliced-survey-request-message.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_survey_request_message();
+    TimeSlicedSurveyRequestMessage = class _TimeSlicedSurveyRequestMessage extends XdrValue {
+      request;
+      nonce;
+      inboundPeersIndex;
+      outboundPeersIndex;
+      static schema = struct(
+        "TimeSlicedSurveyRequestMessage",
+        {
+          request: SurveyRequestMessage.schema,
+          nonce: uint32(),
+          inboundPeersIndex: uint32(),
+          outboundPeersIndex: uint32()
+        }
+      );
+      constructor(input) {
+        super();
+        this.request = input.request;
+        this.nonce = input.nonce;
+        this.inboundPeersIndex = input.inboundPeersIndex;
+        this.outboundPeersIndex = input.outboundPeersIndex;
+      }
+      toXdrObject() {
+        return {
+          request: this.request.toXdrObject(),
+          nonce: this.nonce,
+          inboundPeersIndex: this.inboundPeersIndex,
+          outboundPeersIndex: this.outboundPeersIndex
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _TimeSlicedSurveyRequestMessage({
+          request: SurveyRequestMessage.fromXdrObject(wire.request),
+          nonce: wire.nonce,
+          inboundPeersIndex: wire.inboundPeersIndex,
+          outboundPeersIndex: wire.outboundPeersIndex
+        });
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/signed-time-sliced-survey-request-message.js
+var SignedTimeSlicedSurveyRequestMessage;
+var init_signed_time_sliced_survey_request_message = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/signed-time-sliced-survey-request-message.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_signature();
+    init_time_sliced_survey_request_message();
+    SignedTimeSlicedSurveyRequestMessage = class _SignedTimeSlicedSurveyRequestMessage extends XdrValue {
+      requestSignature;
+      request;
+      static schema = struct("SignedTimeSlicedSurveyRequestMessage", {
+        requestSignature: Signature.schema,
+        request: TimeSlicedSurveyRequestMessage.schema
+      });
+      constructor(input) {
+        super();
+        this.requestSignature = input.requestSignature instanceof Signature ? input.requestSignature : new Signature(input.requestSignature);
+        this.request = input.request;
+      }
+      toXdrObject() {
+        return {
+          requestSignature: this.requestSignature.toXdrObject(),
+          request: this.request.toXdrObject()
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _SignedTimeSlicedSurveyRequestMessage({
+          requestSignature: Signature.fromXdrObject(wire.requestSignature),
+          request: TimeSlicedSurveyRequestMessage.fromXdrObject(wire.request)
+        });
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/encrypted-body.js
+var EncryptedBody;
+var init_encrypted_body = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/encrypted-body.js"() {
+    init_js_xdr();
+    init_bytes_value();
+    EncryptedBody = class _EncryptedBody extends BytesValue {
+      static encoding = "hex";
+      static schema = varOpaque(64e3, "EncryptedBody");
+      static fromXdrObject(wire) {
+        return new _EncryptedBody(wire);
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/survey-response-message.js
+var SurveyResponseMessage;
+var init_survey_response_message = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/survey-response-message.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_public_key();
+    init_survey_message_command_type();
+    init_encrypted_body();
+    SurveyResponseMessage = class _SurveyResponseMessage extends XdrValue {
+      surveyorPeerId;
+      surveyedPeerId;
+      ledgerNum;
+      commandType;
+      encryptedBody;
+      static schema = struct(
+        "SurveyResponseMessage",
+        {
+          surveyorPeerId: PublicKey.schema,
+          surveyedPeerId: PublicKey.schema,
+          ledgerNum: uint32(),
+          commandType: SurveyMessageCommandType.schema,
+          encryptedBody: EncryptedBody.schema
+        }
+      );
+      constructor(input) {
+        super();
+        this.surveyorPeerId = input.surveyorPeerId;
+        this.surveyedPeerId = input.surveyedPeerId;
+        this.ledgerNum = input.ledgerNum;
+        this.commandType = input.commandType;
+        this.encryptedBody = input.encryptedBody instanceof EncryptedBody ? input.encryptedBody : new EncryptedBody(input.encryptedBody);
+      }
+      toXdrObject() {
+        return {
+          surveyorPeerId: this.surveyorPeerId.toXdrObject(),
+          surveyedPeerId: this.surveyedPeerId.toXdrObject(),
+          ledgerNum: this.ledgerNum,
+          commandType: this.commandType.toXdrObject(),
+          encryptedBody: this.encryptedBody.toXdrObject()
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _SurveyResponseMessage({
+          surveyorPeerId: PublicKey.fromXdrObject(wire.surveyorPeerId),
+          surveyedPeerId: PublicKey.fromXdrObject(wire.surveyedPeerId),
+          ledgerNum: wire.ledgerNum,
+          commandType: SurveyMessageCommandType.fromXdrObject(wire.commandType),
+          encryptedBody: EncryptedBody.fromXdrObject(wire.encryptedBody)
+        });
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/time-sliced-survey-response-message.js
+var TimeSlicedSurveyResponseMessage;
+var init_time_sliced_survey_response_message = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/time-sliced-survey-response-message.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_survey_response_message();
+    TimeSlicedSurveyResponseMessage = class _TimeSlicedSurveyResponseMessage extends XdrValue {
+      response;
+      nonce;
+      static schema = struct(
+        "TimeSlicedSurveyResponseMessage",
+        {
+          response: SurveyResponseMessage.schema,
+          nonce: uint32()
+        }
+      );
+      constructor(input) {
+        super();
+        this.response = input.response;
+        this.nonce = input.nonce;
+      }
+      toXdrObject() {
+        return {
+          response: this.response.toXdrObject(),
+          nonce: this.nonce
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _TimeSlicedSurveyResponseMessage({
+          response: SurveyResponseMessage.fromXdrObject(wire.response),
+          nonce: wire.nonce
+        });
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/signed-time-sliced-survey-response-message.js
+var SignedTimeSlicedSurveyResponseMessage;
+var init_signed_time_sliced_survey_response_message = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/signed-time-sliced-survey-response-message.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_signature();
+    init_time_sliced_survey_response_message();
+    SignedTimeSlicedSurveyResponseMessage = class _SignedTimeSlicedSurveyResponseMessage extends XdrValue {
+      responseSignature;
+      response;
+      static schema = struct("SignedTimeSlicedSurveyResponseMessage", {
+        responseSignature: Signature.schema,
+        response: TimeSlicedSurveyResponseMessage.schema
+      });
+      constructor(input) {
+        super();
+        this.responseSignature = input.responseSignature instanceof Signature ? input.responseSignature : new Signature(input.responseSignature);
+        this.response = input.response;
+      }
+      toXdrObject() {
+        return {
+          responseSignature: this.responseSignature.toXdrObject(),
+          response: this.response.toXdrObject()
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _SignedTimeSlicedSurveyResponseMessage({
+          responseSignature: Signature.fromXdrObject(wire.responseSignature),
+          response: TimeSlicedSurveyResponseMessage.fromXdrObject(wire.response)
+        });
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/time-sliced-survey-start-collecting-message.js
+var TimeSlicedSurveyStartCollectingMessage;
+var init_time_sliced_survey_start_collecting_message = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/time-sliced-survey-start-collecting-message.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_public_key();
+    TimeSlicedSurveyStartCollectingMessage = class _TimeSlicedSurveyStartCollectingMessage extends XdrValue {
+      surveyorId;
+      nonce;
+      ledgerNum;
+      static schema = struct("TimeSlicedSurveyStartCollectingMessage", {
+        surveyorId: PublicKey.schema,
+        nonce: uint32(),
+        ledgerNum: uint32()
+      });
+      constructor(input) {
+        super();
+        this.surveyorId = input.surveyorId;
+        this.nonce = input.nonce;
+        this.ledgerNum = input.ledgerNum;
+      }
+      toXdrObject() {
+        return {
+          surveyorId: this.surveyorId.toXdrObject(),
+          nonce: this.nonce,
+          ledgerNum: this.ledgerNum
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _TimeSlicedSurveyStartCollectingMessage({
+          surveyorId: PublicKey.fromXdrObject(wire.surveyorId),
+          nonce: wire.nonce,
+          ledgerNum: wire.ledgerNum
+        });
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/signed-time-sliced-survey-start-collecting-message.js
+var SignedTimeSlicedSurveyStartCollectingMessage;
+var init_signed_time_sliced_survey_start_collecting_message = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/signed-time-sliced-survey-start-collecting-message.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_signature();
+    init_time_sliced_survey_start_collecting_message();
+    SignedTimeSlicedSurveyStartCollectingMessage = class _SignedTimeSlicedSurveyStartCollectingMessage extends XdrValue {
+      signature;
+      startCollecting;
+      static schema = struct("SignedTimeSlicedSurveyStartCollectingMessage", {
+        signature: Signature.schema,
+        startCollecting: TimeSlicedSurveyStartCollectingMessage.schema
+      });
+      constructor(input) {
+        super();
+        this.signature = input.signature instanceof Signature ? input.signature : new Signature(input.signature);
+        this.startCollecting = input.startCollecting;
+      }
+      toXdrObject() {
+        return {
+          signature: this.signature.toXdrObject(),
+          startCollecting: this.startCollecting.toXdrObject()
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _SignedTimeSlicedSurveyStartCollectingMessage({
+          signature: Signature.fromXdrObject(wire.signature),
+          startCollecting: TimeSlicedSurveyStartCollectingMessage.fromXdrObject(
+            wire.startCollecting
+          )
+        });
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/time-sliced-survey-stop-collecting-message.js
+var TimeSlicedSurveyStopCollectingMessage;
+var init_time_sliced_survey_stop_collecting_message = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/time-sliced-survey-stop-collecting-message.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_public_key();
+    TimeSlicedSurveyStopCollectingMessage = class _TimeSlicedSurveyStopCollectingMessage extends XdrValue {
+      surveyorId;
+      nonce;
+      ledgerNum;
+      static schema = struct("TimeSlicedSurveyStopCollectingMessage", {
+        surveyorId: PublicKey.schema,
+        nonce: uint32(),
+        ledgerNum: uint32()
+      });
+      constructor(input) {
+        super();
+        this.surveyorId = input.surveyorId;
+        this.nonce = input.nonce;
+        this.ledgerNum = input.ledgerNum;
+      }
+      toXdrObject() {
+        return {
+          surveyorId: this.surveyorId.toXdrObject(),
+          nonce: this.nonce,
+          ledgerNum: this.ledgerNum
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _TimeSlicedSurveyStopCollectingMessage({
+          surveyorId: PublicKey.fromXdrObject(wire.surveyorId),
+          nonce: wire.nonce,
+          ledgerNum: wire.ledgerNum
+        });
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/signed-time-sliced-survey-stop-collecting-message.js
+var SignedTimeSlicedSurveyStopCollectingMessage;
+var init_signed_time_sliced_survey_stop_collecting_message = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/signed-time-sliced-survey-stop-collecting-message.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_signature();
+    init_time_sliced_survey_stop_collecting_message();
+    SignedTimeSlicedSurveyStopCollectingMessage = class _SignedTimeSlicedSurveyStopCollectingMessage extends XdrValue {
+      signature;
+      stopCollecting;
+      static schema = struct("SignedTimeSlicedSurveyStopCollectingMessage", {
+        signature: Signature.schema,
+        stopCollecting: TimeSlicedSurveyStopCollectingMessage.schema
+      });
+      constructor(input) {
+        super();
+        this.signature = input.signature instanceof Signature ? input.signature : new Signature(input.signature);
+        this.stopCollecting = input.stopCollecting;
+      }
+      toXdrObject() {
+        return {
+          signature: this.signature.toXdrObject(),
+          stopCollecting: this.stopCollecting.toXdrObject()
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _SignedTimeSlicedSurveyStopCollectingMessage({
+          signature: Signature.fromXdrObject(wire.signature),
+          stopCollecting: TimeSlicedSurveyStopCollectingMessage.fromXdrObject(
+            wire.stopCollecting
+          )
+        });
+      }
+    };
+  }
+});
+
 // ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/scp-quorum-set.js
 var ScpQuorumSet;
 var init_scp_quorum_set = __esm({
@@ -14965,6 +16048,860 @@ var init_scp_envelope = __esm({
   }
 });
 
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/send-more.js
+var SendMore;
+var init_send_more = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/send-more.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    SendMore = class _SendMore extends XdrValue {
+      numMessages;
+      static schema = struct("SendMore", {
+        numMessages: uint32()
+      });
+      constructor(input) {
+        super();
+        this.numMessages = input.numMessages;
+      }
+      toXdrObject() {
+        return {
+          numMessages: this.numMessages
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _SendMore({
+          numMessages: wire.numMessages
+        });
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/send-more-extended.js
+var SendMoreExtended;
+var init_send_more_extended = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/send-more-extended.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    SendMoreExtended = class _SendMoreExtended extends XdrValue {
+      numMessages;
+      numBytes;
+      static schema = struct(
+        "SendMoreExtended",
+        {
+          numMessages: uint32(),
+          numBytes: uint32()
+        }
+      );
+      constructor(input) {
+        super();
+        this.numMessages = input.numMessages;
+        this.numBytes = input.numBytes;
+      }
+      toXdrObject() {
+        return {
+          numMessages: this.numMessages,
+          numBytes: this.numBytes
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _SendMoreExtended({
+          numMessages: wire.numMessages,
+          numBytes: wire.numBytes
+        });
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/flood-advert.js
+var FloodAdvert;
+var init_flood_advert = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/flood-advert.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_hash();
+    FloodAdvert = class _FloodAdvert extends XdrValue {
+      txHashes;
+      static schema = struct("FloodAdvert", {
+        txHashes: array(Hash.schema, 1e3)
+      });
+      constructor(input) {
+        super();
+        this.txHashes = input.txHashes;
+      }
+      toXdrObject() {
+        return {
+          txHashes: this.txHashes.map((v) => v.toXdrObject())
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _FloodAdvert({
+          txHashes: wire.txHashes.map((w) => Hash.fromXdrObject(w))
+        });
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/flood-demand.js
+var FloodDemand;
+var init_flood_demand = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/flood-demand.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_hash();
+    FloodDemand = class _FloodDemand extends XdrValue {
+      txHashes;
+      static schema = struct("FloodDemand", {
+        txHashes: array(Hash.schema, 1e3)
+      });
+      constructor(input) {
+        super();
+        this.txHashes = input.txHashes;
+      }
+      toXdrObject() {
+        return {
+          txHashes: this.txHashes.map((v) => v.toXdrObject())
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _FloodDemand({
+          txHashes: wire.txHashes.map((w) => Hash.fromXdrObject(w))
+        });
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/stellar-message.js
+var StellarMessageBase, StellarMessageErrorMsg, StellarMessageHello, StellarMessageAuth, StellarMessageDontHave, StellarMessagePeers, StellarMessageGetTxSet, StellarMessageTxSet, StellarMessageGeneralizedTxSet, StellarMessageTransaction, StellarMessageTimeSlicedSurveyRequest, StellarMessageTimeSlicedSurveyResponse, StellarMessageTimeSlicedSurveyStartCollecting, StellarMessageTimeSlicedSurveyStopCollecting, StellarMessageGetScpQuorumset, StellarMessageScpQuorumset, StellarMessageScpMessage, StellarMessageGetScpState, StellarMessageSendMore, StellarMessageSendMoreExtended, StellarMessageFloodAdvert, StellarMessageFloodDemand, StellarMessage;
+var init_stellar_message = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/stellar-message.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_message_type();
+    init_error();
+    init_hello();
+    init_auth();
+    init_dont_have();
+    init_peer_address();
+    init_uint256_bytes();
+    init_transaction_set();
+    init_generalized_transaction_set();
+    init_transaction_envelope();
+    init_signed_time_sliced_survey_request_message();
+    init_signed_time_sliced_survey_response_message();
+    init_signed_time_sliced_survey_start_collecting_message();
+    init_signed_time_sliced_survey_stop_collecting_message();
+    init_scp_quorum_set();
+    init_scp_envelope();
+    init_send_more();
+    init_send_more_extended();
+    init_flood_advert();
+    init_flood_demand();
+    StellarMessageBase = class _StellarMessageBase extends XdrValue {
+      constructor() {
+        super();
+        if (new.target === _StellarMessageBase) {
+          throw new TypeError(
+            "new xdr.StellarMessage(...) is not supported: XDR unions are built from per-variant factories. Call xdr.StellarMessage.errorMsg(...) (or another arm factory) instead."
+          );
+        }
+      }
+      static schema = union(
+        "StellarMessage",
+        {
+          switchOn: MessageType.schema,
+          cases: [
+            case_("errorMsg", 0, field("error", Error2.schema)),
+            case_("hello", 13, field("hello", Hello.schema)),
+            case_("auth", 2, field("auth", Auth.schema)),
+            case_("dontHave", 3, field("dontHave", DontHave.schema)),
+            case_("peers", 5, field("peers", array(PeerAddress.schema, 100))),
+            case_("getTxSet", 6, field("txSetHash", Uint256Bytes.schema)),
+            case_("txSet", 7, field("txSet", TransactionSet.schema)),
+            case_(
+              "generalizedTxSet",
+              17,
+              field("generalizedTxSet", GeneralizedTransactionSet.schema)
+            ),
+            case_(
+              "transaction",
+              8,
+              field("transaction", TransactionEnvelope.schema)
+            ),
+            case_(
+              "timeSlicedSurveyRequest",
+              21,
+              field(
+                "signedTimeSlicedSurveyRequestMessage",
+                SignedTimeSlicedSurveyRequestMessage.schema
+              )
+            ),
+            case_(
+              "timeSlicedSurveyResponse",
+              22,
+              field(
+                "signedTimeSlicedSurveyResponseMessage",
+                SignedTimeSlicedSurveyResponseMessage.schema
+              )
+            ),
+            case_(
+              "timeSlicedSurveyStartCollecting",
+              23,
+              field(
+                "signedTimeSlicedSurveyStartCollectingMessage",
+                SignedTimeSlicedSurveyStartCollectingMessage.schema
+              )
+            ),
+            case_(
+              "timeSlicedSurveyStopCollecting",
+              24,
+              field(
+                "signedTimeSlicedSurveyStopCollectingMessage",
+                SignedTimeSlicedSurveyStopCollectingMessage.schema
+              )
+            ),
+            case_("getScpQuorumset", 9, field("qSetHash", Uint256Bytes.schema)),
+            case_("scpQuorumset", 10, field("qSet", ScpQuorumSet.schema)),
+            case_("scpMessage", 11, field("envelope", ScpEnvelope.schema)),
+            case_("getScpState", 12, field("getScpLedgerSeq", uint32())),
+            case_("sendMore", 16, field("sendMoreMessage", SendMore.schema)),
+            case_(
+              "sendMoreExtended",
+              20,
+              field("sendMoreExtendedMessage", SendMoreExtended.schema)
+            ),
+            case_("floodAdvert", 18, field("floodAdvert", FloodAdvert.schema)),
+            case_("floodDemand", 19, field("floodDemand", FloodDemand.schema))
+          ]
+        }
+      );
+      static errorMsg(error) {
+        return new StellarMessageErrorMsg(error);
+      }
+      static hello(hello) {
+        return new StellarMessageHello(hello);
+      }
+      static auth(auth) {
+        return new StellarMessageAuth(auth);
+      }
+      static dontHave(dontHave) {
+        return new StellarMessageDontHave(dontHave);
+      }
+      static peers(peers) {
+        return new StellarMessagePeers(peers);
+      }
+      static getTxSet(txSetHash) {
+        return new StellarMessageGetTxSet(txSetHash);
+      }
+      static txSet(txSet) {
+        return new StellarMessageTxSet(txSet);
+      }
+      static generalizedTxSet(generalizedTxSet) {
+        return new StellarMessageGeneralizedTxSet(generalizedTxSet);
+      }
+      static transaction(transaction) {
+        return new StellarMessageTransaction(transaction);
+      }
+      static timeSlicedSurveyRequest(signedTimeSlicedSurveyRequestMessage) {
+        return new StellarMessageTimeSlicedSurveyRequest(
+          signedTimeSlicedSurveyRequestMessage
+        );
+      }
+      static timeSlicedSurveyResponse(signedTimeSlicedSurveyResponseMessage) {
+        return new StellarMessageTimeSlicedSurveyResponse(
+          signedTimeSlicedSurveyResponseMessage
+        );
+      }
+      static timeSlicedSurveyStartCollecting(signedTimeSlicedSurveyStartCollectingMessage) {
+        return new StellarMessageTimeSlicedSurveyStartCollecting(
+          signedTimeSlicedSurveyStartCollectingMessage
+        );
+      }
+      static timeSlicedSurveyStopCollecting(signedTimeSlicedSurveyStopCollectingMessage) {
+        return new StellarMessageTimeSlicedSurveyStopCollecting(
+          signedTimeSlicedSurveyStopCollectingMessage
+        );
+      }
+      static getScpQuorumset(qSetHash) {
+        return new StellarMessageGetScpQuorumset(qSetHash);
+      }
+      static scpQuorumset(qSet) {
+        return new StellarMessageScpQuorumset(qSet);
+      }
+      static scpMessage(envelope) {
+        return new StellarMessageScpMessage(envelope);
+      }
+      static getScpState(getScpLedgerSeq) {
+        return new StellarMessageGetScpState(getScpLedgerSeq);
+      }
+      static sendMore(sendMoreMessage) {
+        return new StellarMessageSendMore(sendMoreMessage);
+      }
+      static sendMoreExtended(sendMoreExtendedMessage) {
+        return new StellarMessageSendMoreExtended(sendMoreExtendedMessage);
+      }
+      static floodAdvert(floodAdvert) {
+        return new StellarMessageFloodAdvert(floodAdvert);
+      }
+      static floodDemand(floodDemand) {
+        return new StellarMessageFloodDemand(floodDemand);
+      }
+      static fromXdrObject(wire) {
+        switch (wire.type) {
+          case 0:
+            return new StellarMessageErrorMsg(Error2.fromXdrObject(wire.error));
+          case 13:
+            return new StellarMessageHello(Hello.fromXdrObject(wire.hello));
+          case 2:
+            return new StellarMessageAuth(Auth.fromXdrObject(wire.auth));
+          case 3:
+            return new StellarMessageDontHave(
+              DontHave.fromXdrObject(wire.dontHave)
+            );
+          case 5:
+            return new StellarMessagePeers(
+              wire.peers.map((w) => PeerAddress.fromXdrObject(w))
+            );
+          case 6:
+            return new StellarMessageGetTxSet(
+              Uint256Bytes.fromXdrObject(wire.txSetHash)
+            );
+          case 7:
+            return new StellarMessageTxSet(
+              TransactionSet.fromXdrObject(wire.txSet)
+            );
+          case 17:
+            return new StellarMessageGeneralizedTxSet(
+              GeneralizedTransactionSet.fromXdrObject(wire.generalizedTxSet)
+            );
+          case 8:
+            return new StellarMessageTransaction(
+              TransactionEnvelope.fromXdrObject(wire.transaction)
+            );
+          case 21:
+            return new StellarMessageTimeSlicedSurveyRequest(
+              SignedTimeSlicedSurveyRequestMessage.fromXdrObject(
+                wire.signedTimeSlicedSurveyRequestMessage
+              )
+            );
+          case 22:
+            return new StellarMessageTimeSlicedSurveyResponse(
+              SignedTimeSlicedSurveyResponseMessage.fromXdrObject(
+                wire.signedTimeSlicedSurveyResponseMessage
+              )
+            );
+          case 23:
+            return new StellarMessageTimeSlicedSurveyStartCollecting(
+              SignedTimeSlicedSurveyStartCollectingMessage.fromXdrObject(
+                wire.signedTimeSlicedSurveyStartCollectingMessage
+              )
+            );
+          case 24:
+            return new StellarMessageTimeSlicedSurveyStopCollecting(
+              SignedTimeSlicedSurveyStopCollectingMessage.fromXdrObject(
+                wire.signedTimeSlicedSurveyStopCollectingMessage
+              )
+            );
+          case 9:
+            return new StellarMessageGetScpQuorumset(
+              Uint256Bytes.fromXdrObject(wire.qSetHash)
+            );
+          case 10:
+            return new StellarMessageScpQuorumset(
+              ScpQuorumSet.fromXdrObject(wire.qSet)
+            );
+          case 11:
+            return new StellarMessageScpMessage(
+              ScpEnvelope.fromXdrObject(wire.envelope)
+            );
+          case 12:
+            return new StellarMessageGetScpState(wire.getScpLedgerSeq);
+          case 16:
+            return new StellarMessageSendMore(
+              SendMore.fromXdrObject(wire.sendMoreMessage)
+            );
+          case 20:
+            return new StellarMessageSendMoreExtended(
+              SendMoreExtended.fromXdrObject(wire.sendMoreExtendedMessage)
+            );
+          case 18:
+            return new StellarMessageFloodAdvert(
+              FloodAdvert.fromXdrObject(wire.floodAdvert)
+            );
+          case 19:
+            return new StellarMessageFloodDemand(
+              FloodDemand.fromXdrObject(wire.floodDemand)
+            );
+        }
+        throw new XdrError(
+          `StellarMessage: unknown type ${wire.type}`
+        );
+      }
+      /**
+       * Type guard narrowing an unknown value to a concrete StellarMessage variant.
+       * Use this instead of `instanceof StellarMessage`: the exported `StellarMessage` value
+       * is the abstract base, so `instanceof` narrows to the base (not the
+       * variant union) and forces a cast. `StellarMessage.is(x)` narrows to the union.
+       */
+      static is(value) {
+        return value instanceof _StellarMessageBase;
+      }
+    };
+    StellarMessageErrorMsg = class extends StellarMessageBase {
+      type = "errorMsg";
+      error;
+      constructor(error) {
+        super();
+        this.error = error;
+      }
+      get value() {
+        return this.error;
+      }
+      toXdrObject() {
+        return { type: 0, error: this.error.toXdrObject() };
+      }
+    };
+    StellarMessageHello = class extends StellarMessageBase {
+      type = "hello";
+      hello;
+      constructor(hello) {
+        super();
+        this.hello = hello;
+      }
+      get value() {
+        return this.hello;
+      }
+      toXdrObject() {
+        return { type: 13, hello: this.hello.toXdrObject() };
+      }
+    };
+    StellarMessageAuth = class extends StellarMessageBase {
+      type = "auth";
+      auth;
+      constructor(auth) {
+        super();
+        this.auth = auth;
+      }
+      get value() {
+        return this.auth;
+      }
+      toXdrObject() {
+        return { type: 2, auth: this.auth.toXdrObject() };
+      }
+    };
+    StellarMessageDontHave = class extends StellarMessageBase {
+      type = "dontHave";
+      dontHave;
+      constructor(dontHave) {
+        super();
+        this.dontHave = dontHave;
+      }
+      get value() {
+        return this.dontHave;
+      }
+      toXdrObject() {
+        return { type: 3, dontHave: this.dontHave.toXdrObject() };
+      }
+    };
+    StellarMessagePeers = class extends StellarMessageBase {
+      type = "peers";
+      peers;
+      constructor(peers) {
+        super();
+        this.peers = peers;
+      }
+      get value() {
+        return this.peers;
+      }
+      toXdrObject() {
+        return { type: 5, peers: this.peers.map((v) => v.toXdrObject()) };
+      }
+    };
+    StellarMessageGetTxSet = class extends StellarMessageBase {
+      type = "getTxSet";
+      txSetHash;
+      constructor(txSetHash) {
+        super();
+        this.txSetHash = txSetHash instanceof Uint256Bytes ? txSetHash : new Uint256Bytes(txSetHash);
+      }
+      get value() {
+        return this.txSetHash;
+      }
+      toXdrObject() {
+        return { type: 6, txSetHash: this.txSetHash.toXdrObject() };
+      }
+    };
+    StellarMessageTxSet = class extends StellarMessageBase {
+      type = "txSet";
+      txSet;
+      constructor(txSet) {
+        super();
+        this.txSet = txSet;
+      }
+      get value() {
+        return this.txSet;
+      }
+      toXdrObject() {
+        return { type: 7, txSet: this.txSet.toXdrObject() };
+      }
+    };
+    StellarMessageGeneralizedTxSet = class extends StellarMessageBase {
+      type = "generalizedTxSet";
+      generalizedTxSet;
+      constructor(generalizedTxSet) {
+        super();
+        this.generalizedTxSet = generalizedTxSet;
+      }
+      get value() {
+        return this.generalizedTxSet;
+      }
+      toXdrObject() {
+        return { type: 17, generalizedTxSet: this.generalizedTxSet.toXdrObject() };
+      }
+    };
+    StellarMessageTransaction = class extends StellarMessageBase {
+      type = "transaction";
+      transaction;
+      constructor(transaction) {
+        super();
+        this.transaction = transaction;
+      }
+      get value() {
+        return this.transaction;
+      }
+      toXdrObject() {
+        return { type: 8, transaction: this.transaction.toXdrObject() };
+      }
+    };
+    StellarMessageTimeSlicedSurveyRequest = class extends StellarMessageBase {
+      type = "timeSlicedSurveyRequest";
+      signedTimeSlicedSurveyRequestMessage;
+      constructor(signedTimeSlicedSurveyRequestMessage) {
+        super();
+        this.signedTimeSlicedSurveyRequestMessage = signedTimeSlicedSurveyRequestMessage;
+      }
+      get value() {
+        return this.signedTimeSlicedSurveyRequestMessage;
+      }
+      toXdrObject() {
+        return {
+          type: 21,
+          signedTimeSlicedSurveyRequestMessage: this.signedTimeSlicedSurveyRequestMessage.toXdrObject()
+        };
+      }
+    };
+    StellarMessageTimeSlicedSurveyResponse = class extends StellarMessageBase {
+      type = "timeSlicedSurveyResponse";
+      signedTimeSlicedSurveyResponseMessage;
+      constructor(signedTimeSlicedSurveyResponseMessage) {
+        super();
+        this.signedTimeSlicedSurveyResponseMessage = signedTimeSlicedSurveyResponseMessage;
+      }
+      get value() {
+        return this.signedTimeSlicedSurveyResponseMessage;
+      }
+      toXdrObject() {
+        return {
+          type: 22,
+          signedTimeSlicedSurveyResponseMessage: this.signedTimeSlicedSurveyResponseMessage.toXdrObject()
+        };
+      }
+    };
+    StellarMessageTimeSlicedSurveyStartCollecting = class extends StellarMessageBase {
+      type = "timeSlicedSurveyStartCollecting";
+      signedTimeSlicedSurveyStartCollectingMessage;
+      constructor(signedTimeSlicedSurveyStartCollectingMessage) {
+        super();
+        this.signedTimeSlicedSurveyStartCollectingMessage = signedTimeSlicedSurveyStartCollectingMessage;
+      }
+      get value() {
+        return this.signedTimeSlicedSurveyStartCollectingMessage;
+      }
+      toXdrObject() {
+        return {
+          type: 23,
+          signedTimeSlicedSurveyStartCollectingMessage: this.signedTimeSlicedSurveyStartCollectingMessage.toXdrObject()
+        };
+      }
+    };
+    StellarMessageTimeSlicedSurveyStopCollecting = class extends StellarMessageBase {
+      type = "timeSlicedSurveyStopCollecting";
+      signedTimeSlicedSurveyStopCollectingMessage;
+      constructor(signedTimeSlicedSurveyStopCollectingMessage) {
+        super();
+        this.signedTimeSlicedSurveyStopCollectingMessage = signedTimeSlicedSurveyStopCollectingMessage;
+      }
+      get value() {
+        return this.signedTimeSlicedSurveyStopCollectingMessage;
+      }
+      toXdrObject() {
+        return {
+          type: 24,
+          signedTimeSlicedSurveyStopCollectingMessage: this.signedTimeSlicedSurveyStopCollectingMessage.toXdrObject()
+        };
+      }
+    };
+    StellarMessageGetScpQuorumset = class extends StellarMessageBase {
+      type = "getScpQuorumset";
+      qSetHash;
+      constructor(qSetHash) {
+        super();
+        this.qSetHash = qSetHash instanceof Uint256Bytes ? qSetHash : new Uint256Bytes(qSetHash);
+      }
+      get value() {
+        return this.qSetHash;
+      }
+      toXdrObject() {
+        return { type: 9, qSetHash: this.qSetHash.toXdrObject() };
+      }
+    };
+    StellarMessageScpQuorumset = class extends StellarMessageBase {
+      type = "scpQuorumset";
+      qSet;
+      constructor(qSet) {
+        super();
+        this.qSet = qSet;
+      }
+      get value() {
+        return this.qSet;
+      }
+      toXdrObject() {
+        return { type: 10, qSet: this.qSet.toXdrObject() };
+      }
+    };
+    StellarMessageScpMessage = class extends StellarMessageBase {
+      type = "scpMessage";
+      envelope;
+      constructor(envelope) {
+        super();
+        this.envelope = envelope;
+      }
+      get value() {
+        return this.envelope;
+      }
+      toXdrObject() {
+        return { type: 11, envelope: this.envelope.toXdrObject() };
+      }
+    };
+    StellarMessageGetScpState = class extends StellarMessageBase {
+      type = "getScpState";
+      getScpLedgerSeq;
+      constructor(getScpLedgerSeq) {
+        super();
+        this.getScpLedgerSeq = getScpLedgerSeq;
+      }
+      get value() {
+        return this.getScpLedgerSeq;
+      }
+      toXdrObject() {
+        return { type: 12, getScpLedgerSeq: this.getScpLedgerSeq };
+      }
+    };
+    StellarMessageSendMore = class extends StellarMessageBase {
+      type = "sendMore";
+      sendMoreMessage;
+      constructor(sendMoreMessage) {
+        super();
+        this.sendMoreMessage = sendMoreMessage;
+      }
+      get value() {
+        return this.sendMoreMessage;
+      }
+      toXdrObject() {
+        return { type: 16, sendMoreMessage: this.sendMoreMessage.toXdrObject() };
+      }
+    };
+    StellarMessageSendMoreExtended = class extends StellarMessageBase {
+      type = "sendMoreExtended";
+      sendMoreExtendedMessage;
+      constructor(sendMoreExtendedMessage) {
+        super();
+        this.sendMoreExtendedMessage = sendMoreExtendedMessage;
+      }
+      get value() {
+        return this.sendMoreExtendedMessage;
+      }
+      toXdrObject() {
+        return {
+          type: 20,
+          sendMoreExtendedMessage: this.sendMoreExtendedMessage.toXdrObject()
+        };
+      }
+    };
+    StellarMessageFloodAdvert = class extends StellarMessageBase {
+      type = "floodAdvert";
+      floodAdvert;
+      constructor(floodAdvert) {
+        super();
+        this.floodAdvert = floodAdvert;
+      }
+      get value() {
+        return this.floodAdvert;
+      }
+      toXdrObject() {
+        return { type: 18, floodAdvert: this.floodAdvert.toXdrObject() };
+      }
+    };
+    StellarMessageFloodDemand = class extends StellarMessageBase {
+      type = "floodDemand";
+      floodDemand;
+      constructor(floodDemand) {
+        super();
+        this.floodDemand = floodDemand;
+      }
+      get value() {
+        return this.floodDemand;
+      }
+      toXdrObject() {
+        return { type: 19, floodDemand: this.floodDemand.toXdrObject() };
+      }
+    };
+    StellarMessage = StellarMessageBase;
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/hmac-sha256-mac.js
+var HmacSha256Mac;
+var init_hmac_sha256_mac = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/hmac-sha256-mac.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    HmacSha256Mac = class _HmacSha256Mac extends XdrValue {
+      mac;
+      static schema = struct("HmacSha256Mac", {
+        mac: opaque(32)
+      });
+      constructor(input) {
+        super();
+        this.mac = input.mac;
+      }
+      toXdrObject() {
+        return {
+          mac: this.mac
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _HmacSha256Mac({
+          mac: wire.mac
+        });
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/authenticated-message-v0.js
+var AuthenticatedMessageV0;
+var init_authenticated_message_v0 = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/authenticated-message-v0.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_stellar_message();
+    init_hmac_sha256_mac();
+    AuthenticatedMessageV0 = class _AuthenticatedMessageV0 extends XdrValue {
+      sequence;
+      message;
+      mac;
+      static schema = struct(
+        "AuthenticatedMessageV0",
+        {
+          sequence: uint64(),
+          message: StellarMessage.schema,
+          mac: HmacSha256Mac.schema
+        }
+      );
+      constructor(input) {
+        super();
+        this.sequence = input.sequence;
+        this.message = input.message;
+        this.mac = input.mac;
+      }
+      toXdrObject() {
+        return {
+          sequence: this.sequence,
+          message: this.message.toXdrObject(),
+          mac: this.mac.toXdrObject()
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _AuthenticatedMessageV0({
+          sequence: wire.sequence,
+          message: StellarMessage.fromXdrObject(wire.message),
+          mac: HmacSha256Mac.fromXdrObject(wire.mac)
+        });
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/authenticated-message.js
+var AuthenticatedMessageBase, AuthenticatedMessageV0Arm, AuthenticatedMessage;
+var init_authenticated_message = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/authenticated-message.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_authenticated_message_v0();
+    AuthenticatedMessageBase = class _AuthenticatedMessageBase extends XdrValue {
+      constructor() {
+        super();
+        if (new.target === _AuthenticatedMessageBase) {
+          throw new TypeError(
+            "new xdr.AuthenticatedMessage(...) is not supported: XDR unions are built from per-variant factories. Call xdr.AuthenticatedMessage.v0(...) (or another arm factory) instead."
+          );
+        }
+      }
+      static schema = union(
+        "AuthenticatedMessage",
+        {
+          switchOn: uint32(),
+          cases: [case_("v0", 0, field("v0", AuthenticatedMessageV0.schema))],
+          switchKey: "v"
+        }
+      );
+      static v0(v0) {
+        return new AuthenticatedMessageV0Arm(v0);
+      }
+      static fromXdrObject(wire) {
+        switch (wire.v) {
+          case 0:
+            return new AuthenticatedMessageV0Arm(
+              AuthenticatedMessageV0.fromXdrObject(wire.v0)
+            );
+        }
+        throw new XdrError(
+          `AuthenticatedMessage: unknown v ${wire.v}`
+        );
+      }
+      /**
+       * Type guard narrowing an unknown value to a concrete AuthenticatedMessage variant.
+       * Use this instead of `instanceof AuthenticatedMessage`: the exported `AuthenticatedMessage` value
+       * is the abstract base, so `instanceof` narrows to the base (not the
+       * variant union) and forces a cast. `AuthenticatedMessage.is(x)` narrows to the union.
+       */
+      static is(value) {
+        return value instanceof _AuthenticatedMessageBase;
+      }
+    };
+    AuthenticatedMessageV0Arm = class extends AuthenticatedMessageBase {
+      type = "v0";
+      v0;
+      constructor(v0) {
+        super();
+        this.v0 = v0;
+      }
+      get value() {
+        return this.v0;
+      }
+      toXdrObject() {
+        return { v: 0, v0: this.v0.toXdrObject() };
+      }
+    };
+    AuthenticatedMessage = AuthenticatedMessageBase;
+  }
+});
+
 // ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/begin-sponsoring-future-reserves-result-code.js
 var BeginSponsoringFutureReservesResultCode;
 var init_begin_sponsoring_future_reserves_result_code = __esm({
@@ -15119,6 +17056,86 @@ var init_begin_sponsoring_future_reserves_result = __esm({
       }
     };
     BeginSponsoringFutureReservesResult = BeginSponsoringFutureReservesResultBase;
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/binary-fuse-filter-type.js
+var BinaryFuseFilterType;
+var init_binary_fuse_filter_type = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/binary-fuse-filter-type.js"() {
+    init_js_xdr();
+    init_enum_value();
+    BinaryFuseFilterType = class _BinaryFuseFilterType extends EnumValue {
+      static binaryFuseFilter8Bit = new _BinaryFuseFilterType(
+        "binaryFuseFilter8Bit",
+        0
+      );
+      static binaryFuseFilter16Bit = new _BinaryFuseFilterType(
+        "binaryFuseFilter16Bit",
+        1
+      );
+      static binaryFuseFilter32Bit = new _BinaryFuseFilterType(
+        "binaryFuseFilter32Bit",
+        2
+      );
+      static schema = withMemberPrefix(
+        enumType("BinaryFuseFilterType", {
+          binaryFuseFilter8Bit: 0,
+          binaryFuseFilter16Bit: 1,
+          binaryFuseFilter32Bit: 2
+        }),
+        "binaryFuseFilter"
+      );
+      static fromValue(value) {
+        return enumFromValue(
+          "BinaryFuseFilterType",
+          _BinaryFuseFilterType.schema,
+          _BinaryFuseFilterType,
+          value
+        );
+      }
+      static fromName(name) {
+        return enumFromName("BinaryFuseFilterType", _BinaryFuseFilterType, name);
+      }
+      static fromXdrObject(wire) {
+        return _BinaryFuseFilterType.fromValue(wire);
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/bucket-entry-type.js
+var BucketEntryType;
+var init_bucket_entry_type = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/bucket-entry-type.js"() {
+    init_js_xdr();
+    init_enum_value();
+    BucketEntryType = class _BucketEntryType extends EnumValue {
+      static metaentry = new _BucketEntryType("metaentry", -1);
+      static liveentry = new _BucketEntryType("liveentry", 0);
+      static deadentry = new _BucketEntryType("deadentry", 1);
+      static initentry = new _BucketEntryType("initentry", 2);
+      static schema = enumType("BucketEntryType", {
+        metaentry: -1,
+        liveentry: 0,
+        deadentry: 1,
+        initentry: 2
+      });
+      static fromValue(value) {
+        return enumFromValue(
+          "BucketEntryType",
+          _BucketEntryType.schema,
+          _BucketEntryType,
+          value
+        );
+      }
+      static fromName(name) {
+        return enumFromName("BucketEntryType", _BucketEntryType, name);
+      }
+      static fromXdrObject(wire) {
+        return _BucketEntryType.fromValue(wire);
+      }
+    };
   }
 });
 
@@ -18404,6 +20421,295 @@ var init_ledger_entry = __esm({
   }
 });
 
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/bucket-list-type.js
+var BucketListType;
+var init_bucket_list_type = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/bucket-list-type.js"() {
+    init_js_xdr();
+    init_enum_value();
+    BucketListType = class _BucketListType extends EnumValue {
+      static live = new _BucketListType("live", 0);
+      static hotArchive = new _BucketListType("hotArchive", 1);
+      static schema = enumType("BucketListType", {
+        live: 0,
+        hotArchive: 1
+      });
+      static fromValue(value) {
+        return enumFromValue(
+          "BucketListType",
+          _BucketListType.schema,
+          _BucketListType,
+          value
+        );
+      }
+      static fromName(name) {
+        return enumFromName("BucketListType", _BucketListType, name);
+      }
+      static fromXdrObject(wire) {
+        return _BucketListType.fromValue(wire);
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/bucket-metadata-ext.js
+var BucketMetadataExtBase, BucketMetadataExtV0, BucketMetadataExtBucketListType, BucketMetadataExt;
+var init_bucket_metadata_ext = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/bucket-metadata-ext.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_bucket_list_type();
+    BucketMetadataExtBase = class _BucketMetadataExtBase extends XdrValue {
+      constructor() {
+        super();
+        if (new.target === _BucketMetadataExtBase) {
+          throw new TypeError(
+            "new xdr.BucketMetadataExt(...) is not supported: XDR unions are built from per-variant factories. Call xdr.BucketMetadataExt.v0() (or another arm factory) instead."
+          );
+        }
+      }
+      static schema = union(
+        "BucketMetadataExt",
+        {
+          switchOn: int32(),
+          cases: [
+            case_("v0", 0, void_()),
+            case_(
+              "bucketListType",
+              1,
+              field("bucketListType", BucketListType.schema)
+            )
+          ],
+          switchKey: "v"
+        }
+      );
+      static v0() {
+        return new BucketMetadataExtV0();
+      }
+      static bucketListType(bucketListType) {
+        return new BucketMetadataExtBucketListType(bucketListType);
+      }
+      static fromXdrObject(wire) {
+        switch (wire.v) {
+          case 0:
+            return new BucketMetadataExtV0();
+          case 1:
+            return new BucketMetadataExtBucketListType(
+              BucketListType.fromXdrObject(wire.bucketListType)
+            );
+        }
+        throw new XdrError(
+          `BucketMetadataExt: unknown v ${wire.v}`
+        );
+      }
+      /**
+       * Type guard narrowing an unknown value to a concrete BucketMetadataExt variant.
+       * Use this instead of `instanceof BucketMetadataExt`: the exported `BucketMetadataExt` value
+       * is the abstract base, so `instanceof` narrows to the base (not the
+       * variant union) and forces a cast. `BucketMetadataExt.is(x)` narrows to the union.
+       */
+      static is(value) {
+        return value instanceof _BucketMetadataExtBase;
+      }
+    };
+    BucketMetadataExtV0 = class extends BucketMetadataExtBase {
+      type = "v0";
+      get value() {
+        return null;
+      }
+      toXdrObject() {
+        return { v: 0 };
+      }
+    };
+    BucketMetadataExtBucketListType = class extends BucketMetadataExtBase {
+      type = "bucketListType";
+      bucketListType;
+      constructor(bucketListType) {
+        super();
+        this.bucketListType = bucketListType;
+      }
+      get value() {
+        return this.bucketListType;
+      }
+      toXdrObject() {
+        return { v: 1, bucketListType: this.bucketListType.toXdrObject() };
+      }
+    };
+    BucketMetadataExt = BucketMetadataExtBase;
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/bucket-metadata.js
+var BucketMetadata;
+var init_bucket_metadata = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/bucket-metadata.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_bucket_metadata_ext();
+    BucketMetadata = class _BucketMetadata extends XdrValue {
+      ledgerVersion;
+      ext;
+      static schema = struct(
+        "BucketMetadata",
+        {
+          ledgerVersion: uint32(),
+          ext: BucketMetadataExt.schema
+        }
+      );
+      constructor(input) {
+        super();
+        this.ledgerVersion = input.ledgerVersion;
+        this.ext = input.ext;
+      }
+      toXdrObject() {
+        return {
+          ledgerVersion: this.ledgerVersion,
+          ext: this.ext.toXdrObject()
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _BucketMetadata({
+          ledgerVersion: wire.ledgerVersion,
+          ext: BucketMetadataExt.fromXdrObject(wire.ext)
+        });
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/bucket-entry.js
+var BucketEntryBase, BucketEntryLiveentry, BucketEntryInitentry, BucketEntryDeadentry, BucketEntryMetaentry, BucketEntry;
+var init_bucket_entry = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/bucket-entry.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_bucket_entry_type();
+    init_ledger_entry();
+    init_ledger_key();
+    init_bucket_metadata();
+    BucketEntryBase = class _BucketEntryBase extends XdrValue {
+      constructor() {
+        super();
+        if (new.target === _BucketEntryBase) {
+          throw new TypeError(
+            "new xdr.BucketEntry(...) is not supported: XDR unions are built from per-variant factories. Call xdr.BucketEntry.liveentry(...) (or another arm factory) instead."
+          );
+        }
+      }
+      static schema = union("BucketEntry", {
+        switchOn: BucketEntryType.schema,
+        cases: [
+          case_("liveentry", 0, field("liveEntry", LedgerEntry.schema)),
+          case_("initentry", 2, field("liveEntry", LedgerEntry.schema)),
+          case_("deadentry", 1, field("deadEntry", LedgerKey.schema)),
+          case_("metaentry", -1, field("metaEntry", BucketMetadata.schema))
+        ]
+      });
+      static liveentry(liveEntry) {
+        return new BucketEntryLiveentry(liveEntry);
+      }
+      static initentry(liveEntry) {
+        return new BucketEntryInitentry(liveEntry);
+      }
+      static deadentry(deadEntry) {
+        return new BucketEntryDeadentry(deadEntry);
+      }
+      static metaentry(metaEntry) {
+        return new BucketEntryMetaentry(metaEntry);
+      }
+      static fromXdrObject(wire) {
+        switch (wire.type) {
+          case 0:
+            return new BucketEntryLiveentry(
+              LedgerEntry.fromXdrObject(wire.liveEntry)
+            );
+          case 2:
+            return new BucketEntryInitentry(
+              LedgerEntry.fromXdrObject(wire.liveEntry)
+            );
+          case 1:
+            return new BucketEntryDeadentry(
+              LedgerKey.fromXdrObject(wire.deadEntry)
+            );
+          case -1:
+            return new BucketEntryMetaentry(
+              BucketMetadata.fromXdrObject(wire.metaEntry)
+            );
+        }
+        throw new XdrError(
+          `BucketEntry: unknown type ${wire.type}`
+        );
+      }
+      /**
+       * Type guard narrowing an unknown value to a concrete BucketEntry variant.
+       * Use this instead of `instanceof BucketEntry`: the exported `BucketEntry` value
+       * is the abstract base, so `instanceof` narrows to the base (not the
+       * variant union) and forces a cast. `BucketEntry.is(x)` narrows to the union.
+       */
+      static is(value) {
+        return value instanceof _BucketEntryBase;
+      }
+    };
+    BucketEntryLiveentry = class extends BucketEntryBase {
+      type = "liveentry";
+      liveEntry;
+      constructor(liveEntry) {
+        super();
+        this.liveEntry = liveEntry;
+      }
+      get value() {
+        return this.liveEntry;
+      }
+      toXdrObject() {
+        return { type: 0, liveEntry: this.liveEntry.toXdrObject() };
+      }
+    };
+    BucketEntryInitentry = class extends BucketEntryBase {
+      type = "initentry";
+      liveEntry;
+      constructor(liveEntry) {
+        super();
+        this.liveEntry = liveEntry;
+      }
+      get value() {
+        return this.liveEntry;
+      }
+      toXdrObject() {
+        return { type: 2, liveEntry: this.liveEntry.toXdrObject() };
+      }
+    };
+    BucketEntryDeadentry = class extends BucketEntryBase {
+      type = "deadentry";
+      deadEntry;
+      constructor(deadEntry) {
+        super();
+        this.deadEntry = deadEntry;
+      }
+      get value() {
+        return this.deadEntry;
+      }
+      toXdrObject() {
+        return { type: 1, deadEntry: this.deadEntry.toXdrObject() };
+      }
+    };
+    BucketEntryMetaentry = class extends BucketEntryBase {
+      type = "metaentry";
+      metaEntry;
+      constructor(metaEntry) {
+        super();
+        this.metaEntry = metaEntry;
+      }
+      get value() {
+        return this.metaEntry;
+      }
+      toXdrObject() {
+        return { type: -1, metaEntry: this.metaEntry.toXdrObject() };
+      }
+    };
+    BucketEntry = BucketEntryBase;
+  }
+});
+
 // ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/bump-sequence-result-code.js
 var BumpSequenceResultCode;
 var init_bump_sequence_result_code = __esm({
@@ -19312,6 +21618,35 @@ var init_claim_claimable_balance_result = __esm({
   }
 });
 
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/claimable-balance-flags.js
+var ClaimableBalanceFlags;
+var init_claimable_balance_flags = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/claimable-balance-flags.js"() {
+    init_js_xdr();
+    init_enum_value();
+    ClaimableBalanceFlags = class _ClaimableBalanceFlags extends EnumValue {
+      static claimableBalanceClawbackEnabledFlag = new _ClaimableBalanceFlags("claimableBalanceClawbackEnabledFlag", 1);
+      static schema = enumType("ClaimableBalanceFlags", {
+        claimableBalanceClawbackEnabledFlag: 1
+      });
+      static fromValue(value) {
+        return enumFromValue(
+          "ClaimableBalanceFlags",
+          _ClaimableBalanceFlags.schema,
+          _ClaimableBalanceFlags,
+          value
+        );
+      }
+      static fromName(name) {
+        return enumFromName("ClaimableBalanceFlags", _ClaimableBalanceFlags, name);
+      }
+      static fromXdrObject(wire) {
+        return _ClaimableBalanceFlags.fromValue(wire);
+      }
+    };
+  }
+});
+
 // ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/clawback-claimable-balance-result-code.js
 var ClawbackClaimableBalanceResultCode;
 var init_clawback_claimable_balance_result_code = __esm({
@@ -19648,6 +21983,41 @@ var init_clawback_result = __esm({
   }
 });
 
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/config-upgrade-set.js
+var ConfigUpgradeSet;
+var init_config_upgrade_set = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/config-upgrade-set.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_config_setting_entry();
+    ConfigUpgradeSet = class _ConfigUpgradeSet extends XdrValue {
+      updatedEntry;
+      static schema = struct(
+        "ConfigUpgradeSet",
+        {
+          updatedEntry: array(ConfigSettingEntry.schema, UNBOUNDED_MAX_LENGTH)
+        }
+      );
+      constructor(input) {
+        super();
+        this.updatedEntry = input.updatedEntry;
+      }
+      toXdrObject() {
+        return {
+          updatedEntry: this.updatedEntry.map((v) => v.toXdrObject())
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _ConfigUpgradeSet({
+          updatedEntry: wire.updatedEntry.map(
+            (w) => ConfigSettingEntry.fromXdrObject(w)
+          )
+        });
+      }
+    };
+  }
+});
+
 // ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/config-upgrade-set-key.js
 var ConfigUpgradeSetKey;
 var init_config_upgrade_set_key = __esm({
@@ -19682,6 +22052,400 @@ var init_config_upgrade_set_key = __esm({
           contractId: ContractId.fromXdrObject(wire.contractId),
           contentHash: Hash.fromXdrObject(wire.contentHash)
         });
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/contract-cost-type.js
+var ContractCostType;
+var init_contract_cost_type = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/contract-cost-type.js"() {
+    init_js_xdr();
+    init_enum_value();
+    ContractCostType = class _ContractCostType extends EnumValue {
+      static wasmInsnExec = new _ContractCostType("wasmInsnExec", 0);
+      static memAlloc = new _ContractCostType("memAlloc", 1);
+      static memCpy = new _ContractCostType("memCpy", 2);
+      static memCmp = new _ContractCostType("memCmp", 3);
+      static dispatchHostFunction = new _ContractCostType(
+        "dispatchHostFunction",
+        4
+      );
+      static visitObject = new _ContractCostType("visitObject", 5);
+      static valSer = new _ContractCostType("valSer", 6);
+      static valDeser = new _ContractCostType("valDeser", 7);
+      static computeSha256Hash = new _ContractCostType(
+        "computeSha256Hash",
+        8
+      );
+      static computeEd25519PubKey = new _ContractCostType(
+        "computeEd25519PubKey",
+        9
+      );
+      static verifyEd25519Sig = new _ContractCostType(
+        "verifyEd25519Sig",
+        10
+      );
+      static vmInstantiation = new _ContractCostType("vmInstantiation", 11);
+      static vmCachedInstantiation = new _ContractCostType(
+        "vmCachedInstantiation",
+        12
+      );
+      static invokeVmFunction = new _ContractCostType(
+        "invokeVmFunction",
+        13
+      );
+      static computeKeccak256Hash = new _ContractCostType(
+        "computeKeccak256Hash",
+        14
+      );
+      static decodeEcdsaCurve256Sig = new _ContractCostType(
+        "decodeEcdsaCurve256Sig",
+        15
+      );
+      static recoverEcdsaSecp256k1Key = new _ContractCostType(
+        "recoverEcdsaSecp256k1Key",
+        16
+      );
+      static int256AddSub = new _ContractCostType("int256AddSub", 17);
+      static int256Mul = new _ContractCostType("int256Mul", 18);
+      static int256Div = new _ContractCostType("int256Div", 19);
+      static int256Pow = new _ContractCostType("int256Pow", 20);
+      static int256Shift = new _ContractCostType("int256Shift", 21);
+      static chaCha20DrawBytes = new _ContractCostType(
+        "chaCha20DrawBytes",
+        22
+      );
+      static parseWasmInstructions = new _ContractCostType(
+        "parseWasmInstructions",
+        23
+      );
+      static parseWasmFunctions = new _ContractCostType(
+        "parseWasmFunctions",
+        24
+      );
+      static parseWasmGlobals = new _ContractCostType(
+        "parseWasmGlobals",
+        25
+      );
+      static parseWasmTableEntries = new _ContractCostType(
+        "parseWasmTableEntries",
+        26
+      );
+      static parseWasmTypes = new _ContractCostType("parseWasmTypes", 27);
+      static parseWasmDataSegments = new _ContractCostType(
+        "parseWasmDataSegments",
+        28
+      );
+      static parseWasmElemSegments = new _ContractCostType(
+        "parseWasmElemSegments",
+        29
+      );
+      static parseWasmImports = new _ContractCostType(
+        "parseWasmImports",
+        30
+      );
+      static parseWasmExports = new _ContractCostType(
+        "parseWasmExports",
+        31
+      );
+      static parseWasmDataSegmentBytes = new _ContractCostType(
+        "parseWasmDataSegmentBytes",
+        32
+      );
+      static instantiateWasmInstructions = new _ContractCostType(
+        "instantiateWasmInstructions",
+        33
+      );
+      static instantiateWasmFunctions = new _ContractCostType(
+        "instantiateWasmFunctions",
+        34
+      );
+      static instantiateWasmGlobals = new _ContractCostType(
+        "instantiateWasmGlobals",
+        35
+      );
+      static instantiateWasmTableEntries = new _ContractCostType(
+        "instantiateWasmTableEntries",
+        36
+      );
+      static instantiateWasmTypes = new _ContractCostType(
+        "instantiateWasmTypes",
+        37
+      );
+      static instantiateWasmDataSegments = new _ContractCostType(
+        "instantiateWasmDataSegments",
+        38
+      );
+      static instantiateWasmElemSegments = new _ContractCostType(
+        "instantiateWasmElemSegments",
+        39
+      );
+      static instantiateWasmImports = new _ContractCostType(
+        "instantiateWasmImports",
+        40
+      );
+      static instantiateWasmExports = new _ContractCostType(
+        "instantiateWasmExports",
+        41
+      );
+      static instantiateWasmDataSegmentBytes = new _ContractCostType(
+        "instantiateWasmDataSegmentBytes",
+        42
+      );
+      static sec1DecodePointUncompressed = new _ContractCostType(
+        "sec1DecodePointUncompressed",
+        43
+      );
+      static verifyEcdsaSecp256r1Sig = new _ContractCostType(
+        "verifyEcdsaSecp256r1Sig",
+        44
+      );
+      static bls12381EncodeFp = new _ContractCostType(
+        "bls12381EncodeFp",
+        45
+      );
+      static bls12381DecodeFp = new _ContractCostType(
+        "bls12381DecodeFp",
+        46
+      );
+      static bls12381G1CheckPointOnCurve = new _ContractCostType(
+        "bls12381G1CheckPointOnCurve",
+        47
+      );
+      static bls12381G1CheckPointInSubgroup = new _ContractCostType(
+        "bls12381G1CheckPointInSubgroup",
+        48
+      );
+      static bls12381G2CheckPointOnCurve = new _ContractCostType(
+        "bls12381G2CheckPointOnCurve",
+        49
+      );
+      static bls12381G2CheckPointInSubgroup = new _ContractCostType(
+        "bls12381G2CheckPointInSubgroup",
+        50
+      );
+      static bls12381G1ProjectiveToAffine = new _ContractCostType(
+        "bls12381G1ProjectiveToAffine",
+        51
+      );
+      static bls12381G2ProjectiveToAffine = new _ContractCostType(
+        "bls12381G2ProjectiveToAffine",
+        52
+      );
+      static bls12381G1Add = new _ContractCostType("bls12381G1Add", 53);
+      static bls12381G1Mul = new _ContractCostType("bls12381G1Mul", 54);
+      static bls12381G1Msm = new _ContractCostType("bls12381G1Msm", 55);
+      static bls12381MapFpToG1 = new _ContractCostType(
+        "bls12381MapFpToG1",
+        56
+      );
+      static bls12381HashToG1 = new _ContractCostType(
+        "bls12381HashToG1",
+        57
+      );
+      static bls12381G2Add = new _ContractCostType("bls12381G2Add", 58);
+      static bls12381G2Mul = new _ContractCostType("bls12381G2Mul", 59);
+      static bls12381G2Msm = new _ContractCostType("bls12381G2Msm", 60);
+      static bls12381MapFp2ToG2 = new _ContractCostType(
+        "bls12381MapFp2ToG2",
+        61
+      );
+      static bls12381HashToG2 = new _ContractCostType(
+        "bls12381HashToG2",
+        62
+      );
+      static bls12381Pairing = new _ContractCostType("bls12381Pairing", 63);
+      static bls12381FrFromU256 = new _ContractCostType(
+        "bls12381FrFromU256",
+        64
+      );
+      static bls12381FrToU256 = new _ContractCostType(
+        "bls12381FrToU256",
+        65
+      );
+      static bls12381FrAddSub = new _ContractCostType(
+        "bls12381FrAddSub",
+        66
+      );
+      static bls12381FrMul = new _ContractCostType("bls12381FrMul", 67);
+      static bls12381FrPow = new _ContractCostType("bls12381FrPow", 68);
+      static bls12381FrInv = new _ContractCostType("bls12381FrInv", 69);
+      static bn254EncodeFp = new _ContractCostType("bn254EncodeFp", 70);
+      static bn254DecodeFp = new _ContractCostType("bn254DecodeFp", 71);
+      static bn254G1CheckPointOnCurve = new _ContractCostType(
+        "bn254G1CheckPointOnCurve",
+        72
+      );
+      static bn254G2CheckPointOnCurve = new _ContractCostType(
+        "bn254G2CheckPointOnCurve",
+        73
+      );
+      static bn254G2CheckPointInSubgroup = new _ContractCostType(
+        "bn254G2CheckPointInSubgroup",
+        74
+      );
+      static bn254G1ProjectiveToAffine = new _ContractCostType(
+        "bn254G1ProjectiveToAffine",
+        75
+      );
+      static bn254G1Add = new _ContractCostType("bn254G1Add", 76);
+      static bn254G1Mul = new _ContractCostType("bn254G1Mul", 77);
+      static bn254Pairing = new _ContractCostType("bn254Pairing", 78);
+      static bn254FrFromU256 = new _ContractCostType("bn254FrFromU256", 79);
+      static bn254FrToU256 = new _ContractCostType("bn254FrToU256", 80);
+      static bn254FrAddSub = new _ContractCostType("bn254FrAddSub", 81);
+      static bn254FrMul = new _ContractCostType("bn254FrMul", 82);
+      static bn254FrPow = new _ContractCostType("bn254FrPow", 83);
+      static bn254FrInv = new _ContractCostType("bn254FrInv", 84);
+      static bn254G1Msm = new _ContractCostType("bn254G1Msm", 85);
+      static mlDsa44DecodeVerifyingKey = new _ContractCostType(
+        "mlDsa44DecodeVerifyingKey",
+        86
+      );
+      static mlDsa65DecodeVerifyingKey = new _ContractCostType(
+        "mlDsa65DecodeVerifyingKey",
+        87
+      );
+      static mlDsa87DecodeVerifyingKey = new _ContractCostType(
+        "mlDsa87DecodeVerifyingKey",
+        88
+      );
+      static mlDsa44DecodeSignature = new _ContractCostType(
+        "mlDsa44DecodeSignature",
+        89
+      );
+      static mlDsa65DecodeSignature = new _ContractCostType(
+        "mlDsa65DecodeSignature",
+        90
+      );
+      static mlDsa87DecodeSignature = new _ContractCostType(
+        "mlDsa87DecodeSignature",
+        91
+      );
+      static verifyMlDsa44Sig = new _ContractCostType(
+        "verifyMlDsa44Sig",
+        92
+      );
+      static verifyMlDsa65Sig = new _ContractCostType(
+        "verifyMlDsa65Sig",
+        93
+      );
+      static verifyMlDsa87Sig = new _ContractCostType(
+        "verifyMlDsa87Sig",
+        94
+      );
+      static schema = enumType("ContractCostType", {
+        wasmInsnExec: 0,
+        memAlloc: 1,
+        memCpy: 2,
+        memCmp: 3,
+        dispatchHostFunction: 4,
+        visitObject: 5,
+        valSer: 6,
+        valDeser: 7,
+        computeSha256Hash: 8,
+        computeEd25519PubKey: 9,
+        verifyEd25519Sig: 10,
+        vmInstantiation: 11,
+        vmCachedInstantiation: 12,
+        invokeVmFunction: 13,
+        computeKeccak256Hash: 14,
+        decodeEcdsaCurve256Sig: 15,
+        recoverEcdsaSecp256k1Key: 16,
+        int256AddSub: 17,
+        int256Mul: 18,
+        int256Div: 19,
+        int256Pow: 20,
+        int256Shift: 21,
+        chaCha20DrawBytes: 22,
+        parseWasmInstructions: 23,
+        parseWasmFunctions: 24,
+        parseWasmGlobals: 25,
+        parseWasmTableEntries: 26,
+        parseWasmTypes: 27,
+        parseWasmDataSegments: 28,
+        parseWasmElemSegments: 29,
+        parseWasmImports: 30,
+        parseWasmExports: 31,
+        parseWasmDataSegmentBytes: 32,
+        instantiateWasmInstructions: 33,
+        instantiateWasmFunctions: 34,
+        instantiateWasmGlobals: 35,
+        instantiateWasmTableEntries: 36,
+        instantiateWasmTypes: 37,
+        instantiateWasmDataSegments: 38,
+        instantiateWasmElemSegments: 39,
+        instantiateWasmImports: 40,
+        instantiateWasmExports: 41,
+        instantiateWasmDataSegmentBytes: 42,
+        sec1DecodePointUncompressed: 43,
+        verifyEcdsaSecp256r1Sig: 44,
+        bls12381EncodeFp: 45,
+        bls12381DecodeFp: 46,
+        bls12381G1CheckPointOnCurve: 47,
+        bls12381G1CheckPointInSubgroup: 48,
+        bls12381G2CheckPointOnCurve: 49,
+        bls12381G2CheckPointInSubgroup: 50,
+        bls12381G1ProjectiveToAffine: 51,
+        bls12381G2ProjectiveToAffine: 52,
+        bls12381G1Add: 53,
+        bls12381G1Mul: 54,
+        bls12381G1Msm: 55,
+        bls12381MapFpToG1: 56,
+        bls12381HashToG1: 57,
+        bls12381G2Add: 58,
+        bls12381G2Mul: 59,
+        bls12381G2Msm: 60,
+        bls12381MapFp2ToG2: 61,
+        bls12381HashToG2: 62,
+        bls12381Pairing: 63,
+        bls12381FrFromU256: 64,
+        bls12381FrToU256: 65,
+        bls12381FrAddSub: 66,
+        bls12381FrMul: 67,
+        bls12381FrPow: 68,
+        bls12381FrInv: 69,
+        bn254EncodeFp: 70,
+        bn254DecodeFp: 71,
+        bn254G1CheckPointOnCurve: 72,
+        bn254G2CheckPointOnCurve: 73,
+        bn254G2CheckPointInSubgroup: 74,
+        bn254G1ProjectiveToAffine: 75,
+        bn254G1Add: 76,
+        bn254G1Mul: 77,
+        bn254Pairing: 78,
+        bn254FrFromU256: 79,
+        bn254FrToU256: 80,
+        bn254FrAddSub: 81,
+        bn254FrMul: 82,
+        bn254FrPow: 83,
+        bn254FrInv: 84,
+        bn254G1Msm: 85,
+        mlDsa44DecodeVerifyingKey: 86,
+        mlDsa65DecodeVerifyingKey: 87,
+        mlDsa87DecodeVerifyingKey: 88,
+        mlDsa44DecodeSignature: 89,
+        mlDsa65DecodeSignature: 90,
+        mlDsa87DecodeSignature: 91,
+        verifyMlDsa44Sig: 92,
+        verifyMlDsa65Sig: 93,
+        verifyMlDsa87Sig: 94
+      });
+      static fromValue(value) {
+        return enumFromValue(
+          "ContractCostType",
+          _ContractCostType.schema,
+          _ContractCostType,
+          value
+        );
+      }
+      static fromName(name) {
+        return enumFromName("ContractCostType", _ContractCostType, name);
+      }
+      static fromXdrObject(wire) {
+        return _ContractCostType.fromValue(wire);
       }
     };
   }
@@ -20250,6 +23014,38 @@ var init_create_claimable_balance_result = __esm({
       }
     };
     CreateClaimableBalanceResult = CreateClaimableBalanceResultBase;
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/curve25519-secret.js
+var Curve25519Secret;
+var init_curve25519_secret = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/curve25519-secret.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    Curve25519Secret = class _Curve25519Secret extends XdrValue {
+      key;
+      static schema = struct(
+        "Curve25519Secret",
+        {
+          key: opaque(32)
+        }
+      );
+      constructor(input) {
+        super();
+        this.key = input.key;
+      }
+      toXdrObject() {
+        return {
+          key: this.key
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _Curve25519Secret({
+          key: wire.key
+        });
+      }
+    };
   }
 });
 
@@ -20997,6 +23793,204 @@ var init_hash_id_preimage = __esm({
       }
     };
     HashIdPreimage = HashIdPreimageBase;
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/hmac-sha256-key.js
+var HmacSha256Key;
+var init_hmac_sha256_key = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/hmac-sha256-key.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    HmacSha256Key = class _HmacSha256Key extends XdrValue {
+      key;
+      static schema = struct("HmacSha256Key", {
+        key: opaque(32)
+      });
+      constructor(input) {
+        super();
+        this.key = input.key;
+      }
+      toXdrObject() {
+        return {
+          key: this.key
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _HmacSha256Key({
+          key: wire.key
+        });
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/hot-archive-bucket-entry-type.js
+var HotArchiveBucketEntryType;
+var init_hot_archive_bucket_entry_type = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/hot-archive-bucket-entry-type.js"() {
+    init_js_xdr();
+    init_enum_value();
+    HotArchiveBucketEntryType = class _HotArchiveBucketEntryType extends EnumValue {
+      static hotArchiveMetaentry = new _HotArchiveBucketEntryType(
+        "hotArchiveMetaentry",
+        -1
+      );
+      static hotArchiveArchived = new _HotArchiveBucketEntryType(
+        "hotArchiveArchived",
+        0
+      );
+      static hotArchiveLive = new _HotArchiveBucketEntryType(
+        "hotArchiveLive",
+        1
+      );
+      static schema = withMemberPrefix(
+        enumType("HotArchiveBucketEntryType", {
+          hotArchiveMetaentry: -1,
+          hotArchiveArchived: 0,
+          hotArchiveLive: 1
+        }),
+        "hotArchive"
+      );
+      static fromValue(value) {
+        return enumFromValue(
+          "HotArchiveBucketEntryType",
+          _HotArchiveBucketEntryType.schema,
+          _HotArchiveBucketEntryType,
+          value
+        );
+      }
+      static fromName(name) {
+        return enumFromName(
+          "HotArchiveBucketEntryType",
+          _HotArchiveBucketEntryType,
+          name
+        );
+      }
+      static fromXdrObject(wire) {
+        return _HotArchiveBucketEntryType.fromValue(wire);
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/hot-archive-bucket-entry.js
+var HotArchiveBucketEntryBase, HotArchiveBucketEntryArchived, HotArchiveBucketEntryLive, HotArchiveBucketEntryMetaentry, HotArchiveBucketEntry;
+var init_hot_archive_bucket_entry = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/hot-archive-bucket-entry.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_hot_archive_bucket_entry_type();
+    init_ledger_entry();
+    init_ledger_key();
+    init_bucket_metadata();
+    HotArchiveBucketEntryBase = class _HotArchiveBucketEntryBase extends XdrValue {
+      constructor() {
+        super();
+        if (new.target === _HotArchiveBucketEntryBase) {
+          throw new TypeError(
+            "new xdr.HotArchiveBucketEntry(...) is not supported: XDR unions are built from per-variant factories. Call xdr.HotArchiveBucketEntry.hotArchiveArchived(...) (or another arm factory) instead."
+          );
+        }
+      }
+      static schema = union(
+        "HotArchiveBucketEntry",
+        {
+          switchOn: HotArchiveBucketEntryType.schema,
+          cases: [
+            case_(
+              "hotArchiveArchived",
+              0,
+              field("archivedEntry", LedgerEntry.schema)
+            ),
+            case_("hotArchiveLive", 1, field("key", LedgerKey.schema)),
+            case_(
+              "hotArchiveMetaentry",
+              -1,
+              field("metaEntry", BucketMetadata.schema)
+            )
+          ]
+        }
+      );
+      static hotArchiveArchived(archivedEntry) {
+        return new HotArchiveBucketEntryArchived(archivedEntry);
+      }
+      static hotArchiveLive(key) {
+        return new HotArchiveBucketEntryLive(key);
+      }
+      static hotArchiveMetaentry(metaEntry) {
+        return new HotArchiveBucketEntryMetaentry(metaEntry);
+      }
+      static fromXdrObject(wire) {
+        switch (wire.type) {
+          case 0:
+            return new HotArchiveBucketEntryArchived(
+              LedgerEntry.fromXdrObject(wire.archivedEntry)
+            );
+          case 1:
+            return new HotArchiveBucketEntryLive(LedgerKey.fromXdrObject(wire.key));
+          case -1:
+            return new HotArchiveBucketEntryMetaentry(
+              BucketMetadata.fromXdrObject(wire.metaEntry)
+            );
+        }
+        throw new XdrError(
+          `HotArchiveBucketEntry: unknown type ${wire.type}`
+        );
+      }
+      /**
+       * Type guard narrowing an unknown value to a concrete HotArchiveBucketEntry variant.
+       * Use this instead of `instanceof HotArchiveBucketEntry`: the exported `HotArchiveBucketEntry` value
+       * is the abstract base, so `instanceof` narrows to the base (not the
+       * variant union) and forces a cast. `HotArchiveBucketEntry.is(x)` narrows to the union.
+       */
+      static is(value) {
+        return value instanceof _HotArchiveBucketEntryBase;
+      }
+    };
+    HotArchiveBucketEntryArchived = class extends HotArchiveBucketEntryBase {
+      type = "hotArchiveArchived";
+      archivedEntry;
+      constructor(archivedEntry) {
+        super();
+        this.archivedEntry = archivedEntry;
+      }
+      get value() {
+        return this.archivedEntry;
+      }
+      toXdrObject() {
+        return { type: 0, archivedEntry: this.archivedEntry.toXdrObject() };
+      }
+    };
+    HotArchiveBucketEntryLive = class extends HotArchiveBucketEntryBase {
+      type = "hotArchiveLive";
+      key;
+      constructor(key) {
+        super();
+        this.key = key;
+      }
+      get value() {
+        return this.key;
+      }
+      toXdrObject() {
+        return { type: 1, key: this.key.toXdrObject() };
+      }
+    };
+    HotArchiveBucketEntryMetaentry = class extends HotArchiveBucketEntryBase {
+      type = "hotArchiveMetaentry";
+      metaEntry;
+      constructor(metaEntry) {
+        super();
+        this.metaEntry = metaEntry;
+      }
+      get value() {
+        return this.metaEntry;
+      }
+      toXdrObject() {
+        return { type: -1, metaEntry: this.metaEntry.toXdrObject() };
+      }
+    };
+    HotArchiveBucketEntry = HotArchiveBucketEntryBase;
   }
 });
 
@@ -26481,6 +29475,42 @@ var init_inner_transaction_result_pair = __esm({
   }
 });
 
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/invoke-host-function-success-pre-image.js
+var InvokeHostFunctionSuccessPreImage;
+var init_invoke_host_function_success_pre_image = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/invoke-host-function-success-pre-image.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_sc_val();
+    init_contract_event();
+    InvokeHostFunctionSuccessPreImage = class _InvokeHostFunctionSuccessPreImage extends XdrValue {
+      returnValue;
+      events;
+      static schema = struct("InvokeHostFunctionSuccessPreImage", {
+        returnValue: ScVal.schema,
+        events: array(ContractEvent.schema, UNBOUNDED_MAX_LENGTH)
+      });
+      constructor(input) {
+        super();
+        this.returnValue = input.returnValue;
+        this.events = input.events;
+      }
+      toXdrObject() {
+        return {
+          returnValue: this.returnValue.toXdrObject(),
+          events: this.events.map((v) => v.toXdrObject())
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _InvokeHostFunctionSuccessPreImage({
+          returnValue: ScVal.fromXdrObject(wire.returnValue),
+          events: wire.events.map((w) => ContractEvent.fromXdrObject(w))
+        });
+      }
+    };
+  }
+});
+
 // ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/upgrade-type.js
 var UpgradeType;
 var init_upgrade_type = __esm({
@@ -29869,6 +32899,768 @@ var init_ledger_close_meta = __esm({
   }
 });
 
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/ledger-close-meta-batch.js
+var LedgerCloseMetaBatch;
+var init_ledger_close_meta_batch = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/ledger-close-meta-batch.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_ledger_close_meta();
+    LedgerCloseMetaBatch = class _LedgerCloseMetaBatch extends XdrValue {
+      startSequence;
+      endSequence;
+      ledgerCloseMetas;
+      static schema = struct(
+        "LedgerCloseMetaBatch",
+        {
+          startSequence: uint32(),
+          endSequence: uint32(),
+          ledgerCloseMetas: array(LedgerCloseMeta.schema, UNBOUNDED_MAX_LENGTH)
+        }
+      );
+      constructor(input) {
+        super();
+        this.startSequence = input.startSequence;
+        this.endSequence = input.endSequence;
+        this.ledgerCloseMetas = input.ledgerCloseMetas;
+      }
+      toXdrObject() {
+        return {
+          startSequence: this.startSequence,
+          endSequence: this.endSequence,
+          ledgerCloseMetas: this.ledgerCloseMetas.map((v) => v.toXdrObject())
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _LedgerCloseMetaBatch({
+          startSequence: wire.startSequence,
+          endSequence: wire.endSequence,
+          ledgerCloseMetas: wire.ledgerCloseMetas.map(
+            (w) => LedgerCloseMeta.fromXdrObject(w)
+          )
+        });
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/ledger-header-flags.js
+var LedgerHeaderFlags;
+var init_ledger_header_flags = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/ledger-header-flags.js"() {
+    init_js_xdr();
+    init_enum_value();
+    LedgerHeaderFlags = class _LedgerHeaderFlags extends EnumValue {
+      static disableLiquidityPoolTradingFlag = new _LedgerHeaderFlags(
+        "disableLiquidityPoolTradingFlag",
+        1
+      );
+      static disableLiquidityPoolDepositFlag = new _LedgerHeaderFlags(
+        "disableLiquidityPoolDepositFlag",
+        2
+      );
+      static disableLiquidityPoolWithdrawalFlag = new _LedgerHeaderFlags(
+        "disableLiquidityPoolWithdrawalFlag",
+        4
+      );
+      static schema = withMemberPrefix(
+        enumType("LedgerHeaderFlags", {
+          disableLiquidityPoolTradingFlag: 1,
+          disableLiquidityPoolDepositFlag: 2,
+          disableLiquidityPoolWithdrawalFlag: 4
+        }),
+        "disableLiquidityPool"
+      );
+      static fromValue(value) {
+        return enumFromValue(
+          "LedgerHeaderFlags",
+          _LedgerHeaderFlags.schema,
+          _LedgerHeaderFlags,
+          value
+        );
+      }
+      static fromName(name) {
+        return enumFromName("LedgerHeaderFlags", _LedgerHeaderFlags, name);
+      }
+      static fromXdrObject(wire) {
+        return _LedgerHeaderFlags.fromValue(wire);
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/node-id.js
+var NodeId;
+var init_node_id = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/node-id.js"() {
+    init_public_key();
+    NodeId = PublicKey;
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/offer-entry-flags.js
+var OfferEntryFlags;
+var init_offer_entry_flags = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/offer-entry-flags.js"() {
+    init_js_xdr();
+    init_enum_value();
+    OfferEntryFlags = class _OfferEntryFlags extends EnumValue {
+      static passiveFlag = new _OfferEntryFlags("passiveFlag", 1);
+      static schema = enumType("OfferEntryFlags", {
+        passiveFlag: 1
+      });
+      static fromValue(value) {
+        return enumFromValue(
+          "OfferEntryFlags",
+          _OfferEntryFlags.schema,
+          _OfferEntryFlags,
+          value
+        );
+      }
+      static fromName(name) {
+        return enumFromName("OfferEntryFlags", _OfferEntryFlags, name);
+      }
+      static fromXdrObject(wire) {
+        return _OfferEntryFlags.fromValue(wire);
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/peer-stats.js
+var PeerStats;
+var init_peer_stats = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/peer-stats.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_xdr_string();
+    init_public_key();
+    PeerStats = class _PeerStats extends XdrValue {
+      id;
+      versionStr;
+      messagesRead;
+      messagesWritten;
+      bytesRead;
+      bytesWritten;
+      secondsConnected;
+      uniqueFloodBytesRecv;
+      duplicateFloodBytesRecv;
+      uniqueFetchBytesRecv;
+      duplicateFetchBytesRecv;
+      uniqueFloodMessageRecv;
+      duplicateFloodMessageRecv;
+      uniqueFetchMessageRecv;
+      duplicateFetchMessageRecv;
+      static schema = struct("PeerStats", {
+        id: PublicKey.schema,
+        versionStr: xdrString(100),
+        messagesRead: uint64(),
+        messagesWritten: uint64(),
+        bytesRead: uint64(),
+        bytesWritten: uint64(),
+        secondsConnected: uint64(),
+        uniqueFloodBytesRecv: uint64(),
+        duplicateFloodBytesRecv: uint64(),
+        uniqueFetchBytesRecv: uint64(),
+        duplicateFetchBytesRecv: uint64(),
+        uniqueFloodMessageRecv: uint64(),
+        duplicateFloodMessageRecv: uint64(),
+        uniqueFetchMessageRecv: uint64(),
+        duplicateFetchMessageRecv: uint64()
+      });
+      constructor(input) {
+        super();
+        this.id = input.id;
+        this.versionStr = input.versionStr instanceof XdrString ? input.versionStr : new XdrString(input.versionStr);
+        this.messagesRead = input.messagesRead;
+        this.messagesWritten = input.messagesWritten;
+        this.bytesRead = input.bytesRead;
+        this.bytesWritten = input.bytesWritten;
+        this.secondsConnected = input.secondsConnected;
+        this.uniqueFloodBytesRecv = input.uniqueFloodBytesRecv;
+        this.duplicateFloodBytesRecv = input.duplicateFloodBytesRecv;
+        this.uniqueFetchBytesRecv = input.uniqueFetchBytesRecv;
+        this.duplicateFetchBytesRecv = input.duplicateFetchBytesRecv;
+        this.uniqueFloodMessageRecv = input.uniqueFloodMessageRecv;
+        this.duplicateFloodMessageRecv = input.duplicateFloodMessageRecv;
+        this.uniqueFetchMessageRecv = input.uniqueFetchMessageRecv;
+        this.duplicateFetchMessageRecv = input.duplicateFetchMessageRecv;
+      }
+      toXdrObject() {
+        return {
+          id: this.id.toXdrObject(),
+          versionStr: this.versionStr,
+          messagesRead: this.messagesRead,
+          messagesWritten: this.messagesWritten,
+          bytesRead: this.bytesRead,
+          bytesWritten: this.bytesWritten,
+          secondsConnected: this.secondsConnected,
+          uniqueFloodBytesRecv: this.uniqueFloodBytesRecv,
+          duplicateFloodBytesRecv: this.duplicateFloodBytesRecv,
+          uniqueFetchBytesRecv: this.uniqueFetchBytesRecv,
+          duplicateFetchBytesRecv: this.duplicateFetchBytesRecv,
+          uniqueFloodMessageRecv: this.uniqueFloodMessageRecv,
+          duplicateFloodMessageRecv: this.duplicateFloodMessageRecv,
+          uniqueFetchMessageRecv: this.uniqueFetchMessageRecv,
+          duplicateFetchMessageRecv: this.duplicateFetchMessageRecv
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _PeerStats({
+          id: PublicKey.fromXdrObject(wire.id),
+          versionStr: wire.versionStr,
+          messagesRead: wire.messagesRead,
+          messagesWritten: wire.messagesWritten,
+          bytesRead: wire.bytesRead,
+          bytesWritten: wire.bytesWritten,
+          secondsConnected: wire.secondsConnected,
+          uniqueFloodBytesRecv: wire.uniqueFloodBytesRecv,
+          duplicateFloodBytesRecv: wire.duplicateFloodBytesRecv,
+          uniqueFetchBytesRecv: wire.uniqueFetchBytesRecv,
+          duplicateFetchBytesRecv: wire.duplicateFetchBytesRecv,
+          uniqueFloodMessageRecv: wire.uniqueFloodMessageRecv,
+          duplicateFloodMessageRecv: wire.duplicateFloodMessageRecv,
+          uniqueFetchMessageRecv: wire.uniqueFetchMessageRecv,
+          duplicateFetchMessageRecv: wire.duplicateFetchMessageRecv
+        });
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/stored-transaction-set.js
+var StoredTransactionSetBase, StoredTransactionSetTxSet, StoredTransactionSetGeneralizedTxSet, StoredTransactionSet;
+var init_stored_transaction_set = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/stored-transaction-set.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_transaction_set();
+    init_generalized_transaction_set();
+    StoredTransactionSetBase = class _StoredTransactionSetBase extends XdrValue {
+      constructor() {
+        super();
+        if (new.target === _StoredTransactionSetBase) {
+          throw new TypeError(
+            "new xdr.StoredTransactionSet(...) is not supported: XDR unions are built from per-variant factories. Call xdr.StoredTransactionSet.txSet(...) (or another arm factory) instead."
+          );
+        }
+      }
+      static schema = union(
+        "StoredTransactionSet",
+        {
+          switchOn: int32(),
+          cases: [
+            case_("txSet", 0, field("txSet", TransactionSet.schema)),
+            case_(
+              "generalizedTxSet",
+              1,
+              field("generalizedTxSet", GeneralizedTransactionSet.schema)
+            )
+          ],
+          switchKey: "v"
+        }
+      );
+      static txSet(txSet) {
+        return new StoredTransactionSetTxSet(txSet);
+      }
+      static generalizedTxSet(generalizedTxSet) {
+        return new StoredTransactionSetGeneralizedTxSet(generalizedTxSet);
+      }
+      static fromXdrObject(wire) {
+        switch (wire.v) {
+          case 0:
+            return new StoredTransactionSetTxSet(
+              TransactionSet.fromXdrObject(wire.txSet)
+            );
+          case 1:
+            return new StoredTransactionSetGeneralizedTxSet(
+              GeneralizedTransactionSet.fromXdrObject(wire.generalizedTxSet)
+            );
+        }
+        throw new XdrError(
+          `StoredTransactionSet: unknown v ${wire.v}`
+        );
+      }
+      /**
+       * Type guard narrowing an unknown value to a concrete StoredTransactionSet variant.
+       * Use this instead of `instanceof StoredTransactionSet`: the exported `StoredTransactionSet` value
+       * is the abstract base, so `instanceof` narrows to the base (not the
+       * variant union) and forces a cast. `StoredTransactionSet.is(x)` narrows to the union.
+       */
+      static is(value) {
+        return value instanceof _StoredTransactionSetBase;
+      }
+    };
+    StoredTransactionSetTxSet = class extends StoredTransactionSetBase {
+      type = "txSet";
+      txSet;
+      constructor(txSet) {
+        super();
+        this.txSet = txSet;
+      }
+      get value() {
+        return this.txSet;
+      }
+      toXdrObject() {
+        return { v: 0, txSet: this.txSet.toXdrObject() };
+      }
+    };
+    StoredTransactionSetGeneralizedTxSet = class extends StoredTransactionSetBase {
+      type = "generalizedTxSet";
+      generalizedTxSet;
+      constructor(generalizedTxSet) {
+        super();
+        this.generalizedTxSet = generalizedTxSet;
+      }
+      get value() {
+        return this.generalizedTxSet;
+      }
+      toXdrObject() {
+        return { v: 1, generalizedTxSet: this.generalizedTxSet.toXdrObject() };
+      }
+    };
+    StoredTransactionSet = StoredTransactionSetBase;
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/persisted-scp-state-v0.js
+var PersistedScpStateV0;
+var init_persisted_scp_state_v0 = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/persisted-scp-state-v0.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_scp_envelope();
+    init_scp_quorum_set();
+    init_stored_transaction_set();
+    PersistedScpStateV0 = class _PersistedScpStateV0 extends XdrValue {
+      scpEnvelopes;
+      quorumSets;
+      txSets;
+      static schema = struct(
+        "PersistedScpStateV0",
+        {
+          scpEnvelopes: array(ScpEnvelope.schema, UNBOUNDED_MAX_LENGTH),
+          quorumSets: array(ScpQuorumSet.schema, UNBOUNDED_MAX_LENGTH),
+          txSets: array(StoredTransactionSet.schema, UNBOUNDED_MAX_LENGTH)
+        }
+      );
+      constructor(input) {
+        super();
+        this.scpEnvelopes = input.scpEnvelopes;
+        this.quorumSets = input.quorumSets;
+        this.txSets = input.txSets;
+      }
+      toXdrObject() {
+        return {
+          scpEnvelopes: this.scpEnvelopes.map((v) => v.toXdrObject()),
+          quorumSets: this.quorumSets.map((v) => v.toXdrObject()),
+          txSets: this.txSets.map((v) => v.toXdrObject())
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _PersistedScpStateV0({
+          scpEnvelopes: wire.scpEnvelopes.map((w) => ScpEnvelope.fromXdrObject(w)),
+          quorumSets: wire.quorumSets.map((w) => ScpQuorumSet.fromXdrObject(w)),
+          txSets: wire.txSets.map((w) => StoredTransactionSet.fromXdrObject(w))
+        });
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/persisted-scp-state-v1.js
+var PersistedScpStateV1;
+var init_persisted_scp_state_v1 = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/persisted-scp-state-v1.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_scp_envelope();
+    init_scp_quorum_set();
+    PersistedScpStateV1 = class _PersistedScpStateV1 extends XdrValue {
+      scpEnvelopes;
+      quorumSets;
+      static schema = struct(
+        "PersistedScpStateV1",
+        {
+          scpEnvelopes: array(ScpEnvelope.schema, UNBOUNDED_MAX_LENGTH),
+          quorumSets: array(ScpQuorumSet.schema, UNBOUNDED_MAX_LENGTH)
+        }
+      );
+      constructor(input) {
+        super();
+        this.scpEnvelopes = input.scpEnvelopes;
+        this.quorumSets = input.quorumSets;
+      }
+      toXdrObject() {
+        return {
+          scpEnvelopes: this.scpEnvelopes.map((v) => v.toXdrObject()),
+          quorumSets: this.quorumSets.map((v) => v.toXdrObject())
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _PersistedScpStateV1({
+          scpEnvelopes: wire.scpEnvelopes.map((w) => ScpEnvelope.fromXdrObject(w)),
+          quorumSets: wire.quorumSets.map((w) => ScpQuorumSet.fromXdrObject(w))
+        });
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/persisted-scp-state.js
+var PersistedScpStateBase, PersistedScpStateV0Arm, PersistedScpStateV1Arm, PersistedScpState;
+var init_persisted_scp_state = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/persisted-scp-state.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_persisted_scp_state_v0();
+    init_persisted_scp_state_v1();
+    PersistedScpStateBase = class _PersistedScpStateBase extends XdrValue {
+      constructor() {
+        super();
+        if (new.target === _PersistedScpStateBase) {
+          throw new TypeError(
+            "new xdr.PersistedScpState(...) is not supported: XDR unions are built from per-variant factories. Call xdr.PersistedScpState.v0(...) (or another arm factory) instead."
+          );
+        }
+      }
+      static schema = union(
+        "PersistedScpState",
+        {
+          switchOn: int32(),
+          cases: [
+            case_("v0", 0, field("v0", PersistedScpStateV0.schema)),
+            case_("v1", 1, field("v1", PersistedScpStateV1.schema))
+          ],
+          switchKey: "v"
+        }
+      );
+      static v0(v0) {
+        return new PersistedScpStateV0Arm(v0);
+      }
+      static v1(v1) {
+        return new PersistedScpStateV1Arm(v1);
+      }
+      static fromXdrObject(wire) {
+        switch (wire.v) {
+          case 0:
+            return new PersistedScpStateV0Arm(
+              PersistedScpStateV0.fromXdrObject(wire.v0)
+            );
+          case 1:
+            return new PersistedScpStateV1Arm(
+              PersistedScpStateV1.fromXdrObject(wire.v1)
+            );
+        }
+        throw new XdrError(
+          `PersistedScpState: unknown v ${wire.v}`
+        );
+      }
+      /**
+       * Type guard narrowing an unknown value to a concrete PersistedScpState variant.
+       * Use this instead of `instanceof PersistedScpState`: the exported `PersistedScpState` value
+       * is the abstract base, so `instanceof` narrows to the base (not the
+       * variant union) and forces a cast. `PersistedScpState.is(x)` narrows to the union.
+       */
+      static is(value) {
+        return value instanceof _PersistedScpStateBase;
+      }
+    };
+    PersistedScpStateV0Arm = class extends PersistedScpStateBase {
+      type = "v0";
+      v0;
+      constructor(v0) {
+        super();
+        this.v0 = v0;
+      }
+      get value() {
+        return this.v0;
+      }
+      toXdrObject() {
+        return { v: 0, v0: this.v0.toXdrObject() };
+      }
+    };
+    PersistedScpStateV1Arm = class extends PersistedScpStateBase {
+      type = "v1";
+      v1;
+      constructor(v1) {
+        super();
+        this.v1 = v1;
+      }
+      get value() {
+        return this.v1;
+      }
+      toXdrObject() {
+        return { v: 1, v1: this.v1.toXdrObject() };
+      }
+    };
+    PersistedScpState = PersistedScpStateBase;
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/sc-env-meta-kind.js
+var ScEnvMetaKind;
+var init_sc_env_meta_kind = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/sc-env-meta-kind.js"() {
+    init_js_xdr();
+    init_enum_value();
+    ScEnvMetaKind = class _ScEnvMetaKind extends EnumValue {
+      static scEnvMetaKindInterfaceVersion = new _ScEnvMetaKind(
+        "scEnvMetaKindInterfaceVersion",
+        0
+      );
+      static schema = enumType("ScEnvMetaKind", {
+        scEnvMetaKindInterfaceVersion: 0
+      });
+      static fromValue(value) {
+        return enumFromValue(
+          "ScEnvMetaKind",
+          _ScEnvMetaKind.schema,
+          _ScEnvMetaKind,
+          value
+        );
+      }
+      static fromName(name) {
+        return enumFromName("ScEnvMetaKind", _ScEnvMetaKind, name);
+      }
+      static fromXdrObject(wire) {
+        return _ScEnvMetaKind.fromValue(wire);
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/sc-env-meta-entry-interface-version.js
+var ScEnvMetaEntryInterfaceVersion;
+var init_sc_env_meta_entry_interface_version = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/sc-env-meta-entry-interface-version.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    ScEnvMetaEntryInterfaceVersion = class _ScEnvMetaEntryInterfaceVersion extends XdrValue {
+      protocol;
+      preRelease;
+      static schema = struct(
+        "ScEnvMetaEntryInterfaceVersion",
+        {
+          protocol: uint32(),
+          preRelease: uint32()
+        }
+      );
+      constructor(input) {
+        super();
+        this.protocol = input.protocol;
+        this.preRelease = input.preRelease;
+      }
+      toXdrObject() {
+        return {
+          protocol: this.protocol,
+          preRelease: this.preRelease
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _ScEnvMetaEntryInterfaceVersion({
+          protocol: wire.protocol,
+          preRelease: wire.preRelease
+        });
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/sc-env-meta-entry.js
+var ScEnvMetaEntryBase, ScEnvMetaEntryInterfaceVersionArm, ScEnvMetaEntry;
+var init_sc_env_meta_entry = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/sc-env-meta-entry.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_sc_env_meta_kind();
+    init_sc_env_meta_entry_interface_version();
+    ScEnvMetaEntryBase = class _ScEnvMetaEntryBase extends XdrValue {
+      constructor() {
+        super();
+        if (new.target === _ScEnvMetaEntryBase) {
+          throw new TypeError(
+            "new xdr.ScEnvMetaEntry(...) is not supported: XDR unions are built from per-variant factories. Call xdr.ScEnvMetaEntry.scEnvMetaKindInterfaceVersion(...) (or another arm factory) instead."
+          );
+        }
+      }
+      static schema = union(
+        "ScEnvMetaEntry",
+        {
+          switchOn: ScEnvMetaKind.schema,
+          cases: [
+            case_(
+              "scEnvMetaKindInterfaceVersion",
+              0,
+              field("interfaceVersion", ScEnvMetaEntryInterfaceVersion.schema)
+            )
+          ],
+          switchKey: "kind"
+        }
+      );
+      static scEnvMetaKindInterfaceVersion(interfaceVersion) {
+        return new ScEnvMetaEntryInterfaceVersionArm(interfaceVersion);
+      }
+      static fromXdrObject(wire) {
+        switch (wire.kind) {
+          case 0:
+            return new ScEnvMetaEntryInterfaceVersionArm(
+              ScEnvMetaEntryInterfaceVersion.fromXdrObject(wire.interfaceVersion)
+            );
+        }
+        throw new XdrError(
+          `ScEnvMetaEntry: unknown kind ${wire.kind}`
+        );
+      }
+      /**
+       * Type guard narrowing an unknown value to a concrete ScEnvMetaEntry variant.
+       * Use this instead of `instanceof ScEnvMetaEntry`: the exported `ScEnvMetaEntry` value
+       * is the abstract base, so `instanceof` narrows to the base (not the
+       * variant union) and forces a cast. `ScEnvMetaEntry.is(x)` narrows to the union.
+       */
+      static is(value) {
+        return value instanceof _ScEnvMetaEntryBase;
+      }
+    };
+    ScEnvMetaEntryInterfaceVersionArm = class extends ScEnvMetaEntryBase {
+      type = "scEnvMetaKindInterfaceVersion";
+      interfaceVersion;
+      constructor(interfaceVersion) {
+        super();
+        this.interfaceVersion = interfaceVersion;
+      }
+      get value() {
+        return this.interfaceVersion;
+      }
+      toXdrObject() {
+        return { kind: 0, interfaceVersion: this.interfaceVersion.toXdrObject() };
+      }
+    };
+    ScEnvMetaEntry = ScEnvMetaEntryBase;
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/sc-meta-kind.js
+var ScMetaKind;
+var init_sc_meta_kind = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/sc-meta-kind.js"() {
+    init_js_xdr();
+    init_enum_value();
+    ScMetaKind = class _ScMetaKind extends EnumValue {
+      static scMetaV0 = new _ScMetaKind("scMetaV0", 0);
+      static schema = enumType("ScMetaKind", {
+        scMetaV0: 0
+      });
+      static fromValue(value) {
+        return enumFromValue("ScMetaKind", _ScMetaKind.schema, _ScMetaKind, value);
+      }
+      static fromName(name) {
+        return enumFromName("ScMetaKind", _ScMetaKind, name);
+      }
+      static fromXdrObject(wire) {
+        return _ScMetaKind.fromValue(wire);
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/sc-meta-v0.js
+var ScMetaV0;
+var init_sc_meta_v0 = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/sc-meta-v0.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_xdr_string();
+    ScMetaV0 = class _ScMetaV0 extends XdrValue {
+      key;
+      val;
+      static schema = struct("ScMetaV0", {
+        key: xdrString(UNBOUNDED_MAX_LENGTH),
+        val: xdrString(UNBOUNDED_MAX_LENGTH)
+      });
+      constructor(input) {
+        super();
+        this.key = input.key instanceof XdrString ? input.key : new XdrString(input.key);
+        this.val = input.val instanceof XdrString ? input.val : new XdrString(input.val);
+      }
+      toXdrObject() {
+        return {
+          key: this.key,
+          val: this.val
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _ScMetaV0({
+          key: wire.key,
+          val: wire.val
+        });
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/sc-meta-entry.js
+var ScMetaEntryBase, ScMetaEntryScMetaV0, ScMetaEntry;
+var init_sc_meta_entry = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/sc-meta-entry.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_sc_meta_kind();
+    init_sc_meta_v0();
+    ScMetaEntryBase = class _ScMetaEntryBase extends XdrValue {
+      constructor() {
+        super();
+        if (new.target === _ScMetaEntryBase) {
+          throw new TypeError(
+            "new xdr.ScMetaEntry(...) is not supported: XDR unions are built from per-variant factories. Call xdr.ScMetaEntry.scMetaV0(...) (or another arm factory) instead."
+          );
+        }
+      }
+      static schema = union("ScMetaEntry", {
+        switchOn: ScMetaKind.schema,
+        cases: [case_("scMetaV0", 0, field("v0", ScMetaV0.schema))],
+        switchKey: "kind"
+      });
+      static scMetaV0(v0) {
+        return new ScMetaEntryScMetaV0(v0);
+      }
+      static fromXdrObject(wire) {
+        switch (wire.kind) {
+          case 0:
+            return new ScMetaEntryScMetaV0(ScMetaV0.fromXdrObject(wire.v0));
+        }
+        throw new XdrError(
+          `ScMetaEntry: unknown kind ${wire.kind}`
+        );
+      }
+      /**
+       * Type guard narrowing an unknown value to a concrete ScMetaEntry variant.
+       * Use this instead of `instanceof ScMetaEntry`: the exported `ScMetaEntry` value
+       * is the abstract base, so `instanceof` narrows to the base (not the
+       * variant union) and forces a cast. `ScMetaEntry.is(x)` narrows to the union.
+       */
+      static is(value) {
+        return value instanceof _ScMetaEntryBase;
+      }
+    };
+    ScMetaEntryScMetaV0 = class extends ScMetaEntryBase {
+      type = "scMetaV0";
+      v0;
+      constructor(v0) {
+        super();
+        this.v0 = v0;
+      }
+      get value() {
+        return this.v0;
+      }
+      toXdrObject() {
+        return { kind: 0, v0: this.v0.toXdrObject() };
+      }
+    };
+    ScMetaEntry = ScMetaEntryBase;
+  }
+});
+
 // ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/sc-spec-entry-kind.js
 var ScSpecEntryKind;
 var init_sc_spec_entry_kind = __esm({
@@ -31750,6 +35542,736 @@ var init_sc_spec_entry = __esm({
   }
 });
 
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/short-hash-seed.js
+var ShortHashSeed;
+var init_short_hash_seed = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/short-hash-seed.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    ShortHashSeed = class _ShortHashSeed extends XdrValue {
+      seed;
+      static schema = struct("ShortHashSeed", {
+        seed: opaque(16)
+      });
+      constructor(input) {
+        super();
+        this.seed = input.seed;
+      }
+      toXdrObject() {
+        return {
+          seed: this.seed
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _ShortHashSeed({
+          seed: wire.seed
+        });
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/serialized-binary-fuse-filter.js
+var SerializedBinaryFuseFilter;
+var init_serialized_binary_fuse_filter = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/serialized-binary-fuse-filter.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_binary_fuse_filter_type();
+    init_short_hash_seed();
+    SerializedBinaryFuseFilter = class _SerializedBinaryFuseFilter extends XdrValue {
+      type;
+      inputHashSeed;
+      filterSeed;
+      segmentLength;
+      segementLengthMask;
+      segmentCount;
+      segmentCountLength;
+      fingerprintLength;
+      fingerprints;
+      static schema = struct(
+        "SerializedBinaryFuseFilter",
+        {
+          type: BinaryFuseFilterType.schema,
+          inputHashSeed: ShortHashSeed.schema,
+          filterSeed: ShortHashSeed.schema,
+          segmentLength: uint32(),
+          segementLengthMask: uint32(),
+          segmentCount: uint32(),
+          segmentCountLength: uint32(),
+          fingerprintLength: uint32(),
+          fingerprints: varOpaque(UNBOUNDED_MAX_LENGTH)
+        }
+      );
+      constructor(input) {
+        super();
+        this.type = input.type;
+        this.inputHashSeed = input.inputHashSeed;
+        this.filterSeed = input.filterSeed;
+        this.segmentLength = input.segmentLength;
+        this.segementLengthMask = input.segementLengthMask;
+        this.segmentCount = input.segmentCount;
+        this.segmentCountLength = input.segmentCountLength;
+        this.fingerprintLength = input.fingerprintLength;
+        this.fingerprints = input.fingerprints;
+      }
+      toXdrObject() {
+        return {
+          type: this.type.toXdrObject(),
+          inputHashSeed: this.inputHashSeed.toXdrObject(),
+          filterSeed: this.filterSeed.toXdrObject(),
+          segmentLength: this.segmentLength,
+          segementLengthMask: this.segementLengthMask,
+          segmentCount: this.segmentCount,
+          segmentCountLength: this.segmentCountLength,
+          fingerprintLength: this.fingerprintLength,
+          fingerprints: this.fingerprints
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _SerializedBinaryFuseFilter({
+          type: BinaryFuseFilterType.fromXdrObject(wire.type),
+          inputHashSeed: ShortHashSeed.fromXdrObject(wire.inputHashSeed),
+          filterSeed: ShortHashSeed.fromXdrObject(wire.filterSeed),
+          segmentLength: wire.segmentLength,
+          segementLengthMask: wire.segementLengthMask,
+          segmentCount: wire.segmentCount,
+          segmentCountLength: wire.segmentCountLength,
+          fingerprintLength: wire.fingerprintLength,
+          fingerprints: wire.fingerprints
+        });
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/stored-debug-transaction-set.js
+var StoredDebugTransactionSet;
+var init_stored_debug_transaction_set = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/stored-debug-transaction-set.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_stored_transaction_set();
+    init_stellar_value();
+    StoredDebugTransactionSet = class _StoredDebugTransactionSet extends XdrValue {
+      txSet;
+      ledgerSeq;
+      scpValue;
+      static schema = struct(
+        "StoredDebugTransactionSet",
+        {
+          txSet: StoredTransactionSet.schema,
+          ledgerSeq: uint32(),
+          scpValue: StellarValue.schema
+        }
+      );
+      constructor(input) {
+        super();
+        this.txSet = input.txSet;
+        this.ledgerSeq = input.ledgerSeq;
+        this.scpValue = input.scpValue;
+      }
+      toXdrObject() {
+        return {
+          txSet: this.txSet.toXdrObject(),
+          ledgerSeq: this.ledgerSeq,
+          scpValue: this.scpValue.toXdrObject()
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _StoredDebugTransactionSet({
+          txSet: StoredTransactionSet.fromXdrObject(wire.txSet),
+          ledgerSeq: wire.ledgerSeq,
+          scpValue: StellarValue.fromXdrObject(wire.scpValue)
+        });
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/survey-message-response-type.js
+var SurveyMessageResponseType;
+var init_survey_message_response_type = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/survey-message-response-type.js"() {
+    init_js_xdr();
+    init_enum_value();
+    SurveyMessageResponseType = class _SurveyMessageResponseType extends EnumValue {
+      static surveyTopologyResponseV2 = new _SurveyMessageResponseType(
+        "surveyTopologyResponseV2",
+        2
+      );
+      static schema = enumType("SurveyMessageResponseType", {
+        surveyTopologyResponseV2: 2
+      });
+      static fromValue(value) {
+        return enumFromValue(
+          "SurveyMessageResponseType",
+          _SurveyMessageResponseType.schema,
+          _SurveyMessageResponseType,
+          value
+        );
+      }
+      static fromName(name) {
+        return enumFromName(
+          "SurveyMessageResponseType",
+          _SurveyMessageResponseType,
+          name
+        );
+      }
+      static fromXdrObject(wire) {
+        return _SurveyMessageResponseType.fromValue(wire);
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/time-sliced-peer-data.js
+var TimeSlicedPeerData;
+var init_time_sliced_peer_data = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/time-sliced-peer-data.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_peer_stats();
+    TimeSlicedPeerData = class _TimeSlicedPeerData extends XdrValue {
+      peerStats;
+      averageLatencyMs;
+      static schema = struct(
+        "TimeSlicedPeerData",
+        {
+          peerStats: PeerStats.schema,
+          averageLatencyMs: uint32()
+        }
+      );
+      constructor(input) {
+        super();
+        this.peerStats = input.peerStats;
+        this.averageLatencyMs = input.averageLatencyMs;
+      }
+      toXdrObject() {
+        return {
+          peerStats: this.peerStats.toXdrObject(),
+          averageLatencyMs: this.averageLatencyMs
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _TimeSlicedPeerData({
+          peerStats: PeerStats.fromXdrObject(wire.peerStats),
+          averageLatencyMs: wire.averageLatencyMs
+        });
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/time-sliced-node-data.js
+var TimeSlicedNodeData;
+var init_time_sliced_node_data = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/time-sliced-node-data.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    TimeSlicedNodeData = class _TimeSlicedNodeData extends XdrValue {
+      addedAuthenticatedPeers;
+      droppedAuthenticatedPeers;
+      totalInboundPeerCount;
+      totalOutboundPeerCount;
+      p75ScpFirstToSelfLatencyMs;
+      p75ScpSelfToOtherLatencyMs;
+      lostSyncCount;
+      isValidator;
+      maxInboundPeerCount;
+      maxOutboundPeerCount;
+      static schema = struct(
+        "TimeSlicedNodeData",
+        {
+          addedAuthenticatedPeers: uint32(),
+          droppedAuthenticatedPeers: uint32(),
+          totalInboundPeerCount: uint32(),
+          totalOutboundPeerCount: uint32(),
+          p75ScpFirstToSelfLatencyMs: uint32(),
+          p75ScpSelfToOtherLatencyMs: uint32(),
+          lostSyncCount: uint32(),
+          isValidator: bool(),
+          maxInboundPeerCount: uint32(),
+          maxOutboundPeerCount: uint32()
+        }
+      );
+      constructor(input) {
+        super();
+        this.addedAuthenticatedPeers = input.addedAuthenticatedPeers;
+        this.droppedAuthenticatedPeers = input.droppedAuthenticatedPeers;
+        this.totalInboundPeerCount = input.totalInboundPeerCount;
+        this.totalOutboundPeerCount = input.totalOutboundPeerCount;
+        this.p75ScpFirstToSelfLatencyMs = input.p75ScpFirstToSelfLatencyMs;
+        this.p75ScpSelfToOtherLatencyMs = input.p75ScpSelfToOtherLatencyMs;
+        this.lostSyncCount = input.lostSyncCount;
+        this.isValidator = input.isValidator;
+        this.maxInboundPeerCount = input.maxInboundPeerCount;
+        this.maxOutboundPeerCount = input.maxOutboundPeerCount;
+      }
+      toXdrObject() {
+        return {
+          addedAuthenticatedPeers: this.addedAuthenticatedPeers,
+          droppedAuthenticatedPeers: this.droppedAuthenticatedPeers,
+          totalInboundPeerCount: this.totalInboundPeerCount,
+          totalOutboundPeerCount: this.totalOutboundPeerCount,
+          p75ScpFirstToSelfLatencyMs: this.p75ScpFirstToSelfLatencyMs,
+          p75ScpSelfToOtherLatencyMs: this.p75ScpSelfToOtherLatencyMs,
+          lostSyncCount: this.lostSyncCount,
+          isValidator: this.isValidator,
+          maxInboundPeerCount: this.maxInboundPeerCount,
+          maxOutboundPeerCount: this.maxOutboundPeerCount
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _TimeSlicedNodeData({
+          addedAuthenticatedPeers: wire.addedAuthenticatedPeers,
+          droppedAuthenticatedPeers: wire.droppedAuthenticatedPeers,
+          totalInboundPeerCount: wire.totalInboundPeerCount,
+          totalOutboundPeerCount: wire.totalOutboundPeerCount,
+          p75ScpFirstToSelfLatencyMs: wire.p75ScpFirstToSelfLatencyMs,
+          p75ScpSelfToOtherLatencyMs: wire.p75ScpSelfToOtherLatencyMs,
+          lostSyncCount: wire.lostSyncCount,
+          isValidator: wire.isValidator,
+          maxInboundPeerCount: wire.maxInboundPeerCount,
+          maxOutboundPeerCount: wire.maxOutboundPeerCount
+        });
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/topology-response-body-v2.js
+var TopologyResponseBodyV2;
+var init_topology_response_body_v2 = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/topology-response-body-v2.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_time_sliced_peer_data();
+    init_time_sliced_node_data();
+    TopologyResponseBodyV2 = class _TopologyResponseBodyV2 extends XdrValue {
+      inboundPeers;
+      outboundPeers;
+      nodeData;
+      static schema = struct(
+        "TopologyResponseBodyV2",
+        {
+          inboundPeers: array(TimeSlicedPeerData.schema, 25),
+          outboundPeers: array(TimeSlicedPeerData.schema, 25),
+          nodeData: TimeSlicedNodeData.schema
+        }
+      );
+      constructor(input) {
+        super();
+        this.inboundPeers = input.inboundPeers;
+        this.outboundPeers = input.outboundPeers;
+        this.nodeData = input.nodeData;
+      }
+      toXdrObject() {
+        return {
+          inboundPeers: this.inboundPeers.map((v) => v.toXdrObject()),
+          outboundPeers: this.outboundPeers.map((v) => v.toXdrObject()),
+          nodeData: this.nodeData.toXdrObject()
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _TopologyResponseBodyV2({
+          inboundPeers: wire.inboundPeers.map(
+            (w) => TimeSlicedPeerData.fromXdrObject(w)
+          ),
+          outboundPeers: wire.outboundPeers.map(
+            (w) => TimeSlicedPeerData.fromXdrObject(w)
+          ),
+          nodeData: TimeSlicedNodeData.fromXdrObject(wire.nodeData)
+        });
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/survey-response-body.js
+var SurveyResponseBodyBase, SurveyResponseBodySurveyTopologyResponseV2, SurveyResponseBody;
+var init_survey_response_body = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/survey-response-body.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_survey_message_response_type();
+    init_topology_response_body_v2();
+    SurveyResponseBodyBase = class _SurveyResponseBodyBase extends XdrValue {
+      constructor() {
+        super();
+        if (new.target === _SurveyResponseBodyBase) {
+          throw new TypeError(
+            "new xdr.SurveyResponseBody(...) is not supported: XDR unions are built from per-variant factories. Call xdr.SurveyResponseBody.surveyTopologyResponseV2(...) (or another arm factory) instead."
+          );
+        }
+      }
+      static schema = union(
+        "SurveyResponseBody",
+        {
+          switchOn: SurveyMessageResponseType.schema,
+          cases: [
+            case_(
+              "surveyTopologyResponseV2",
+              2,
+              field("topologyResponseBodyV2", TopologyResponseBodyV2.schema)
+            )
+          ]
+        }
+      );
+      static surveyTopologyResponseV2(topologyResponseBodyV2) {
+        return new SurveyResponseBodySurveyTopologyResponseV2(
+          topologyResponseBodyV2
+        );
+      }
+      static fromXdrObject(wire) {
+        switch (wire.type) {
+          case 2:
+            return new SurveyResponseBodySurveyTopologyResponseV2(
+              TopologyResponseBodyV2.fromXdrObject(wire.topologyResponseBodyV2)
+            );
+        }
+        throw new XdrError(
+          `SurveyResponseBody: unknown type ${wire.type}`
+        );
+      }
+      /**
+       * Type guard narrowing an unknown value to a concrete SurveyResponseBody variant.
+       * Use this instead of `instanceof SurveyResponseBody`: the exported `SurveyResponseBody` value
+       * is the abstract base, so `instanceof` narrows to the base (not the
+       * variant union) and forces a cast. `SurveyResponseBody.is(x)` narrows to the union.
+       */
+      static is(value) {
+        return value instanceof _SurveyResponseBodyBase;
+      }
+    };
+    SurveyResponseBodySurveyTopologyResponseV2 = class extends SurveyResponseBodyBase {
+      type = "surveyTopologyResponseV2";
+      topologyResponseBodyV2;
+      constructor(topologyResponseBodyV2) {
+        super();
+        this.topologyResponseBodyV2 = topologyResponseBodyV2;
+      }
+      get value() {
+        return this.topologyResponseBodyV2;
+      }
+      toXdrObject() {
+        return {
+          type: 2,
+          topologyResponseBodyV2: this.topologyResponseBodyV2.toXdrObject()
+        };
+      }
+    };
+    SurveyResponseBody = SurveyResponseBodyBase;
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/threshold-indexes.js
+var ThresholdIndexes;
+var init_threshold_indexes = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/threshold-indexes.js"() {
+    init_js_xdr();
+    init_enum_value();
+    ThresholdIndexes = class _ThresholdIndexes extends EnumValue {
+      static thresholdMasterWeight = new _ThresholdIndexes(
+        "thresholdMasterWeight",
+        0
+      );
+      static thresholdLow = new _ThresholdIndexes("thresholdLow", 1);
+      static thresholdMed = new _ThresholdIndexes("thresholdMed", 2);
+      static thresholdHigh = new _ThresholdIndexes("thresholdHigh", 3);
+      static schema = withMemberPrefix(
+        enumType("ThresholdIndexes", {
+          thresholdMasterWeight: 0,
+          thresholdLow: 1,
+          thresholdMed: 2,
+          thresholdHigh: 3
+        }),
+        "threshold"
+      );
+      static fromValue(value) {
+        return enumFromValue(
+          "ThresholdIndexes",
+          _ThresholdIndexes.schema,
+          _ThresholdIndexes,
+          value
+        );
+      }
+      static fromName(name) {
+        return enumFromName("ThresholdIndexes", _ThresholdIndexes, name);
+      }
+      static fromXdrObject(wire) {
+        return _ThresholdIndexes.fromValue(wire);
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/transaction-history-entry-ext.js
+var TransactionHistoryEntryExtBase, TransactionHistoryEntryExtV0, TransactionHistoryEntryExtGeneralizedTxSet, TransactionHistoryEntryExt;
+var init_transaction_history_entry_ext = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/transaction-history-entry-ext.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_generalized_transaction_set();
+    TransactionHistoryEntryExtBase = class _TransactionHistoryEntryExtBase extends XdrValue {
+      constructor() {
+        super();
+        if (new.target === _TransactionHistoryEntryExtBase) {
+          throw new TypeError(
+            "new xdr.TransactionHistoryEntryExt(...) is not supported: XDR unions are built from per-variant factories. Call xdr.TransactionHistoryEntryExt.v0() (or another arm factory) instead."
+          );
+        }
+      }
+      static schema = union(
+        "TransactionHistoryEntryExt",
+        {
+          switchOn: int32(),
+          cases: [
+            case_("v0", 0, void_()),
+            case_(
+              "generalizedTxSet",
+              1,
+              field("generalizedTxSet", GeneralizedTransactionSet.schema)
+            )
+          ],
+          switchKey: "v"
+        }
+      );
+      static v0() {
+        return new TransactionHistoryEntryExtV0();
+      }
+      static generalizedTxSet(generalizedTxSet) {
+        return new TransactionHistoryEntryExtGeneralizedTxSet(generalizedTxSet);
+      }
+      static fromXdrObject(wire) {
+        switch (wire.v) {
+          case 0:
+            return new TransactionHistoryEntryExtV0();
+          case 1:
+            return new TransactionHistoryEntryExtGeneralizedTxSet(
+              GeneralizedTransactionSet.fromXdrObject(wire.generalizedTxSet)
+            );
+        }
+        throw new XdrError(
+          `TransactionHistoryEntryExt: unknown v ${wire.v}`
+        );
+      }
+      /**
+       * Type guard narrowing an unknown value to a concrete TransactionHistoryEntryExt variant.
+       * Use this instead of `instanceof TransactionHistoryEntryExt`: the exported `TransactionHistoryEntryExt` value
+       * is the abstract base, so `instanceof` narrows to the base (not the
+       * variant union) and forces a cast. `TransactionHistoryEntryExt.is(x)` narrows to the union.
+       */
+      static is(value) {
+        return value instanceof _TransactionHistoryEntryExtBase;
+      }
+    };
+    TransactionHistoryEntryExtV0 = class extends TransactionHistoryEntryExtBase {
+      type = "v0";
+      get value() {
+        return null;
+      }
+      toXdrObject() {
+        return { v: 0 };
+      }
+    };
+    TransactionHistoryEntryExtGeneralizedTxSet = class extends TransactionHistoryEntryExtBase {
+      type = "generalizedTxSet";
+      generalizedTxSet;
+      constructor(generalizedTxSet) {
+        super();
+        this.generalizedTxSet = generalizedTxSet;
+      }
+      get value() {
+        return this.generalizedTxSet;
+      }
+      toXdrObject() {
+        return { v: 1, generalizedTxSet: this.generalizedTxSet.toXdrObject() };
+      }
+    };
+    TransactionHistoryEntryExt = TransactionHistoryEntryExtBase;
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/transaction-history-entry.js
+var TransactionHistoryEntry;
+var init_transaction_history_entry = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/transaction-history-entry.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_transaction_set();
+    init_transaction_history_entry_ext();
+    TransactionHistoryEntry = class _TransactionHistoryEntry extends XdrValue {
+      ledgerSeq;
+      txSet;
+      ext;
+      static schema = struct(
+        "TransactionHistoryEntry",
+        {
+          ledgerSeq: uint32(),
+          txSet: TransactionSet.schema,
+          ext: TransactionHistoryEntryExt.schema
+        }
+      );
+      constructor(input) {
+        super();
+        this.ledgerSeq = input.ledgerSeq;
+        this.txSet = input.txSet;
+        this.ext = input.ext;
+      }
+      toXdrObject() {
+        return {
+          ledgerSeq: this.ledgerSeq,
+          txSet: this.txSet.toXdrObject(),
+          ext: this.ext.toXdrObject()
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _TransactionHistoryEntry({
+          ledgerSeq: wire.ledgerSeq,
+          txSet: TransactionSet.fromXdrObject(wire.txSet),
+          ext: TransactionHistoryEntryExt.fromXdrObject(wire.ext)
+        });
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/transaction-result-set.js
+var TransactionResultSet;
+var init_transaction_result_set = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/transaction-result-set.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_transaction_result_pair();
+    TransactionResultSet = class _TransactionResultSet extends XdrValue {
+      results;
+      static schema = struct(
+        "TransactionResultSet",
+        {
+          results: array(TransactionResultPair.schema, UNBOUNDED_MAX_LENGTH)
+        }
+      );
+      constructor(input) {
+        super();
+        this.results = input.results;
+      }
+      toXdrObject() {
+        return {
+          results: this.results.map((v) => v.toXdrObject())
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _TransactionResultSet({
+          results: wire.results.map((w) => TransactionResultPair.fromXdrObject(w))
+        });
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/transaction-history-result-entry-ext.js
+var TransactionHistoryResultEntryExtBase, TransactionHistoryResultEntryExtV0, TransactionHistoryResultEntryExt;
+var init_transaction_history_result_entry_ext = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/transaction-history-result-entry-ext.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    TransactionHistoryResultEntryExtBase = class _TransactionHistoryResultEntryExtBase extends XdrValue {
+      constructor() {
+        super();
+        if (new.target === _TransactionHistoryResultEntryExtBase) {
+          throw new TypeError(
+            "new xdr.TransactionHistoryResultEntryExt(...) is not supported: XDR unions are built from per-variant factories. Call xdr.TransactionHistoryResultEntryExt.v0() (or another arm factory) instead."
+          );
+        }
+      }
+      static schema = union(
+        "TransactionHistoryResultEntryExt",
+        {
+          switchOn: int32(),
+          cases: [case_("v0", 0, void_())],
+          switchKey: "v"
+        }
+      );
+      static v0() {
+        return new TransactionHistoryResultEntryExtV0();
+      }
+      static fromXdrObject(wire) {
+        switch (wire.v) {
+          case 0:
+            return new TransactionHistoryResultEntryExtV0();
+        }
+        throw new XdrError(
+          `TransactionHistoryResultEntryExt: unknown v ${wire.v}`
+        );
+      }
+      /**
+       * Type guard narrowing an unknown value to a concrete TransactionHistoryResultEntryExt variant.
+       * Use this instead of `instanceof TransactionHistoryResultEntryExt`: the exported `TransactionHistoryResultEntryExt` value
+       * is the abstract base, so `instanceof` narrows to the base (not the
+       * variant union) and forces a cast. `TransactionHistoryResultEntryExt.is(x)` narrows to the union.
+       */
+      static is(value) {
+        return value instanceof _TransactionHistoryResultEntryExtBase;
+      }
+    };
+    TransactionHistoryResultEntryExtV0 = class extends TransactionHistoryResultEntryExtBase {
+      type = "v0";
+      get value() {
+        return null;
+      }
+      toXdrObject() {
+        return { v: 0 };
+      }
+    };
+    TransactionHistoryResultEntryExt = TransactionHistoryResultEntryExtBase;
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/transaction-history-result-entry.js
+var TransactionHistoryResultEntry;
+var init_transaction_history_result_entry = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/transaction-history-result-entry.js"() {
+    init_js_xdr();
+    init_xdr_value();
+    init_transaction_result_set();
+    init_transaction_history_result_entry_ext();
+    TransactionHistoryResultEntry = class _TransactionHistoryResultEntry extends XdrValue {
+      ledgerSeq;
+      txResultSet;
+      ext;
+      static schema = struct(
+        "TransactionHistoryResultEntry",
+        {
+          ledgerSeq: uint32(),
+          txResultSet: TransactionResultSet.schema,
+          ext: TransactionHistoryResultEntryExt.schema
+        }
+      );
+      constructor(input) {
+        super();
+        this.ledgerSeq = input.ledgerSeq;
+        this.txResultSet = input.txResultSet;
+        this.ext = input.ext;
+      }
+      toXdrObject() {
+        return {
+          ledgerSeq: this.ledgerSeq,
+          txResultSet: this.txResultSet.toXdrObject(),
+          ext: this.ext.toXdrObject()
+        };
+      }
+      static fromXdrObject(wire) {
+        return new _TransactionHistoryResultEntry({
+          ledgerSeq: wire.ledgerSeq,
+          txResultSet: TransactionResultSet.fromXdrObject(wire.txResultSet),
+          ext: TransactionHistoryResultEntryExt.fromXdrObject(wire.ext)
+        });
+      }
+    };
+  }
+});
+
 // ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/transaction-signature-payload-tagged-transaction.js
 var TransactionSignaturePayloadTaggedTransactionBase, TransactionSignaturePayloadTaggedTransactionTx, TransactionSignaturePayloadTaggedTransactionTxFeeBump, TransactionSignaturePayloadTaggedTransaction;
 var init_transaction_signature_payload_tagged_transaction = __esm({
@@ -31922,7 +36444,152 @@ var init_trust_line_flags = __esm({
   }
 });
 
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/constants.js
+var CONTRACT_COST_COUNT_LIMIT, SC_SPEC_DOC_LIMIT, SC_SPEC_TYPE_NAME_LIMIT, SCSYMBOL_LIMIT, MASK_ACCOUNT_FLAGS, MASK_ACCOUNT_FLAGS_V17, MAX_SIGNERS, MASK_TRUSTLINE_FLAGS, MASK_TRUSTLINE_FLAGS_V13, MASK_TRUSTLINE_FLAGS_V17, MASK_OFFERENTRY_FLAGS, MASK_CLAIMABLE_BALANCE_FLAGS, MASK_LEDGER_HEADER_FLAGS, AUTH_MSG_FLAG_FLOW_CONTROL_BYTES_REQUESTED, TX_ADVERT_VECTOR_MAX_SIZE, TX_DEMAND_VECTOR_MAX_SIZE, MAX_OPS_PER_TX, LIQUIDITY_POOL_FEE_V18;
+var init_constants = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/generated/constants.js"() {
+    CONTRACT_COST_COUNT_LIMIT = 1024;
+    SC_SPEC_DOC_LIMIT = 1024;
+    SC_SPEC_TYPE_NAME_LIMIT = 1024;
+    SCSYMBOL_LIMIT = 32;
+    MASK_ACCOUNT_FLAGS = 7;
+    MASK_ACCOUNT_FLAGS_V17 = 15;
+    MAX_SIGNERS = 20;
+    MASK_TRUSTLINE_FLAGS = 1;
+    MASK_TRUSTLINE_FLAGS_V13 = 3;
+    MASK_TRUSTLINE_FLAGS_V17 = 7;
+    MASK_OFFERENTRY_FLAGS = 1;
+    MASK_CLAIMABLE_BALANCE_FLAGS = 1;
+    MASK_LEDGER_HEADER_FLAGS = 7;
+    AUTH_MSG_FLAG_FLOW_CONTROL_BYTES_REQUESTED = 200;
+    TX_ADVERT_VECTOR_MAX_SIZE = 1e3;
+    TX_DEMAND_VECTOR_MAX_SIZE = 1e3;
+    MAX_OPS_PER_TX = 100;
+    LIQUIDITY_POOL_FEE_V18 = 30;
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/dx/int128.js
+var MIN, MAX, Int128;
+var init_int128 = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/dx/int128.js"() {
+    init_bigint_value();
+    init_bigint_parts();
+    init_int128_parts();
+    [MIN, MAX] = intRange(true, 128);
+    Int128 = class _Int128 extends BigIntValue {
+      static signed = true;
+      static bits = 128;
+      // Kept for parity with the legacy LargeInt-based class: callers range-check
+      // against these (`if (v > Int128.MAX_VALUE)`), and in JS a missing static
+      // would compare against `undefined` and silently pass.
+      static MIN_VALUE = MIN;
+      static MAX_VALUE = MAX;
+      // Reuse the generated `Int128Parts` schema — the wire shape is identical.
+      static schema = Int128Parts.schema;
+      toXdrObject() {
+        return bigIntTo128Parts(this.value, true);
+      }
+      toParts() {
+        return this.toXdrObject();
+      }
+      static fromXdrObject(wire) {
+        return new _Int128(partsTo128BigInt(wire, true));
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/dx/uint128.js
+var MIN2, MAX2, Uint128;
+var init_uint128 = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/dx/uint128.js"() {
+    init_bigint_value();
+    init_bigint_parts();
+    init_uint128_parts();
+    [MIN2, MAX2] = intRange(false, 128);
+    Uint128 = class _Uint128 extends BigIntValue {
+      static signed = false;
+      static bits = 128;
+      static MIN_VALUE = MIN2;
+      static MAX_VALUE = MAX2;
+      static schema = Uint128Parts.schema;
+      toXdrObject() {
+        return bigIntTo128Parts(this.value, false);
+      }
+      toParts() {
+        return this.toXdrObject();
+      }
+      static fromXdrObject(wire) {
+        return new _Uint128(partsTo128BigInt(wire, false));
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/dx/int256.js
+var MIN3, MAX3, Int256;
+var init_int256 = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/dx/int256.js"() {
+    init_bigint_value();
+    init_bigint_parts();
+    init_int256_parts();
+    [MIN3, MAX3] = intRange(true, 256);
+    Int256 = class _Int256 extends BigIntValue {
+      static signed = true;
+      static bits = 256;
+      static MIN_VALUE = MIN3;
+      static MAX_VALUE = MAX3;
+      static schema = Int256Parts.schema;
+      toXdrObject() {
+        return bigIntTo256Parts(this.value, true);
+      }
+      toParts() {
+        return this.toXdrObject();
+      }
+      static fromXdrObject(wire) {
+        return new _Int256(partsTo256BigInt(wire, true));
+      }
+    };
+  }
+});
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/dx/uint256.js
+var MIN4, MAX4, Uint256;
+var init_uint256 = __esm({
+  "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/dx/uint256.js"() {
+    init_bigint_value();
+    init_bigint_parts();
+    init_uint256_parts();
+    [MIN4, MAX4] = intRange(false, 256);
+    Uint256 = class _Uint256 extends BigIntValue {
+      static signed = false;
+      static bits = 256;
+      static MIN_VALUE = MIN4;
+      static MAX_VALUE = MAX4;
+      static schema = Uint256Parts.schema;
+      toXdrObject() {
+        return bigIntTo256Parts(this.value, false);
+      }
+      toParts() {
+        return this.toXdrObject();
+      }
+      static fromXdrObject(wire) {
+        return new _Uint256(partsTo256BigInt(wire, false));
+      }
+    };
+  }
+});
+
 // ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/util.js
+function expectUnionVariant(value, type) {
+  if (value.type !== type) {
+    throw new TypeError(
+      `Expected XDR variant '${type}', got '${value.type}' (${value.constructor.name})`
+    );
+  }
+  return value;
+}
 function isUnionVariant(value, type) {
   return value.type === type;
 }
@@ -31932,6 +36599,1091 @@ var init_util = __esm({
 });
 
 // ../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/index.js
+var xdr_exports = {};
+__export(xdr_exports, {
+  AUTH_MSG_FLAG_FLOW_CONTROL_BYTES_REQUESTED: () => AUTH_MSG_FLAG_FLOW_CONTROL_BYTES_REQUESTED,
+  AccountEntry: () => AccountEntry,
+  AccountEntryExt: () => AccountEntryExt,
+  AccountEntryExtV0: () => AccountEntryExtV0,
+  AccountEntryExtV1: () => AccountEntryExtV1,
+  AccountEntryExtensionV1: () => AccountEntryExtensionV1,
+  AccountEntryExtensionV1Ext: () => AccountEntryExtensionV1Ext,
+  AccountEntryExtensionV1ExtV0: () => AccountEntryExtensionV1ExtV0,
+  AccountEntryExtensionV1ExtV2: () => AccountEntryExtensionV1ExtV2,
+  AccountEntryExtensionV2: () => AccountEntryExtensionV2,
+  AccountEntryExtensionV2Ext: () => AccountEntryExtensionV2Ext,
+  AccountEntryExtensionV2ExtV0: () => AccountEntryExtensionV2ExtV0,
+  AccountEntryExtensionV2ExtV3: () => AccountEntryExtensionV2ExtV3,
+  AccountEntryExtensionV3: () => AccountEntryExtensionV3,
+  AccountFlags: () => AccountFlags,
+  AccountId: () => AccountId,
+  AccountMergeResult: () => AccountMergeResult,
+  AccountMergeResultCode: () => AccountMergeResultCode,
+  AccountMergeResultDestFull: () => AccountMergeResultDestFull,
+  AccountMergeResultHasSubEntries: () => AccountMergeResultHasSubEntries,
+  AccountMergeResultImmutableSet: () => AccountMergeResultImmutableSet,
+  AccountMergeResultIsSponsor: () => AccountMergeResultIsSponsor,
+  AccountMergeResultMalformed: () => AccountMergeResultMalformed,
+  AccountMergeResultNoAccount: () => AccountMergeResultNoAccount,
+  AccountMergeResultSeqnumTooFar: () => AccountMergeResultSeqnumTooFar,
+  AccountMergeResultSuccess: () => AccountMergeResultSuccess,
+  AllowTrustOp: () => AllowTrustOp,
+  AllowTrustResult: () => AllowTrustResult,
+  AllowTrustResultCantRevoke: () => AllowTrustResultCantRevoke,
+  AllowTrustResultCode: () => AllowTrustResultCode,
+  AllowTrustResultLowReserve: () => AllowTrustResultLowReserve,
+  AllowTrustResultMalformed: () => AllowTrustResultMalformed,
+  AllowTrustResultNoTrustLine: () => AllowTrustResultNoTrustLine,
+  AllowTrustResultSelfNotAllowed: () => AllowTrustResultSelfNotAllowed,
+  AllowTrustResultSuccess: () => AllowTrustResultSuccess,
+  AllowTrustResultTrustNotRequired: () => AllowTrustResultTrustNotRequired,
+  AlphaNum12: () => AlphaNum12,
+  AlphaNum4: () => AlphaNum4,
+  Asset: () => Asset$1,
+  AssetCode: () => AssetCode,
+  AssetCode12: () => AssetCode12,
+  AssetCode4: () => AssetCode4,
+  AssetCodeCreditAlphanum12: () => AssetCodeCreditAlphanum12,
+  AssetCodeCreditAlphanum4: () => AssetCodeCreditAlphanum4,
+  AssetCreditAlphanum12: () => AssetCreditAlphanum12,
+  AssetCreditAlphanum4: () => AssetCreditAlphanum4,
+  AssetNative: () => AssetNative,
+  AssetType: () => AssetType,
+  Auth: () => Auth,
+  AuthCert: () => AuthCert,
+  AuthenticatedMessage: () => AuthenticatedMessage,
+  AuthenticatedMessageV0: () => AuthenticatedMessageV0,
+  AuthenticatedMessageV0Arm: () => AuthenticatedMessageV0Arm,
+  BaseType: () => BaseType,
+  BeginSponsoringFutureReservesOp: () => BeginSponsoringFutureReservesOp,
+  BeginSponsoringFutureReservesResult: () => BeginSponsoringFutureReservesResult,
+  BeginSponsoringFutureReservesResultAlreadySponsored: () => BeginSponsoringFutureReservesResultAlreadySponsored,
+  BeginSponsoringFutureReservesResultCode: () => BeginSponsoringFutureReservesResultCode,
+  BeginSponsoringFutureReservesResultMalformed: () => BeginSponsoringFutureReservesResultMalformed,
+  BeginSponsoringFutureReservesResultRecursive: () => BeginSponsoringFutureReservesResultRecursive,
+  BeginSponsoringFutureReservesResultSuccess: () => BeginSponsoringFutureReservesResultSuccess,
+  BigIntValue: () => BigIntValue,
+  BinaryFuseFilterType: () => BinaryFuseFilterType,
+  BucketEntry: () => BucketEntry,
+  BucketEntryDeadentry: () => BucketEntryDeadentry,
+  BucketEntryInitentry: () => BucketEntryInitentry,
+  BucketEntryLiveentry: () => BucketEntryLiveentry,
+  BucketEntryMetaentry: () => BucketEntryMetaentry,
+  BucketEntryType: () => BucketEntryType,
+  BucketListType: () => BucketListType,
+  BucketMetadata: () => BucketMetadata,
+  BucketMetadataExt: () => BucketMetadataExt,
+  BucketMetadataExtBucketListType: () => BucketMetadataExtBucketListType,
+  BucketMetadataExtV0: () => BucketMetadataExtV0,
+  BumpSequenceOp: () => BumpSequenceOp,
+  BumpSequenceResult: () => BumpSequenceResult,
+  BumpSequenceResultBadSeq: () => BumpSequenceResultBadSeq,
+  BumpSequenceResultCode: () => BumpSequenceResultCode,
+  BumpSequenceResultSuccess: () => BumpSequenceResultSuccess,
+  BytesValue: () => BytesValue,
+  CONTRACT_COST_COUNT_LIMIT: () => CONTRACT_COST_COUNT_LIMIT,
+  ChangeTrustAsset: () => ChangeTrustAsset,
+  ChangeTrustAssetCreditAlphanum12: () => ChangeTrustAssetCreditAlphanum12,
+  ChangeTrustAssetCreditAlphanum4: () => ChangeTrustAssetCreditAlphanum4,
+  ChangeTrustAssetNative: () => ChangeTrustAssetNative,
+  ChangeTrustAssetPoolShare: () => ChangeTrustAssetPoolShare,
+  ChangeTrustOp: () => ChangeTrustOp,
+  ChangeTrustResult: () => ChangeTrustResult,
+  ChangeTrustResultCannotDelete: () => ChangeTrustResultCannotDelete,
+  ChangeTrustResultCode: () => ChangeTrustResultCode,
+  ChangeTrustResultInvalidLimit: () => ChangeTrustResultInvalidLimit,
+  ChangeTrustResultLowReserve: () => ChangeTrustResultLowReserve,
+  ChangeTrustResultMalformed: () => ChangeTrustResultMalformed,
+  ChangeTrustResultNoIssuer: () => ChangeTrustResultNoIssuer,
+  ChangeTrustResultNotAuthMaintainLiabilities: () => ChangeTrustResultNotAuthMaintainLiabilities,
+  ChangeTrustResultSelfNotAllowed: () => ChangeTrustResultSelfNotAllowed,
+  ChangeTrustResultSuccess: () => ChangeTrustResultSuccess,
+  ChangeTrustResultTrustLineMissing: () => ChangeTrustResultTrustLineMissing,
+  ClaimAtom: () => ClaimAtom,
+  ClaimAtomLiquidityPool: () => ClaimAtomLiquidityPool,
+  ClaimAtomOrderBook: () => ClaimAtomOrderBook,
+  ClaimAtomType: () => ClaimAtomType,
+  ClaimAtomV0: () => ClaimAtomV0,
+  ClaimClaimableBalanceOp: () => ClaimClaimableBalanceOp,
+  ClaimClaimableBalanceResult: () => ClaimClaimableBalanceResult,
+  ClaimClaimableBalanceResultCannotClaim: () => ClaimClaimableBalanceResultCannotClaim,
+  ClaimClaimableBalanceResultCode: () => ClaimClaimableBalanceResultCode,
+  ClaimClaimableBalanceResultDoesNotExist: () => ClaimClaimableBalanceResultDoesNotExist,
+  ClaimClaimableBalanceResultLineFull: () => ClaimClaimableBalanceResultLineFull,
+  ClaimClaimableBalanceResultNoTrust: () => ClaimClaimableBalanceResultNoTrust,
+  ClaimClaimableBalanceResultNotAuthorized: () => ClaimClaimableBalanceResultNotAuthorized,
+  ClaimClaimableBalanceResultSuccess: () => ClaimClaimableBalanceResultSuccess,
+  ClaimClaimableBalanceResultTrustlineFrozen: () => ClaimClaimableBalanceResultTrustlineFrozen,
+  ClaimLiquidityAtom: () => ClaimLiquidityAtom,
+  ClaimOfferAtom: () => ClaimOfferAtom,
+  ClaimOfferAtomV0: () => ClaimOfferAtomV0,
+  ClaimPredicate: () => ClaimPredicate,
+  ClaimPredicateAnd: () => ClaimPredicateAnd,
+  ClaimPredicateBeforeAbsoluteTime: () => ClaimPredicateBeforeAbsoluteTime,
+  ClaimPredicateBeforeRelativeTime: () => ClaimPredicateBeforeRelativeTime,
+  ClaimPredicateNot: () => ClaimPredicateNot,
+  ClaimPredicateOr: () => ClaimPredicateOr,
+  ClaimPredicateType: () => ClaimPredicateType,
+  ClaimPredicateUnconditional: () => ClaimPredicateUnconditional,
+  ClaimableBalanceEntry: () => ClaimableBalanceEntry,
+  ClaimableBalanceEntryExt: () => ClaimableBalanceEntryExt,
+  ClaimableBalanceEntryExtV0: () => ClaimableBalanceEntryExtV0,
+  ClaimableBalanceEntryExtV1: () => ClaimableBalanceEntryExtV1,
+  ClaimableBalanceEntryExtensionV1: () => ClaimableBalanceEntryExtensionV1,
+  ClaimableBalanceEntryExtensionV1Ext: () => ClaimableBalanceEntryExtensionV1Ext,
+  ClaimableBalanceEntryExtensionV1ExtV0: () => ClaimableBalanceEntryExtensionV1ExtV0,
+  ClaimableBalanceFlags: () => ClaimableBalanceFlags,
+  ClaimableBalanceId: () => ClaimableBalanceId,
+  ClaimableBalanceIdType: () => ClaimableBalanceIdType,
+  ClaimableBalanceIdV0: () => ClaimableBalanceIdV0,
+  Claimant: () => Claimant$1,
+  ClaimantType: () => ClaimantType,
+  ClaimantV0: () => ClaimantV0,
+  ClaimantV0Arm: () => ClaimantV0Arm,
+  ClawbackClaimableBalanceOp: () => ClawbackClaimableBalanceOp,
+  ClawbackClaimableBalanceResult: () => ClawbackClaimableBalanceResult,
+  ClawbackClaimableBalanceResultCode: () => ClawbackClaimableBalanceResultCode,
+  ClawbackClaimableBalanceResultDoesNotExist: () => ClawbackClaimableBalanceResultDoesNotExist,
+  ClawbackClaimableBalanceResultNotClawbackEnabled: () => ClawbackClaimableBalanceResultNotClawbackEnabled,
+  ClawbackClaimableBalanceResultNotIssuer: () => ClawbackClaimableBalanceResultNotIssuer,
+  ClawbackClaimableBalanceResultSuccess: () => ClawbackClaimableBalanceResultSuccess,
+  ClawbackOp: () => ClawbackOp,
+  ClawbackResult: () => ClawbackResult,
+  ClawbackResultCode: () => ClawbackResultCode,
+  ClawbackResultMalformed: () => ClawbackResultMalformed,
+  ClawbackResultNoTrust: () => ClawbackResultNoTrust,
+  ClawbackResultNotClawbackEnabled: () => ClawbackResultNotClawbackEnabled,
+  ClawbackResultSuccess: () => ClawbackResultSuccess,
+  ClawbackResultUnderfunded: () => ClawbackResultUnderfunded,
+  ConfigSettingContractBandwidthV0: () => ConfigSettingContractBandwidthV0,
+  ConfigSettingContractComputeV0: () => ConfigSettingContractComputeV0,
+  ConfigSettingContractEventsV0: () => ConfigSettingContractEventsV0,
+  ConfigSettingContractExecutionLanesV0: () => ConfigSettingContractExecutionLanesV0,
+  ConfigSettingContractHistoricalDataV0: () => ConfigSettingContractHistoricalDataV0,
+  ConfigSettingContractLedgerCostExtV0: () => ConfigSettingContractLedgerCostExtV0,
+  ConfigSettingContractLedgerCostV0: () => ConfigSettingContractLedgerCostV0,
+  ConfigSettingContractParallelComputeV0: () => ConfigSettingContractParallelComputeV0,
+  ConfigSettingEntry: () => ConfigSettingEntry,
+  ConfigSettingEntryContractBandwidthV0: () => ConfigSettingEntryContractBandwidthV0,
+  ConfigSettingEntryContractComputeV0: () => ConfigSettingEntryContractComputeV0,
+  ConfigSettingEntryContractCostParamsCpuInstructions: () => ConfigSettingEntryContractCostParamsCpuInstructions,
+  ConfigSettingEntryContractCostParamsMemoryBytes: () => ConfigSettingEntryContractCostParamsMemoryBytes,
+  ConfigSettingEntryContractDataEntrySizeBytes: () => ConfigSettingEntryContractDataEntrySizeBytes,
+  ConfigSettingEntryContractDataKeySizeBytes: () => ConfigSettingEntryContractDataKeySizeBytes,
+  ConfigSettingEntryContractEventsV0: () => ConfigSettingEntryContractEventsV0,
+  ConfigSettingEntryContractExecutionLanes: () => ConfigSettingEntryContractExecutionLanes,
+  ConfigSettingEntryContractHistoricalDataV0: () => ConfigSettingEntryContractHistoricalDataV0,
+  ConfigSettingEntryContractLedgerCostExtV0: () => ConfigSettingEntryContractLedgerCostExtV0,
+  ConfigSettingEntryContractLedgerCostV0: () => ConfigSettingEntryContractLedgerCostV0,
+  ConfigSettingEntryContractMaxSizeBytes: () => ConfigSettingEntryContractMaxSizeBytes,
+  ConfigSettingEntryContractParallelComputeV0: () => ConfigSettingEntryContractParallelComputeV0,
+  ConfigSettingEntryEvictionIterator: () => ConfigSettingEntryEvictionIterator,
+  ConfigSettingEntryFreezeBypassTxs: () => ConfigSettingEntryFreezeBypassTxs,
+  ConfigSettingEntryFreezeBypassTxsDelta: () => ConfigSettingEntryFreezeBypassTxsDelta,
+  ConfigSettingEntryFrozenLedgerKeys: () => ConfigSettingEntryFrozenLedgerKeys,
+  ConfigSettingEntryFrozenLedgerKeysDelta: () => ConfigSettingEntryFrozenLedgerKeysDelta,
+  ConfigSettingEntryLiveSorobanStateSizeWindow: () => ConfigSettingEntryLiveSorobanStateSizeWindow,
+  ConfigSettingEntryScpTiming: () => ConfigSettingEntryScpTiming,
+  ConfigSettingEntryStateArchival: () => ConfigSettingEntryStateArchival,
+  ConfigSettingId: () => ConfigSettingId,
+  ConfigSettingScpTiming: () => ConfigSettingScpTiming,
+  ConfigUpgradeSet: () => ConfigUpgradeSet,
+  ConfigUpgradeSetKey: () => ConfigUpgradeSetKey,
+  ContractCodeCostInputs: () => ContractCodeCostInputs,
+  ContractCodeEntry: () => ContractCodeEntry,
+  ContractCodeEntryExt: () => ContractCodeEntryExt,
+  ContractCodeEntryExtV0: () => ContractCodeEntryExtV0,
+  ContractCodeEntryExtV1: () => ContractCodeEntryExtV1,
+  ContractCodeEntryV1: () => ContractCodeEntryV1,
+  ContractCostParamEntry: () => ContractCostParamEntry,
+  ContractCostType: () => ContractCostType,
+  ContractDataDurability: () => ContractDataDurability,
+  ContractDataEntry: () => ContractDataEntry,
+  ContractEvent: () => ContractEvent,
+  ContractEventBody: () => ContractEventBody,
+  ContractEventBodyV0: () => ContractEventBodyV0,
+  ContractEventType: () => ContractEventType,
+  ContractEventV0: () => ContractEventV0,
+  ContractExecutable: () => ContractExecutable,
+  ContractExecutableExternalRef: () => ContractExecutableExternalRef,
+  ContractExecutableExternalRefArm: () => ContractExecutableExternalRefArm,
+  ContractExecutableStellarAsset: () => ContractExecutableStellarAsset,
+  ContractExecutableType: () => ContractExecutableType,
+  ContractExecutableWasm: () => ContractExecutableWasm,
+  ContractId: () => ContractId,
+  ContractIdPreimage: () => ContractIdPreimage,
+  ContractIdPreimageAddress: () => ContractIdPreimageAddress,
+  ContractIdPreimageAsset: () => ContractIdPreimageAsset,
+  ContractIdPreimageFromAddress: () => ContractIdPreimageFromAddress,
+  ContractIdPreimageType: () => ContractIdPreimageType,
+  CreateAccountOp: () => CreateAccountOp,
+  CreateAccountResult: () => CreateAccountResult,
+  CreateAccountResultAlreadyExist: () => CreateAccountResultAlreadyExist,
+  CreateAccountResultCode: () => CreateAccountResultCode,
+  CreateAccountResultLowReserve: () => CreateAccountResultLowReserve,
+  CreateAccountResultMalformed: () => CreateAccountResultMalformed,
+  CreateAccountResultSuccess: () => CreateAccountResultSuccess,
+  CreateAccountResultUnderfunded: () => CreateAccountResultUnderfunded,
+  CreateClaimableBalanceOp: () => CreateClaimableBalanceOp,
+  CreateClaimableBalanceResult: () => CreateClaimableBalanceResult,
+  CreateClaimableBalanceResultCode: () => CreateClaimableBalanceResultCode,
+  CreateClaimableBalanceResultLowReserve: () => CreateClaimableBalanceResultLowReserve,
+  CreateClaimableBalanceResultMalformed: () => CreateClaimableBalanceResultMalformed,
+  CreateClaimableBalanceResultNoTrust: () => CreateClaimableBalanceResultNoTrust,
+  CreateClaimableBalanceResultNotAuthorized: () => CreateClaimableBalanceResultNotAuthorized,
+  CreateClaimableBalanceResultSuccess: () => CreateClaimableBalanceResultSuccess,
+  CreateClaimableBalanceResultUnderfunded: () => CreateClaimableBalanceResultUnderfunded,
+  CreateContractArgs: () => CreateContractArgs,
+  CreateContractArgsV2: () => CreateContractArgsV2,
+  CreatePassiveSellOfferOp: () => CreatePassiveSellOfferOp,
+  CryptoKeyType: () => CryptoKeyType,
+  Curve25519Public: () => Curve25519Public,
+  Curve25519Secret: () => Curve25519Secret,
+  DataEntry: () => DataEntry,
+  DataEntryExt: () => DataEntryExt,
+  DataEntryExtV0: () => DataEntryExtV0,
+  DataValue: () => DataValue,
+  DecoratedSignature: () => DecoratedSignature,
+  DiagnosticEvent: () => DiagnosticEvent,
+  DontHave: () => DontHave,
+  EncodedLedgerKey: () => EncodedLedgerKey,
+  EncryptedBody: () => EncryptedBody,
+  EndSponsoringFutureReservesResult: () => EndSponsoringFutureReservesResult,
+  EndSponsoringFutureReservesResultCode: () => EndSponsoringFutureReservesResultCode,
+  EndSponsoringFutureReservesResultNotSponsored: () => EndSponsoringFutureReservesResultNotSponsored,
+  EndSponsoringFutureReservesResultSuccess: () => EndSponsoringFutureReservesResultSuccess,
+  EnumValue: () => EnumValue,
+  EnvelopeType: () => EnvelopeType,
+  Error: () => Error2,
+  ErrorCode: () => ErrorCode,
+  EvictionIterator: () => EvictionIterator,
+  ExtendFootprintTtlOp: () => ExtendFootprintTtlOp,
+  ExtendFootprintTtlResult: () => ExtendFootprintTtlResult,
+  ExtendFootprintTtlResultCode: () => ExtendFootprintTtlResultCode,
+  ExtendFootprintTtlResultInsufficientRefundableFee: () => ExtendFootprintTtlResultInsufficientRefundableFee,
+  ExtendFootprintTtlResultMalformed: () => ExtendFootprintTtlResultMalformed,
+  ExtendFootprintTtlResultResourceLimitExceeded: () => ExtendFootprintTtlResultResourceLimitExceeded,
+  ExtendFootprintTtlResultSuccess: () => ExtendFootprintTtlResultSuccess,
+  ExtensionPoint: () => ExtensionPoint,
+  ExtensionPointV0: () => ExtensionPointV0,
+  FeeBumpTransaction: () => FeeBumpTransaction$1,
+  FeeBumpTransactionEnvelope: () => FeeBumpTransactionEnvelope,
+  FeeBumpTransactionExt: () => FeeBumpTransactionExt,
+  FeeBumpTransactionExtV0: () => FeeBumpTransactionExtV0,
+  FeeBumpTransactionInnerTx: () => FeeBumpTransactionInnerTx,
+  FeeBumpTransactionInnerTxTx: () => FeeBumpTransactionInnerTxTx,
+  FloodAdvert: () => FloodAdvert,
+  FloodDemand: () => FloodDemand,
+  FreezeBypassTxs: () => FreezeBypassTxs,
+  FreezeBypassTxsDelta: () => FreezeBypassTxsDelta,
+  FrozenLedgerKeys: () => FrozenLedgerKeys,
+  FrozenLedgerKeysDelta: () => FrozenLedgerKeysDelta,
+  GeneralizedTransactionSet: () => GeneralizedTransactionSet,
+  GeneralizedTransactionSetV1TxSet: () => GeneralizedTransactionSetV1TxSet,
+  Hash: () => Hash,
+  HashIdPreimage: () => HashIdPreimage,
+  HashIdPreimageContractId: () => HashIdPreimageContractId,
+  HashIdPreimageContractIdArm: () => HashIdPreimageContractIdArm,
+  HashIdPreimageOpId: () => HashIdPreimageOpId,
+  HashIdPreimageOperationId: () => HashIdPreimageOperationId,
+  HashIdPreimagePoolRevokeOpId: () => HashIdPreimagePoolRevokeOpId,
+  HashIdPreimageRevokeId: () => HashIdPreimageRevokeId,
+  HashIdPreimageSorobanAuthorization: () => HashIdPreimageSorobanAuthorization,
+  HashIdPreimageSorobanAuthorizationArm: () => HashIdPreimageSorobanAuthorizationArm,
+  HashIdPreimageSorobanAuthorizationWithAddress: () => HashIdPreimageSorobanAuthorizationWithAddress,
+  HashIdPreimageSorobanAuthorizationWithAddressArm: () => HashIdPreimageSorobanAuthorizationWithAddressArm,
+  Hello: () => Hello,
+  HmacSha256Key: () => HmacSha256Key,
+  HmacSha256Mac: () => HmacSha256Mac,
+  HostFunction: () => HostFunction,
+  HostFunctionCreateContract: () => HostFunctionCreateContract,
+  HostFunctionCreateContractV2: () => HostFunctionCreateContractV2,
+  HostFunctionInvokeContract: () => HostFunctionInvokeContract,
+  HostFunctionType: () => HostFunctionType,
+  HostFunctionUploadContractWasm: () => HostFunctionUploadContractWasm,
+  HotArchiveBucketEntry: () => HotArchiveBucketEntry,
+  HotArchiveBucketEntryArchived: () => HotArchiveBucketEntryArchived,
+  HotArchiveBucketEntryLive: () => HotArchiveBucketEntryLive,
+  HotArchiveBucketEntryMetaentry: () => HotArchiveBucketEntryMetaentry,
+  HotArchiveBucketEntryType: () => HotArchiveBucketEntryType,
+  InflationPayout: () => InflationPayout,
+  InflationResult: () => InflationResult,
+  InflationResultCode: () => InflationResultCode,
+  InflationResultNotTime: () => InflationResultNotTime,
+  InflationResultSuccess: () => InflationResultSuccess,
+  InnerTransactionResult: () => InnerTransactionResult,
+  InnerTransactionResultExt: () => InnerTransactionResultExt,
+  InnerTransactionResultExtV0: () => InnerTransactionResultExtV0,
+  InnerTransactionResultPair: () => InnerTransactionResultPair,
+  InnerTransactionResultResult: () => InnerTransactionResultResult,
+  InnerTransactionResultResultTxBadAuth: () => InnerTransactionResultResultTxBadAuth,
+  InnerTransactionResultResultTxBadAuthExtra: () => InnerTransactionResultResultTxBadAuthExtra,
+  InnerTransactionResultResultTxBadMinSeqAgeOrGap: () => InnerTransactionResultResultTxBadMinSeqAgeOrGap,
+  InnerTransactionResultResultTxBadSeq: () => InnerTransactionResultResultTxBadSeq,
+  InnerTransactionResultResultTxBadSponsorship: () => InnerTransactionResultResultTxBadSponsorship,
+  InnerTransactionResultResultTxFailed: () => InnerTransactionResultResultTxFailed,
+  InnerTransactionResultResultTxFrozenKeyAccessed: () => InnerTransactionResultResultTxFrozenKeyAccessed,
+  InnerTransactionResultResultTxInsufficientBalance: () => InnerTransactionResultResultTxInsufficientBalance,
+  InnerTransactionResultResultTxInsufficientFee: () => InnerTransactionResultResultTxInsufficientFee,
+  InnerTransactionResultResultTxInternalError: () => InnerTransactionResultResultTxInternalError,
+  InnerTransactionResultResultTxMalformed: () => InnerTransactionResultResultTxMalformed,
+  InnerTransactionResultResultTxMissingOperation: () => InnerTransactionResultResultTxMissingOperation,
+  InnerTransactionResultResultTxNoAccount: () => InnerTransactionResultResultTxNoAccount,
+  InnerTransactionResultResultTxNotSupported: () => InnerTransactionResultResultTxNotSupported,
+  InnerTransactionResultResultTxSorobanInvalid: () => InnerTransactionResultResultTxSorobanInvalid,
+  InnerTransactionResultResultTxSuccess: () => InnerTransactionResultResultTxSuccess,
+  InnerTransactionResultResultTxTooEarly: () => InnerTransactionResultResultTxTooEarly,
+  InnerTransactionResultResultTxTooLate: () => InnerTransactionResultResultTxTooLate,
+  Int128: () => Int128,
+  Int128Parts: () => Int128Parts,
+  Int256: () => Int256,
+  Int256Parts: () => Int256Parts,
+  Int32: () => Int32,
+  Int64: () => Int64,
+  InvokeContractArgs: () => InvokeContractArgs,
+  InvokeHostFunctionOp: () => InvokeHostFunctionOp,
+  InvokeHostFunctionResult: () => InvokeHostFunctionResult,
+  InvokeHostFunctionResultCode: () => InvokeHostFunctionResultCode,
+  InvokeHostFunctionResultEntryArchived: () => InvokeHostFunctionResultEntryArchived,
+  InvokeHostFunctionResultInsufficientRefundableFee: () => InvokeHostFunctionResultInsufficientRefundableFee,
+  InvokeHostFunctionResultMalformed: () => InvokeHostFunctionResultMalformed,
+  InvokeHostFunctionResultResourceLimitExceeded: () => InvokeHostFunctionResultResourceLimitExceeded,
+  InvokeHostFunctionResultSuccess: () => InvokeHostFunctionResultSuccess,
+  InvokeHostFunctionResultTrapped: () => InvokeHostFunctionResultTrapped,
+  InvokeHostFunctionSuccessPreImage: () => InvokeHostFunctionSuccessPreImage,
+  IpAddrType: () => IpAddrType,
+  LIQUIDITY_POOL_FEE_V18: () => LIQUIDITY_POOL_FEE_V18,
+  LedgerBounds: () => LedgerBounds,
+  LedgerCloseMeta: () => LedgerCloseMeta,
+  LedgerCloseMetaBatch: () => LedgerCloseMetaBatch,
+  LedgerCloseMetaExt: () => LedgerCloseMetaExt,
+  LedgerCloseMetaExtV0: () => LedgerCloseMetaExtV0,
+  LedgerCloseMetaExtV1: () => LedgerCloseMetaExtV1,
+  LedgerCloseMetaExtV1Arm: () => LedgerCloseMetaExtV1Arm,
+  LedgerCloseMetaV0: () => LedgerCloseMetaV0,
+  LedgerCloseMetaV0Arm: () => LedgerCloseMetaV0Arm,
+  LedgerCloseMetaV1: () => LedgerCloseMetaV1,
+  LedgerCloseMetaV1Arm: () => LedgerCloseMetaV1Arm,
+  LedgerCloseMetaV2: () => LedgerCloseMetaV2,
+  LedgerCloseMetaV2Arm: () => LedgerCloseMetaV2Arm,
+  LedgerCloseValueSignature: () => LedgerCloseValueSignature,
+  LedgerEntry: () => LedgerEntry,
+  LedgerEntryChange: () => LedgerEntryChange,
+  LedgerEntryChangeCreated: () => LedgerEntryChangeCreated,
+  LedgerEntryChangeRemoved: () => LedgerEntryChangeRemoved,
+  LedgerEntryChangeRestored: () => LedgerEntryChangeRestored,
+  LedgerEntryChangeState: () => LedgerEntryChangeState,
+  LedgerEntryChangeType: () => LedgerEntryChangeType,
+  LedgerEntryChangeUpdated: () => LedgerEntryChangeUpdated,
+  LedgerEntryData: () => LedgerEntryData,
+  LedgerEntryDataAccount: () => LedgerEntryDataAccount,
+  LedgerEntryDataClaimableBalance: () => LedgerEntryDataClaimableBalance,
+  LedgerEntryDataConfigSetting: () => LedgerEntryDataConfigSetting,
+  LedgerEntryDataContractCode: () => LedgerEntryDataContractCode,
+  LedgerEntryDataContractData: () => LedgerEntryDataContractData,
+  LedgerEntryDataData: () => LedgerEntryDataData,
+  LedgerEntryDataLiquidityPool: () => LedgerEntryDataLiquidityPool,
+  LedgerEntryDataOffer: () => LedgerEntryDataOffer,
+  LedgerEntryDataTrustline: () => LedgerEntryDataTrustline,
+  LedgerEntryDataTtl: () => LedgerEntryDataTtl,
+  LedgerEntryExt: () => LedgerEntryExt,
+  LedgerEntryExtV0: () => LedgerEntryExtV0,
+  LedgerEntryExtV1: () => LedgerEntryExtV1,
+  LedgerEntryExtensionV1: () => LedgerEntryExtensionV1,
+  LedgerEntryExtensionV1Ext: () => LedgerEntryExtensionV1Ext,
+  LedgerEntryExtensionV1ExtV0: () => LedgerEntryExtensionV1ExtV0,
+  LedgerEntryType: () => LedgerEntryType,
+  LedgerFootprint: () => LedgerFootprint,
+  LedgerHeader: () => LedgerHeader,
+  LedgerHeaderExt: () => LedgerHeaderExt,
+  LedgerHeaderExtV0: () => LedgerHeaderExtV0,
+  LedgerHeaderExtV1: () => LedgerHeaderExtV1,
+  LedgerHeaderExtensionV1: () => LedgerHeaderExtensionV1,
+  LedgerHeaderExtensionV1Ext: () => LedgerHeaderExtensionV1Ext,
+  LedgerHeaderExtensionV1ExtV0: () => LedgerHeaderExtensionV1ExtV0,
+  LedgerHeaderFlags: () => LedgerHeaderFlags,
+  LedgerHeaderHistoryEntry: () => LedgerHeaderHistoryEntry,
+  LedgerHeaderHistoryEntryExt: () => LedgerHeaderHistoryEntryExt,
+  LedgerHeaderHistoryEntryExtV0: () => LedgerHeaderHistoryEntryExtV0,
+  LedgerKey: () => LedgerKey,
+  LedgerKeyAccount: () => LedgerKeyAccount,
+  LedgerKeyAccountArm: () => LedgerKeyAccountArm,
+  LedgerKeyClaimableBalance: () => LedgerKeyClaimableBalance,
+  LedgerKeyClaimableBalanceArm: () => LedgerKeyClaimableBalanceArm,
+  LedgerKeyConfigSetting: () => LedgerKeyConfigSetting,
+  LedgerKeyConfigSettingArm: () => LedgerKeyConfigSettingArm,
+  LedgerKeyContractCode: () => LedgerKeyContractCode,
+  LedgerKeyContractCodeArm: () => LedgerKeyContractCodeArm,
+  LedgerKeyContractData: () => LedgerKeyContractData,
+  LedgerKeyContractDataArm: () => LedgerKeyContractDataArm,
+  LedgerKeyData: () => LedgerKeyData,
+  LedgerKeyDataArm: () => LedgerKeyDataArm,
+  LedgerKeyLiquidityPool: () => LedgerKeyLiquidityPool,
+  LedgerKeyLiquidityPoolArm: () => LedgerKeyLiquidityPoolArm,
+  LedgerKeyOffer: () => LedgerKeyOffer,
+  LedgerKeyOfferArm: () => LedgerKeyOfferArm,
+  LedgerKeyTrustLine: () => LedgerKeyTrustLine,
+  LedgerKeyTrustline: () => LedgerKeyTrustline,
+  LedgerKeyTtl: () => LedgerKeyTtl,
+  LedgerKeyTtlArm: () => LedgerKeyTtlArm,
+  LedgerScpMessages: () => LedgerScpMessages,
+  LedgerUpgrade: () => LedgerUpgrade,
+  LedgerUpgradeBaseFee: () => LedgerUpgradeBaseFee,
+  LedgerUpgradeBaseReserve: () => LedgerUpgradeBaseReserve,
+  LedgerUpgradeConfig: () => LedgerUpgradeConfig,
+  LedgerUpgradeFlags: () => LedgerUpgradeFlags,
+  LedgerUpgradeMaxSorobanTxSetSize: () => LedgerUpgradeMaxSorobanTxSetSize,
+  LedgerUpgradeMaxTxSetSize: () => LedgerUpgradeMaxTxSetSize,
+  LedgerUpgradeType: () => LedgerUpgradeType,
+  LedgerUpgradeVersion: () => LedgerUpgradeVersion,
+  Liabilities: () => Liabilities,
+  LiquidityPoolConstantProductParameters: () => LiquidityPoolConstantProductParameters,
+  LiquidityPoolDepositOp: () => LiquidityPoolDepositOp,
+  LiquidityPoolDepositResult: () => LiquidityPoolDepositResult,
+  LiquidityPoolDepositResultBadPrice: () => LiquidityPoolDepositResultBadPrice,
+  LiquidityPoolDepositResultCode: () => LiquidityPoolDepositResultCode,
+  LiquidityPoolDepositResultLineFull: () => LiquidityPoolDepositResultLineFull,
+  LiquidityPoolDepositResultMalformed: () => LiquidityPoolDepositResultMalformed,
+  LiquidityPoolDepositResultNoTrust: () => LiquidityPoolDepositResultNoTrust,
+  LiquidityPoolDepositResultNotAuthorized: () => LiquidityPoolDepositResultNotAuthorized,
+  LiquidityPoolDepositResultPoolFull: () => LiquidityPoolDepositResultPoolFull,
+  LiquidityPoolDepositResultSuccess: () => LiquidityPoolDepositResultSuccess,
+  LiquidityPoolDepositResultTrustlineFrozen: () => LiquidityPoolDepositResultTrustlineFrozen,
+  LiquidityPoolDepositResultUnderfunded: () => LiquidityPoolDepositResultUnderfunded,
+  LiquidityPoolEntry: () => LiquidityPoolEntry,
+  LiquidityPoolEntryBody: () => LiquidityPoolEntryBody,
+  LiquidityPoolEntryBodyLiquidityPoolConstantProduct: () => LiquidityPoolEntryBodyLiquidityPoolConstantProduct,
+  LiquidityPoolEntryConstantProduct: () => LiquidityPoolEntryConstantProduct,
+  LiquidityPoolParameters: () => LiquidityPoolParameters,
+  LiquidityPoolParametersLiquidityPoolConstantProduct: () => LiquidityPoolParametersLiquidityPoolConstantProduct,
+  LiquidityPoolType: () => LiquidityPoolType,
+  LiquidityPoolWithdrawOp: () => LiquidityPoolWithdrawOp,
+  LiquidityPoolWithdrawResult: () => LiquidityPoolWithdrawResult,
+  LiquidityPoolWithdrawResultCode: () => LiquidityPoolWithdrawResultCode,
+  LiquidityPoolWithdrawResultLineFull: () => LiquidityPoolWithdrawResultLineFull,
+  LiquidityPoolWithdrawResultMalformed: () => LiquidityPoolWithdrawResultMalformed,
+  LiquidityPoolWithdrawResultNoTrust: () => LiquidityPoolWithdrawResultNoTrust,
+  LiquidityPoolWithdrawResultSuccess: () => LiquidityPoolWithdrawResultSuccess,
+  LiquidityPoolWithdrawResultTrustlineFrozen: () => LiquidityPoolWithdrawResultTrustlineFrozen,
+  LiquidityPoolWithdrawResultUnderMinimum: () => LiquidityPoolWithdrawResultUnderMinimum,
+  LiquidityPoolWithdrawResultUnderfunded: () => LiquidityPoolWithdrawResultUnderfunded,
+  MASK_ACCOUNT_FLAGS: () => MASK_ACCOUNT_FLAGS,
+  MASK_ACCOUNT_FLAGS_V17: () => MASK_ACCOUNT_FLAGS_V17,
+  MASK_CLAIMABLE_BALANCE_FLAGS: () => MASK_CLAIMABLE_BALANCE_FLAGS,
+  MASK_LEDGER_HEADER_FLAGS: () => MASK_LEDGER_HEADER_FLAGS,
+  MASK_OFFERENTRY_FLAGS: () => MASK_OFFERENTRY_FLAGS,
+  MASK_TRUSTLINE_FLAGS: () => MASK_TRUSTLINE_FLAGS,
+  MASK_TRUSTLINE_FLAGS_V13: () => MASK_TRUSTLINE_FLAGS_V13,
+  MASK_TRUSTLINE_FLAGS_V17: () => MASK_TRUSTLINE_FLAGS_V17,
+  MAX_OPS_PER_TX: () => MAX_OPS_PER_TX,
+  MAX_SIGNERS: () => MAX_SIGNERS,
+  ManageBuyOfferOp: () => ManageBuyOfferOp,
+  ManageBuyOfferResult: () => ManageBuyOfferResult,
+  ManageBuyOfferResultBuyNoIssuer: () => ManageBuyOfferResultBuyNoIssuer,
+  ManageBuyOfferResultBuyNoTrust: () => ManageBuyOfferResultBuyNoTrust,
+  ManageBuyOfferResultBuyNotAuthorized: () => ManageBuyOfferResultBuyNotAuthorized,
+  ManageBuyOfferResultCode: () => ManageBuyOfferResultCode,
+  ManageBuyOfferResultCrossSelf: () => ManageBuyOfferResultCrossSelf,
+  ManageBuyOfferResultLineFull: () => ManageBuyOfferResultLineFull,
+  ManageBuyOfferResultLowReserve: () => ManageBuyOfferResultLowReserve,
+  ManageBuyOfferResultMalformed: () => ManageBuyOfferResultMalformed,
+  ManageBuyOfferResultNotFound: () => ManageBuyOfferResultNotFound,
+  ManageBuyOfferResultSellNoIssuer: () => ManageBuyOfferResultSellNoIssuer,
+  ManageBuyOfferResultSellNoTrust: () => ManageBuyOfferResultSellNoTrust,
+  ManageBuyOfferResultSellNotAuthorized: () => ManageBuyOfferResultSellNotAuthorized,
+  ManageBuyOfferResultSuccess: () => ManageBuyOfferResultSuccess,
+  ManageBuyOfferResultUnderfunded: () => ManageBuyOfferResultUnderfunded,
+  ManageDataOp: () => ManageDataOp,
+  ManageDataResult: () => ManageDataResult,
+  ManageDataResultCode: () => ManageDataResultCode,
+  ManageDataResultInvalidName: () => ManageDataResultInvalidName,
+  ManageDataResultLowReserve: () => ManageDataResultLowReserve,
+  ManageDataResultNameNotFound: () => ManageDataResultNameNotFound,
+  ManageDataResultNotSupportedYet: () => ManageDataResultNotSupportedYet,
+  ManageDataResultSuccess: () => ManageDataResultSuccess,
+  ManageOfferEffect: () => ManageOfferEffect,
+  ManageOfferSuccessResult: () => ManageOfferSuccessResult,
+  ManageOfferSuccessResultOffer: () => ManageOfferSuccessResultOffer,
+  ManageOfferSuccessResultOfferCreated: () => ManageOfferSuccessResultOfferCreated,
+  ManageOfferSuccessResultOfferDeleted: () => ManageOfferSuccessResultOfferDeleted,
+  ManageOfferSuccessResultOfferUpdated: () => ManageOfferSuccessResultOfferUpdated,
+  ManageSellOfferOp: () => ManageSellOfferOp,
+  ManageSellOfferResult: () => ManageSellOfferResult,
+  ManageSellOfferResultBuyNoIssuer: () => ManageSellOfferResultBuyNoIssuer,
+  ManageSellOfferResultBuyNoTrust: () => ManageSellOfferResultBuyNoTrust,
+  ManageSellOfferResultBuyNotAuthorized: () => ManageSellOfferResultBuyNotAuthorized,
+  ManageSellOfferResultCode: () => ManageSellOfferResultCode,
+  ManageSellOfferResultCrossSelf: () => ManageSellOfferResultCrossSelf,
+  ManageSellOfferResultLineFull: () => ManageSellOfferResultLineFull,
+  ManageSellOfferResultLowReserve: () => ManageSellOfferResultLowReserve,
+  ManageSellOfferResultMalformed: () => ManageSellOfferResultMalformed,
+  ManageSellOfferResultNotFound: () => ManageSellOfferResultNotFound,
+  ManageSellOfferResultSellNoIssuer: () => ManageSellOfferResultSellNoIssuer,
+  ManageSellOfferResultSellNoTrust: () => ManageSellOfferResultSellNoTrust,
+  ManageSellOfferResultSellNotAuthorized: () => ManageSellOfferResultSellNotAuthorized,
+  ManageSellOfferResultSuccess: () => ManageSellOfferResultSuccess,
+  ManageSellOfferResultUnderfunded: () => ManageSellOfferResultUnderfunded,
+  Memo: () => Memo$1,
+  MemoHash: () => MemoHash,
+  MemoId: () => MemoId,
+  MemoNone: () => MemoNone,
+  MemoReturn: () => MemoReturn,
+  MemoText: () => MemoText,
+  MemoType: () => MemoType,
+  MessageType: () => MessageType,
+  MuxedAccount: () => MuxedAccount,
+  MuxedAccountEd25519: () => MuxedAccountEd25519,
+  MuxedAccountMed25519: () => MuxedAccountMed25519,
+  MuxedAccountMuxedEd25519: () => MuxedAccountMuxedEd25519,
+  MuxedContract: () => MuxedContract,
+  MuxedEd25519Account: () => MuxedEd25519Account,
+  NodeId: () => NodeId,
+  OfferEntry: () => OfferEntry,
+  OfferEntryExt: () => OfferEntryExt,
+  OfferEntryExtV0: () => OfferEntryExtV0,
+  OfferEntryFlags: () => OfferEntryFlags,
+  Operation: () => Operation,
+  OperationBody: () => OperationBody,
+  OperationBodyAccountMerge: () => OperationBodyAccountMerge,
+  OperationBodyAllowTrust: () => OperationBodyAllowTrust,
+  OperationBodyBeginSponsoringFutureReserves: () => OperationBodyBeginSponsoringFutureReserves,
+  OperationBodyBumpSequence: () => OperationBodyBumpSequence,
+  OperationBodyChangeTrust: () => OperationBodyChangeTrust,
+  OperationBodyClaimClaimableBalance: () => OperationBodyClaimClaimableBalance,
+  OperationBodyClawback: () => OperationBodyClawback,
+  OperationBodyClawbackClaimableBalance: () => OperationBodyClawbackClaimableBalance,
+  OperationBodyCreateAccount: () => OperationBodyCreateAccount,
+  OperationBodyCreateClaimableBalance: () => OperationBodyCreateClaimableBalance,
+  OperationBodyCreatePassiveSellOffer: () => OperationBodyCreatePassiveSellOffer,
+  OperationBodyEndSponsoringFutureReserves: () => OperationBodyEndSponsoringFutureReserves,
+  OperationBodyExtendFootprintTtl: () => OperationBodyExtendFootprintTtl,
+  OperationBodyInflation: () => OperationBodyInflation,
+  OperationBodyInvokeHostFunction: () => OperationBodyInvokeHostFunction,
+  OperationBodyLiquidityPoolDeposit: () => OperationBodyLiquidityPoolDeposit,
+  OperationBodyLiquidityPoolWithdraw: () => OperationBodyLiquidityPoolWithdraw,
+  OperationBodyManageBuyOffer: () => OperationBodyManageBuyOffer,
+  OperationBodyManageData: () => OperationBodyManageData,
+  OperationBodyManageSellOffer: () => OperationBodyManageSellOffer,
+  OperationBodyPathPaymentStrictReceive: () => OperationBodyPathPaymentStrictReceive,
+  OperationBodyPathPaymentStrictSend: () => OperationBodyPathPaymentStrictSend,
+  OperationBodyPayment: () => OperationBodyPayment,
+  OperationBodyRestoreFootprint: () => OperationBodyRestoreFootprint,
+  OperationBodyRevokeSponsorship: () => OperationBodyRevokeSponsorship,
+  OperationBodySetOptions: () => OperationBodySetOptions,
+  OperationBodySetTrustLineFlags: () => OperationBodySetTrustLineFlags,
+  OperationMeta: () => OperationMeta,
+  OperationMetaV2: () => OperationMetaV2,
+  OperationResult: () => OperationResult,
+  OperationResultCode: () => OperationResultCode,
+  OperationResultOpBadAuth: () => OperationResultOpBadAuth,
+  OperationResultOpExceededWorkLimit: () => OperationResultOpExceededWorkLimit,
+  OperationResultOpInner: () => OperationResultOpInner,
+  OperationResultOpNoAccount: () => OperationResultOpNoAccount,
+  OperationResultOpNotSupported: () => OperationResultOpNotSupported,
+  OperationResultOpTooManySponsoring: () => OperationResultOpTooManySponsoring,
+  OperationResultOpTooManySubentries: () => OperationResultOpTooManySubentries,
+  OperationResultTr: () => OperationResultTr,
+  OperationResultTrAccountMerge: () => OperationResultTrAccountMerge,
+  OperationResultTrAllowTrust: () => OperationResultTrAllowTrust,
+  OperationResultTrBeginSponsoringFutureReserves: () => OperationResultTrBeginSponsoringFutureReserves,
+  OperationResultTrBumpSequence: () => OperationResultTrBumpSequence,
+  OperationResultTrChangeTrust: () => OperationResultTrChangeTrust,
+  OperationResultTrClaimClaimableBalance: () => OperationResultTrClaimClaimableBalance,
+  OperationResultTrClawback: () => OperationResultTrClawback,
+  OperationResultTrClawbackClaimableBalance: () => OperationResultTrClawbackClaimableBalance,
+  OperationResultTrCreateAccount: () => OperationResultTrCreateAccount,
+  OperationResultTrCreateClaimableBalance: () => OperationResultTrCreateClaimableBalance,
+  OperationResultTrCreatePassiveSellOffer: () => OperationResultTrCreatePassiveSellOffer,
+  OperationResultTrEndSponsoringFutureReserves: () => OperationResultTrEndSponsoringFutureReserves,
+  OperationResultTrExtendFootprintTtl: () => OperationResultTrExtendFootprintTtl,
+  OperationResultTrInflation: () => OperationResultTrInflation,
+  OperationResultTrInvokeHostFunction: () => OperationResultTrInvokeHostFunction,
+  OperationResultTrLiquidityPoolDeposit: () => OperationResultTrLiquidityPoolDeposit,
+  OperationResultTrLiquidityPoolWithdraw: () => OperationResultTrLiquidityPoolWithdraw,
+  OperationResultTrManageBuyOffer: () => OperationResultTrManageBuyOffer,
+  OperationResultTrManageData: () => OperationResultTrManageData,
+  OperationResultTrManageSellOffer: () => OperationResultTrManageSellOffer,
+  OperationResultTrPathPaymentStrictReceive: () => OperationResultTrPathPaymentStrictReceive,
+  OperationResultTrPathPaymentStrictSend: () => OperationResultTrPathPaymentStrictSend,
+  OperationResultTrPayment: () => OperationResultTrPayment,
+  OperationResultTrRestoreFootprint: () => OperationResultTrRestoreFootprint,
+  OperationResultTrRevokeSponsorship: () => OperationResultTrRevokeSponsorship,
+  OperationResultTrSetOptions: () => OperationResultTrSetOptions,
+  OperationResultTrSetTrustLineFlags: () => OperationResultTrSetTrustLineFlags,
+  OperationType: () => OperationType,
+  ParallelTxsComponent: () => ParallelTxsComponent,
+  PathPaymentStrictReceiveOp: () => PathPaymentStrictReceiveOp,
+  PathPaymentStrictReceiveResult: () => PathPaymentStrictReceiveResult,
+  PathPaymentStrictReceiveResultCode: () => PathPaymentStrictReceiveResultCode,
+  PathPaymentStrictReceiveResultLineFull: () => PathPaymentStrictReceiveResultLineFull,
+  PathPaymentStrictReceiveResultMalformed: () => PathPaymentStrictReceiveResultMalformed,
+  PathPaymentStrictReceiveResultNoDestination: () => PathPaymentStrictReceiveResultNoDestination,
+  PathPaymentStrictReceiveResultNoIssuer: () => PathPaymentStrictReceiveResultNoIssuer,
+  PathPaymentStrictReceiveResultNoTrust: () => PathPaymentStrictReceiveResultNoTrust,
+  PathPaymentStrictReceiveResultNotAuthorized: () => PathPaymentStrictReceiveResultNotAuthorized,
+  PathPaymentStrictReceiveResultOfferCrossSelf: () => PathPaymentStrictReceiveResultOfferCrossSelf,
+  PathPaymentStrictReceiveResultOverSendmax: () => PathPaymentStrictReceiveResultOverSendmax,
+  PathPaymentStrictReceiveResultSrcNoTrust: () => PathPaymentStrictReceiveResultSrcNoTrust,
+  PathPaymentStrictReceiveResultSrcNotAuthorized: () => PathPaymentStrictReceiveResultSrcNotAuthorized,
+  PathPaymentStrictReceiveResultSuccess: () => PathPaymentStrictReceiveResultSuccess,
+  PathPaymentStrictReceiveResultSuccessArm: () => PathPaymentStrictReceiveResultSuccessArm,
+  PathPaymentStrictReceiveResultTooFewOffers: () => PathPaymentStrictReceiveResultTooFewOffers,
+  PathPaymentStrictReceiveResultUnderfunded: () => PathPaymentStrictReceiveResultUnderfunded,
+  PathPaymentStrictSendOp: () => PathPaymentStrictSendOp,
+  PathPaymentStrictSendResult: () => PathPaymentStrictSendResult,
+  PathPaymentStrictSendResultCode: () => PathPaymentStrictSendResultCode,
+  PathPaymentStrictSendResultLineFull: () => PathPaymentStrictSendResultLineFull,
+  PathPaymentStrictSendResultMalformed: () => PathPaymentStrictSendResultMalformed,
+  PathPaymentStrictSendResultNoDestination: () => PathPaymentStrictSendResultNoDestination,
+  PathPaymentStrictSendResultNoIssuer: () => PathPaymentStrictSendResultNoIssuer,
+  PathPaymentStrictSendResultNoTrust: () => PathPaymentStrictSendResultNoTrust,
+  PathPaymentStrictSendResultNotAuthorized: () => PathPaymentStrictSendResultNotAuthorized,
+  PathPaymentStrictSendResultOfferCrossSelf: () => PathPaymentStrictSendResultOfferCrossSelf,
+  PathPaymentStrictSendResultSrcNoTrust: () => PathPaymentStrictSendResultSrcNoTrust,
+  PathPaymentStrictSendResultSrcNotAuthorized: () => PathPaymentStrictSendResultSrcNotAuthorized,
+  PathPaymentStrictSendResultSuccess: () => PathPaymentStrictSendResultSuccess,
+  PathPaymentStrictSendResultSuccessArm: () => PathPaymentStrictSendResultSuccessArm,
+  PathPaymentStrictSendResultTooFewOffers: () => PathPaymentStrictSendResultTooFewOffers,
+  PathPaymentStrictSendResultUnderDestmin: () => PathPaymentStrictSendResultUnderDestmin,
+  PathPaymentStrictSendResultUnderfunded: () => PathPaymentStrictSendResultUnderfunded,
+  PaymentOp: () => PaymentOp,
+  PaymentResult: () => PaymentResult,
+  PaymentResultCode: () => PaymentResultCode,
+  PaymentResultLineFull: () => PaymentResultLineFull,
+  PaymentResultMalformed: () => PaymentResultMalformed,
+  PaymentResultNoDestination: () => PaymentResultNoDestination,
+  PaymentResultNoIssuer: () => PaymentResultNoIssuer,
+  PaymentResultNoTrust: () => PaymentResultNoTrust,
+  PaymentResultNotAuthorized: () => PaymentResultNotAuthorized,
+  PaymentResultSrcNoTrust: () => PaymentResultSrcNoTrust,
+  PaymentResultSrcNotAuthorized: () => PaymentResultSrcNotAuthorized,
+  PaymentResultSuccess: () => PaymentResultSuccess,
+  PaymentResultUnderfunded: () => PaymentResultUnderfunded,
+  PeerAddress: () => PeerAddress,
+  PeerAddressIp: () => PeerAddressIp,
+  PeerAddressIpIPv4: () => PeerAddressIpIPv4,
+  PeerAddressIpIPv6: () => PeerAddressIpIPv6,
+  PeerStats: () => PeerStats,
+  PersistedScpState: () => PersistedScpState,
+  PersistedScpStateV0: () => PersistedScpStateV0,
+  PersistedScpStateV0Arm: () => PersistedScpStateV0Arm,
+  PersistedScpStateV1: () => PersistedScpStateV1,
+  PersistedScpStateV1Arm: () => PersistedScpStateV1Arm,
+  PoolId: () => PoolId,
+  PreconditionType: () => PreconditionType,
+  Preconditions: () => Preconditions,
+  PreconditionsNone: () => PreconditionsNone,
+  PreconditionsTime: () => PreconditionsTime,
+  PreconditionsV2: () => PreconditionsV2,
+  PreconditionsV2Arm: () => PreconditionsV2Arm,
+  Price: () => Price,
+  PublicKey: () => PublicKey,
+  PublicKeyEd25519: () => PublicKeyEd25519,
+  PublicKeyType: () => PublicKeyType,
+  RestoreFootprintOp: () => RestoreFootprintOp,
+  RestoreFootprintResult: () => RestoreFootprintResult,
+  RestoreFootprintResultCode: () => RestoreFootprintResultCode,
+  RestoreFootprintResultInsufficientRefundableFee: () => RestoreFootprintResultInsufficientRefundableFee,
+  RestoreFootprintResultMalformed: () => RestoreFootprintResultMalformed,
+  RestoreFootprintResultResourceLimitExceeded: () => RestoreFootprintResultResourceLimitExceeded,
+  RestoreFootprintResultSuccess: () => RestoreFootprintResultSuccess,
+  RevokeSponsorshipOp: () => RevokeSponsorshipOp,
+  RevokeSponsorshipOpLedgerEntry: () => RevokeSponsorshipOpLedgerEntry,
+  RevokeSponsorshipOpSigner: () => RevokeSponsorshipOpSigner,
+  RevokeSponsorshipOpSignerArm: () => RevokeSponsorshipOpSignerArm,
+  RevokeSponsorshipResult: () => RevokeSponsorshipResult,
+  RevokeSponsorshipResultCode: () => RevokeSponsorshipResultCode,
+  RevokeSponsorshipResultDoesNotExist: () => RevokeSponsorshipResultDoesNotExist,
+  RevokeSponsorshipResultLowReserve: () => RevokeSponsorshipResultLowReserve,
+  RevokeSponsorshipResultMalformed: () => RevokeSponsorshipResultMalformed,
+  RevokeSponsorshipResultNotSponsor: () => RevokeSponsorshipResultNotSponsor,
+  RevokeSponsorshipResultOnlyTransferable: () => RevokeSponsorshipResultOnlyTransferable,
+  RevokeSponsorshipResultSuccess: () => RevokeSponsorshipResultSuccess,
+  RevokeSponsorshipType: () => RevokeSponsorshipType,
+  SCSYMBOL_LIMIT: () => SCSYMBOL_LIMIT,
+  SC_SPEC_DOC_LIMIT: () => SC_SPEC_DOC_LIMIT,
+  SC_SPEC_TYPE_NAME_LIMIT: () => SC_SPEC_TYPE_NAME_LIMIT,
+  ScAddress: () => ScAddress,
+  ScAddressAccount: () => ScAddressAccount,
+  ScAddressClaimableBalance: () => ScAddressClaimableBalance,
+  ScAddressContract: () => ScAddressContract,
+  ScAddressLiquidityPool: () => ScAddressLiquidityPool,
+  ScAddressMuxedAccount: () => ScAddressMuxedAccount,
+  ScAddressMuxedContract: () => ScAddressMuxedContract,
+  ScAddressType: () => ScAddressType,
+  ScBytes: () => ScBytes,
+  ScContractInstance: () => ScContractInstance,
+  ScEnvMetaEntry: () => ScEnvMetaEntry,
+  ScEnvMetaEntryInterfaceVersion: () => ScEnvMetaEntryInterfaceVersion,
+  ScEnvMetaEntryInterfaceVersionArm: () => ScEnvMetaEntryInterfaceVersionArm,
+  ScEnvMetaKind: () => ScEnvMetaKind,
+  ScError: () => ScError,
+  ScErrorAuth: () => ScErrorAuth,
+  ScErrorBudget: () => ScErrorBudget,
+  ScErrorCode: () => ScErrorCode,
+  ScErrorContext: () => ScErrorContext,
+  ScErrorContract: () => ScErrorContract,
+  ScErrorCrypto: () => ScErrorCrypto,
+  ScErrorEvents: () => ScErrorEvents,
+  ScErrorObject: () => ScErrorObject,
+  ScErrorStorage: () => ScErrorStorage,
+  ScErrorType: () => ScErrorType,
+  ScErrorValue: () => ScErrorValue,
+  ScErrorWasmVm: () => ScErrorWasmVm,
+  ScMapEntry: () => ScMapEntry,
+  ScMetaEntry: () => ScMetaEntry,
+  ScMetaEntryScMetaV0: () => ScMetaEntryScMetaV0,
+  ScMetaKind: () => ScMetaKind,
+  ScMetaV0: () => ScMetaV0,
+  ScNonceKey: () => ScNonceKey,
+  ScSpecEntry: () => ScSpecEntry,
+  ScSpecEntryEventV0: () => ScSpecEntryEventV0,
+  ScSpecEntryFunctionV0: () => ScSpecEntryFunctionV0,
+  ScSpecEntryKind: () => ScSpecEntryKind,
+  ScSpecEntryUdtEnumV0: () => ScSpecEntryUdtEnumV0,
+  ScSpecEntryUdtErrorEnumV0: () => ScSpecEntryUdtErrorEnumV0,
+  ScSpecEntryUdtStructV0: () => ScSpecEntryUdtStructV0,
+  ScSpecEntryUdtUnionV0: () => ScSpecEntryUdtUnionV0,
+  ScSpecEventDataFormat: () => ScSpecEventDataFormat,
+  ScSpecEventParamLocationV0: () => ScSpecEventParamLocationV0,
+  ScSpecEventParamV0: () => ScSpecEventParamV0,
+  ScSpecEventV0: () => ScSpecEventV0,
+  ScSpecFunctionInputV0: () => ScSpecFunctionInputV0,
+  ScSpecFunctionV0: () => ScSpecFunctionV0,
+  ScSpecType: () => ScSpecType,
+  ScSpecTypeBytesN: () => ScSpecTypeBytesN,
+  ScSpecTypeDef: () => ScSpecTypeDef,
+  ScSpecTypeDefAddress: () => ScSpecTypeDefAddress,
+  ScSpecTypeDefBool: () => ScSpecTypeDefBool,
+  ScSpecTypeDefBytes: () => ScSpecTypeDefBytes,
+  ScSpecTypeDefBytesN: () => ScSpecTypeDefBytesN,
+  ScSpecTypeDefDuration: () => ScSpecTypeDefDuration,
+  ScSpecTypeDefError: () => ScSpecTypeDefError,
+  ScSpecTypeDefI128: () => ScSpecTypeDefI128,
+  ScSpecTypeDefI256: () => ScSpecTypeDefI256,
+  ScSpecTypeDefI32: () => ScSpecTypeDefI32,
+  ScSpecTypeDefI64: () => ScSpecTypeDefI64,
+  ScSpecTypeDefMap: () => ScSpecTypeDefMap,
+  ScSpecTypeDefMuxedAddress: () => ScSpecTypeDefMuxedAddress,
+  ScSpecTypeDefOption: () => ScSpecTypeDefOption,
+  ScSpecTypeDefResult: () => ScSpecTypeDefResult,
+  ScSpecTypeDefString: () => ScSpecTypeDefString,
+  ScSpecTypeDefSymbol: () => ScSpecTypeDefSymbol,
+  ScSpecTypeDefTimepoint: () => ScSpecTypeDefTimepoint,
+  ScSpecTypeDefTuple: () => ScSpecTypeDefTuple,
+  ScSpecTypeDefU128: () => ScSpecTypeDefU128,
+  ScSpecTypeDefU256: () => ScSpecTypeDefU256,
+  ScSpecTypeDefU32: () => ScSpecTypeDefU32,
+  ScSpecTypeDefU64: () => ScSpecTypeDefU64,
+  ScSpecTypeDefUdt: () => ScSpecTypeDefUdt,
+  ScSpecTypeDefVal: () => ScSpecTypeDefVal,
+  ScSpecTypeDefVec: () => ScSpecTypeDefVec,
+  ScSpecTypeDefVoid: () => ScSpecTypeDefVoid,
+  ScSpecTypeMap: () => ScSpecTypeMap,
+  ScSpecTypeOption: () => ScSpecTypeOption,
+  ScSpecTypeResult: () => ScSpecTypeResult,
+  ScSpecTypeTuple: () => ScSpecTypeTuple,
+  ScSpecTypeUdt: () => ScSpecTypeUdt,
+  ScSpecTypeVec: () => ScSpecTypeVec,
+  ScSpecUdtEnumCaseV0: () => ScSpecUdtEnumCaseV0,
+  ScSpecUdtEnumV0: () => ScSpecUdtEnumV0,
+  ScSpecUdtErrorEnumCaseV0: () => ScSpecUdtErrorEnumCaseV0,
+  ScSpecUdtErrorEnumV0: () => ScSpecUdtErrorEnumV0,
+  ScSpecUdtStructFieldV0: () => ScSpecUdtStructFieldV0,
+  ScSpecUdtStructV0: () => ScSpecUdtStructV0,
+  ScSpecUdtUnionCaseTupleV0: () => ScSpecUdtUnionCaseTupleV0,
+  ScSpecUdtUnionCaseV0: () => ScSpecUdtUnionCaseV0,
+  ScSpecUdtUnionCaseV0Kind: () => ScSpecUdtUnionCaseV0Kind,
+  ScSpecUdtUnionCaseV0TupleV0: () => ScSpecUdtUnionCaseV0TupleV0,
+  ScSpecUdtUnionCaseV0VoidV0: () => ScSpecUdtUnionCaseV0VoidV0,
+  ScSpecUdtUnionCaseVoidV0: () => ScSpecUdtUnionCaseVoidV0,
+  ScSpecUdtUnionV0: () => ScSpecUdtUnionV0,
+  ScVal: () => ScVal,
+  ScValAddress: () => ScValAddress,
+  ScValBool: () => ScValBool,
+  ScValBytes: () => ScValBytes,
+  ScValContractInstance: () => ScValContractInstance,
+  ScValDuration: () => ScValDuration,
+  ScValError: () => ScValError,
+  ScValExecutableTag: () => ScValExecutableTag,
+  ScValI128: () => ScValI128,
+  ScValI256: () => ScValI256,
+  ScValI32: () => ScValI32,
+  ScValI64: () => ScValI64,
+  ScValLedgerKeyContractInstance: () => ScValLedgerKeyContractInstance,
+  ScValLedgerKeyNonce: () => ScValLedgerKeyNonce,
+  ScValMap: () => ScValMap,
+  ScValString: () => ScValString,
+  ScValSymbol: () => ScValSymbol,
+  ScValTimepoint: () => ScValTimepoint,
+  ScValType: () => ScValType,
+  ScValU128: () => ScValU128,
+  ScValU256: () => ScValU256,
+  ScValU32: () => ScValU32,
+  ScValU64: () => ScValU64,
+  ScValVec: () => ScValVec,
+  ScValVoid: () => ScValVoid,
+  ScpBallot: () => ScpBallot,
+  ScpEnvelope: () => ScpEnvelope,
+  ScpHistoryEntry: () => ScpHistoryEntry,
+  ScpHistoryEntryV0: () => ScpHistoryEntryV0,
+  ScpHistoryEntryV0Arm: () => ScpHistoryEntryV0Arm,
+  ScpNomination: () => ScpNomination,
+  ScpQuorumSet: () => ScpQuorumSet,
+  ScpStatement: () => ScpStatement,
+  ScpStatementConfirm: () => ScpStatementConfirm,
+  ScpStatementExternalize: () => ScpStatementExternalize,
+  ScpStatementPledges: () => ScpStatementPledges,
+  ScpStatementPledgesConfirm: () => ScpStatementPledgesConfirm,
+  ScpStatementPledgesExternalize: () => ScpStatementPledgesExternalize,
+  ScpStatementPledgesNominate: () => ScpStatementPledgesNominate,
+  ScpStatementPledgesPrepare: () => ScpStatementPledgesPrepare,
+  ScpStatementPrepare: () => ScpStatementPrepare,
+  ScpStatementType: () => ScpStatementType,
+  SendMore: () => SendMore,
+  SendMoreExtended: () => SendMoreExtended,
+  SerializedBinaryFuseFilter: () => SerializedBinaryFuseFilter,
+  SetOptionsOp: () => SetOptionsOp,
+  SetOptionsResult: () => SetOptionsResult,
+  SetOptionsResultAuthRevocableRequired: () => SetOptionsResultAuthRevocableRequired,
+  SetOptionsResultBadFlags: () => SetOptionsResultBadFlags,
+  SetOptionsResultBadSigner: () => SetOptionsResultBadSigner,
+  SetOptionsResultCantChange: () => SetOptionsResultCantChange,
+  SetOptionsResultCode: () => SetOptionsResultCode,
+  SetOptionsResultInvalidHomeDomain: () => SetOptionsResultInvalidHomeDomain,
+  SetOptionsResultInvalidInflation: () => SetOptionsResultInvalidInflation,
+  SetOptionsResultLowReserve: () => SetOptionsResultLowReserve,
+  SetOptionsResultSuccess: () => SetOptionsResultSuccess,
+  SetOptionsResultThresholdOutOfRange: () => SetOptionsResultThresholdOutOfRange,
+  SetOptionsResultTooManySigners: () => SetOptionsResultTooManySigners,
+  SetOptionsResultUnknownFlag: () => SetOptionsResultUnknownFlag,
+  SetTrustLineFlagsOp: () => SetTrustLineFlagsOp,
+  SetTrustLineFlagsResult: () => SetTrustLineFlagsResult,
+  SetTrustLineFlagsResultCantRevoke: () => SetTrustLineFlagsResultCantRevoke,
+  SetTrustLineFlagsResultCode: () => SetTrustLineFlagsResultCode,
+  SetTrustLineFlagsResultInvalidState: () => SetTrustLineFlagsResultInvalidState,
+  SetTrustLineFlagsResultLowReserve: () => SetTrustLineFlagsResultLowReserve,
+  SetTrustLineFlagsResultMalformed: () => SetTrustLineFlagsResultMalformed,
+  SetTrustLineFlagsResultNoTrustLine: () => SetTrustLineFlagsResultNoTrustLine,
+  SetTrustLineFlagsResultSuccess: () => SetTrustLineFlagsResultSuccess,
+  ShortHashSeed: () => ShortHashSeed,
+  Signature: () => Signature,
+  SignatureHint: () => SignatureHint,
+  SignedTimeSlicedSurveyRequestMessage: () => SignedTimeSlicedSurveyRequestMessage,
+  SignedTimeSlicedSurveyResponseMessage: () => SignedTimeSlicedSurveyResponseMessage,
+  SignedTimeSlicedSurveyStartCollectingMessage: () => SignedTimeSlicedSurveyStartCollectingMessage,
+  SignedTimeSlicedSurveyStopCollectingMessage: () => SignedTimeSlicedSurveyStopCollectingMessage,
+  Signer: () => Signer,
+  SignerKey: () => SignerKey$1,
+  SignerKeyEd25519: () => SignerKeyEd25519,
+  SignerKeyEd25519SignedPayload: () => SignerKeyEd25519SignedPayload,
+  SignerKeyEd25519SignedPayloadArm: () => SignerKeyEd25519SignedPayloadArm,
+  SignerKeyHashX: () => SignerKeyHashX,
+  SignerKeyPreAuthTx: () => SignerKeyPreAuthTx,
+  SignerKeyType: () => SignerKeyType,
+  SimplePaymentResult: () => SimplePaymentResult,
+  SorobanAddressCredentials: () => SorobanAddressCredentials,
+  SorobanAddressCredentialsWithDelegates: () => SorobanAddressCredentialsWithDelegates,
+  SorobanAuthorizationEntry: () => SorobanAuthorizationEntry,
+  SorobanAuthorizedFunction: () => SorobanAuthorizedFunction,
+  SorobanAuthorizedFunctionContractFn: () => SorobanAuthorizedFunctionContractFn,
+  SorobanAuthorizedFunctionCreateContractHostFn: () => SorobanAuthorizedFunctionCreateContractHostFn,
+  SorobanAuthorizedFunctionCreateContractV2HostFn: () => SorobanAuthorizedFunctionCreateContractV2HostFn,
+  SorobanAuthorizedFunctionType: () => SorobanAuthorizedFunctionType,
+  SorobanAuthorizedInvocation: () => SorobanAuthorizedInvocation,
+  SorobanCredentials: () => SorobanCredentials,
+  SorobanCredentialsAddress: () => SorobanCredentialsAddress,
+  SorobanCredentialsAddressV2: () => SorobanCredentialsAddressV2,
+  SorobanCredentialsAddressWithDelegates: () => SorobanCredentialsAddressWithDelegates,
+  SorobanCredentialsSourceAccount: () => SorobanCredentialsSourceAccount,
+  SorobanCredentialsType: () => SorobanCredentialsType,
+  SorobanDelegateSignature: () => SorobanDelegateSignature,
+  SorobanResources: () => SorobanResources,
+  SorobanResourcesExtV0: () => SorobanResourcesExtV0,
+  SorobanTransactionData: () => SorobanTransactionData,
+  SorobanTransactionDataExt: () => SorobanTransactionDataExt,
+  SorobanTransactionDataExtResourceExt: () => SorobanTransactionDataExtResourceExt,
+  SorobanTransactionDataExtV0: () => SorobanTransactionDataExtV0,
+  SorobanTransactionMeta: () => SorobanTransactionMeta,
+  SorobanTransactionMetaExt: () => SorobanTransactionMetaExt,
+  SorobanTransactionMetaExtV0: () => SorobanTransactionMetaExtV0,
+  SorobanTransactionMetaExtV1: () => SorobanTransactionMetaExtV1,
+  SorobanTransactionMetaExtV1Arm: () => SorobanTransactionMetaExtV1Arm,
+  SorobanTransactionMetaV2: () => SorobanTransactionMetaV2,
+  StateArchivalSettings: () => StateArchivalSettings,
+  StellarMessage: () => StellarMessage,
+  StellarMessageAuth: () => StellarMessageAuth,
+  StellarMessageDontHave: () => StellarMessageDontHave,
+  StellarMessageErrorMsg: () => StellarMessageErrorMsg,
+  StellarMessageFloodAdvert: () => StellarMessageFloodAdvert,
+  StellarMessageFloodDemand: () => StellarMessageFloodDemand,
+  StellarMessageGeneralizedTxSet: () => StellarMessageGeneralizedTxSet,
+  StellarMessageGetScpQuorumset: () => StellarMessageGetScpQuorumset,
+  StellarMessageGetScpState: () => StellarMessageGetScpState,
+  StellarMessageGetTxSet: () => StellarMessageGetTxSet,
+  StellarMessageHello: () => StellarMessageHello,
+  StellarMessagePeers: () => StellarMessagePeers,
+  StellarMessageScpMessage: () => StellarMessageScpMessage,
+  StellarMessageScpQuorumset: () => StellarMessageScpQuorumset,
+  StellarMessageSendMore: () => StellarMessageSendMore,
+  StellarMessageSendMoreExtended: () => StellarMessageSendMoreExtended,
+  StellarMessageTimeSlicedSurveyRequest: () => StellarMessageTimeSlicedSurveyRequest,
+  StellarMessageTimeSlicedSurveyResponse: () => StellarMessageTimeSlicedSurveyResponse,
+  StellarMessageTimeSlicedSurveyStartCollecting: () => StellarMessageTimeSlicedSurveyStartCollecting,
+  StellarMessageTimeSlicedSurveyStopCollecting: () => StellarMessageTimeSlicedSurveyStopCollecting,
+  StellarMessageTransaction: () => StellarMessageTransaction,
+  StellarMessageTxSet: () => StellarMessageTxSet,
+  StellarValue: () => StellarValue,
+  StellarValueExt: () => StellarValueExt,
+  StellarValueExtBasic: () => StellarValueExtBasic,
+  StellarValueExtEmptyTxSet: () => StellarValueExtEmptyTxSet,
+  StellarValueExtEmptyTxSetMs: () => StellarValueExtEmptyTxSetMs,
+  StellarValueExtSigned: () => StellarValueExtSigned,
+  StellarValueExtSignedMs: () => StellarValueExtSignedMs,
+  StellarValueProposedMsValue: () => StellarValueProposedMsValue,
+  StellarValueProposedValue: () => StellarValueProposedValue,
+  StellarValueSignedMsValue: () => StellarValueSignedMsValue,
+  StellarValueType: () => StellarValueType,
+  StoredDebugTransactionSet: () => StoredDebugTransactionSet,
+  StoredTransactionSet: () => StoredTransactionSet,
+  StoredTransactionSetGeneralizedTxSet: () => StoredTransactionSetGeneralizedTxSet,
+  StoredTransactionSetTxSet: () => StoredTransactionSetTxSet,
+  SurveyMessageCommandType: () => SurveyMessageCommandType,
+  SurveyMessageResponseType: () => SurveyMessageResponseType,
+  SurveyRequestMessage: () => SurveyRequestMessage,
+  SurveyResponseBody: () => SurveyResponseBody,
+  SurveyResponseBodySurveyTopologyResponseV2: () => SurveyResponseBodySurveyTopologyResponseV2,
+  SurveyResponseMessage: () => SurveyResponseMessage,
+  TX_ADVERT_VECTOR_MAX_SIZE: () => TX_ADVERT_VECTOR_MAX_SIZE,
+  TX_DEMAND_VECTOR_MAX_SIZE: () => TX_DEMAND_VECTOR_MAX_SIZE,
+  ThresholdIndexes: () => ThresholdIndexes,
+  Thresholds: () => Thresholds,
+  TimeBounds: () => TimeBounds,
+  TimeSlicedNodeData: () => TimeSlicedNodeData,
+  TimeSlicedPeerData: () => TimeSlicedPeerData,
+  TimeSlicedSurveyRequestMessage: () => TimeSlicedSurveyRequestMessage,
+  TimeSlicedSurveyResponseMessage: () => TimeSlicedSurveyResponseMessage,
+  TimeSlicedSurveyStartCollectingMessage: () => TimeSlicedSurveyStartCollectingMessage,
+  TimeSlicedSurveyStopCollectingMessage: () => TimeSlicedSurveyStopCollectingMessage,
+  TopologyResponseBodyV2: () => TopologyResponseBodyV2,
+  Transaction: () => Transaction$1,
+  TransactionEnvelope: () => TransactionEnvelope,
+  TransactionEnvelopeTx: () => TransactionEnvelopeTx,
+  TransactionEnvelopeTxFeeBump: () => TransactionEnvelopeTxFeeBump,
+  TransactionEnvelopeTxV0: () => TransactionEnvelopeTxV0,
+  TransactionEvent: () => TransactionEvent,
+  TransactionEventStage: () => TransactionEventStage,
+  TransactionExt: () => TransactionExt,
+  TransactionExtSorobanData: () => TransactionExtSorobanData,
+  TransactionExtV0: () => TransactionExtV0,
+  TransactionHistoryEntry: () => TransactionHistoryEntry,
+  TransactionHistoryEntryExt: () => TransactionHistoryEntryExt,
+  TransactionHistoryEntryExtGeneralizedTxSet: () => TransactionHistoryEntryExtGeneralizedTxSet,
+  TransactionHistoryEntryExtV0: () => TransactionHistoryEntryExtV0,
+  TransactionHistoryResultEntry: () => TransactionHistoryResultEntry,
+  TransactionHistoryResultEntryExt: () => TransactionHistoryResultEntryExt,
+  TransactionHistoryResultEntryExtV0: () => TransactionHistoryResultEntryExtV0,
+  TransactionMeta: () => TransactionMeta,
+  TransactionMetaOperations: () => TransactionMetaOperations,
+  TransactionMetaV1: () => TransactionMetaV1,
+  TransactionMetaV1Arm: () => TransactionMetaV1Arm,
+  TransactionMetaV2: () => TransactionMetaV2,
+  TransactionMetaV2Arm: () => TransactionMetaV2Arm,
+  TransactionMetaV3: () => TransactionMetaV3,
+  TransactionMetaV3Arm: () => TransactionMetaV3Arm,
+  TransactionMetaV4: () => TransactionMetaV4,
+  TransactionMetaV4Arm: () => TransactionMetaV4Arm,
+  TransactionPhase: () => TransactionPhase,
+  TransactionPhaseParallelTxsComponent: () => TransactionPhaseParallelTxsComponent,
+  TransactionPhaseV0Components: () => TransactionPhaseV0Components,
+  TransactionResult: () => TransactionResult,
+  TransactionResultCode: () => TransactionResultCode,
+  TransactionResultExt: () => TransactionResultExt,
+  TransactionResultExtV0: () => TransactionResultExtV0,
+  TransactionResultMeta: () => TransactionResultMeta,
+  TransactionResultMetaV1: () => TransactionResultMetaV1,
+  TransactionResultPair: () => TransactionResultPair,
+  TransactionResultResult: () => TransactionResultResult,
+  TransactionResultResultTxBadAuth: () => TransactionResultResultTxBadAuth,
+  TransactionResultResultTxBadAuthExtra: () => TransactionResultResultTxBadAuthExtra,
+  TransactionResultResultTxBadMinSeqAgeOrGap: () => TransactionResultResultTxBadMinSeqAgeOrGap,
+  TransactionResultResultTxBadSeq: () => TransactionResultResultTxBadSeq,
+  TransactionResultResultTxBadSponsorship: () => TransactionResultResultTxBadSponsorship,
+  TransactionResultResultTxFailed: () => TransactionResultResultTxFailed,
+  TransactionResultResultTxFeeBumpInnerFailed: () => TransactionResultResultTxFeeBumpInnerFailed,
+  TransactionResultResultTxFeeBumpInnerSuccess: () => TransactionResultResultTxFeeBumpInnerSuccess,
+  TransactionResultResultTxFrozenKeyAccessed: () => TransactionResultResultTxFrozenKeyAccessed,
+  TransactionResultResultTxInsufficientBalance: () => TransactionResultResultTxInsufficientBalance,
+  TransactionResultResultTxInsufficientFee: () => TransactionResultResultTxInsufficientFee,
+  TransactionResultResultTxInternalError: () => TransactionResultResultTxInternalError,
+  TransactionResultResultTxMalformed: () => TransactionResultResultTxMalformed,
+  TransactionResultResultTxMissingOperation: () => TransactionResultResultTxMissingOperation,
+  TransactionResultResultTxNoAccount: () => TransactionResultResultTxNoAccount,
+  TransactionResultResultTxNotSupported: () => TransactionResultResultTxNotSupported,
+  TransactionResultResultTxSorobanInvalid: () => TransactionResultResultTxSorobanInvalid,
+  TransactionResultResultTxSuccess: () => TransactionResultResultTxSuccess,
+  TransactionResultResultTxTooEarly: () => TransactionResultResultTxTooEarly,
+  TransactionResultResultTxTooLate: () => TransactionResultResultTxTooLate,
+  TransactionResultSet: () => TransactionResultSet,
+  TransactionSet: () => TransactionSet,
+  TransactionSetV1: () => TransactionSetV1,
+  TransactionSignaturePayload: () => TransactionSignaturePayload,
+  TransactionSignaturePayloadTaggedTransaction: () => TransactionSignaturePayloadTaggedTransaction,
+  TransactionSignaturePayloadTaggedTransactionTx: () => TransactionSignaturePayloadTaggedTransactionTx,
+  TransactionSignaturePayloadTaggedTransactionTxFeeBump: () => TransactionSignaturePayloadTaggedTransactionTxFeeBump,
+  TransactionV0: () => TransactionV0,
+  TransactionV0Envelope: () => TransactionV0Envelope,
+  TransactionV0Ext: () => TransactionV0Ext,
+  TransactionV0ExtV0: () => TransactionV0ExtV0,
+  TransactionV1Envelope: () => TransactionV1Envelope,
+  TrustLineAsset: () => TrustLineAsset,
+  TrustLineAssetCreditAlphanum12: () => TrustLineAssetCreditAlphanum12,
+  TrustLineAssetCreditAlphanum4: () => TrustLineAssetCreditAlphanum4,
+  TrustLineAssetNative: () => TrustLineAssetNative,
+  TrustLineAssetPoolShare: () => TrustLineAssetPoolShare,
+  TrustLineEntry: () => TrustLineEntry,
+  TrustLineEntryExt: () => TrustLineEntryExt,
+  TrustLineEntryExtV0: () => TrustLineEntryExtV0,
+  TrustLineEntryExtV1: () => TrustLineEntryExtV1,
+  TrustLineEntryExtensionV2: () => TrustLineEntryExtensionV2,
+  TrustLineEntryExtensionV2Ext: () => TrustLineEntryExtensionV2Ext,
+  TrustLineEntryExtensionV2ExtV0: () => TrustLineEntryExtensionV2ExtV0,
+  TrustLineEntryV1: () => TrustLineEntryV1,
+  TrustLineEntryV1Ext: () => TrustLineEntryV1Ext,
+  TrustLineEntryV1ExtV0: () => TrustLineEntryV1ExtV0,
+  TrustLineEntryV1ExtV2: () => TrustLineEntryV1ExtV2,
+  TrustLineFlags: () => TrustLineFlags,
+  TtlEntry: () => TtlEntry,
+  TxSetComponent: () => TxSetComponent,
+  TxSetComponentTxsMaybeDiscountedFee: () => TxSetComponentTxsMaybeDiscountedFee,
+  TxSetComponentTxsetCompTxsMaybeDiscountedFee: () => TxSetComponentTxsetCompTxsMaybeDiscountedFee,
+  TxSetComponentType: () => TxSetComponentType,
+  Uint128: () => Uint128,
+  Uint128Parts: () => Uint128Parts,
+  Uint256: () => Uint256,
+  Uint256Bytes: () => Uint256Bytes,
+  Uint256Parts: () => Uint256Parts,
+  Uint32: () => Uint32,
+  Uint64: () => Uint64,
+  UpgradeEntryMeta: () => UpgradeEntryMeta,
+  UpgradeType: () => UpgradeType,
+  Value: () => Value,
+  XdrError: () => XdrError,
+  XdrString: () => XdrString,
+  XdrValue: () => XdrValue,
+  bigIntTo128Parts: () => bigIntTo128Parts,
+  bigIntTo256Parts: () => bigIntTo256Parts,
+  decodeArray: () => decodeArray,
+  decodeBytes: () => decodeBytes,
+  decodeStream: () => decodeStream,
+  encodeArray: () => encodeArray,
+  encodeBytes: () => encodeBytes,
+  expectUnionVariant: () => expectUnionVariant,
+  isUnionVariant: () => isUnionVariant,
+  partsTo128BigInt: () => partsTo128BigInt,
+  partsTo256BigInt: () => partsTo256BigInt,
+  xdrString: () => xdrString
+});
 function makeBigIntShim(signed, bits) {
   const [min, max] = intRange(signed, bits);
   const name = signed ? `Int${bits}` : `Uint${bits}`;
@@ -32018,8 +37770,468 @@ var Int64, Uint64, Int32, Uint32;
 var init_xdr = __esm({
   "../../node_modules/@stellar/stellar-sdk/lib/esm/xdr/index.js"() {
     init_js_xdr();
+    init_js_xdr();
+    init_bigint_parts();
     init_bigint_parts();
     init_xdr_value();
+    init_xdr_value();
+    init_bytes_value();
+    init_enum_value();
+    init_xdr_string();
+    init_bigint_value();
+    init_account_entry();
+    init_account_entry_ext();
+    init_account_entry_extension_v1();
+    init_account_entry_extension_v1_ext();
+    init_account_entry_extension_v2();
+    init_account_entry_extension_v2_ext();
+    init_account_entry_extension_v3();
+    init_account_flags();
+    init_account_id();
+    init_account_merge_result();
+    init_account_merge_result_code();
+    init_allow_trust_op();
+    init_allow_trust_result();
+    init_allow_trust_result_code();
+    init_alpha_num12();
+    init_alpha_num4();
+    init_asset();
+    init_asset_code();
+    init_asset_code12();
+    init_asset_code4();
+    init_asset_type();
+    init_auth();
+    init_auth_cert();
+    init_authenticated_message();
+    init_authenticated_message_v0();
+    init_begin_sponsoring_future_reserves_op();
+    init_begin_sponsoring_future_reserves_result();
+    init_begin_sponsoring_future_reserves_result_code();
+    init_binary_fuse_filter_type();
+    init_bucket_entry();
+    init_bucket_entry_type();
+    init_bucket_list_type();
+    init_bucket_metadata();
+    init_bucket_metadata_ext();
+    init_bump_sequence_op();
+    init_bump_sequence_result();
+    init_bump_sequence_result_code();
+    init_change_trust_asset();
+    init_change_trust_op();
+    init_change_trust_result();
+    init_change_trust_result_code();
+    init_claim_atom();
+    init_claim_atom_type();
+    init_claim_claimable_balance_op();
+    init_claim_claimable_balance_result();
+    init_claim_claimable_balance_result_code();
+    init_claim_liquidity_atom();
+    init_claim_offer_atom();
+    init_claim_offer_atom_v0();
+    init_claim_predicate();
+    init_claim_predicate_type();
+    init_claimable_balance_entry();
+    init_claimable_balance_entry_ext();
+    init_claimable_balance_entry_extension_v1();
+    init_claimable_balance_entry_extension_v1_ext();
+    init_claimable_balance_flags();
+    init_claimable_balance_id();
+    init_claimable_balance_id_type();
+    init_claimant();
+    init_claimant_type();
+    init_claimant_v0();
+    init_clawback_claimable_balance_op();
+    init_clawback_claimable_balance_result();
+    init_clawback_claimable_balance_result_code();
+    init_clawback_op();
+    init_clawback_result();
+    init_clawback_result_code();
+    init_config_setting_contract_bandwidth_v0();
+    init_config_setting_contract_compute_v0();
+    init_config_setting_contract_events_v0();
+    init_config_setting_contract_execution_lanes_v0();
+    init_config_setting_contract_historical_data_v0();
+    init_config_setting_contract_ledger_cost_ext_v0();
+    init_config_setting_contract_ledger_cost_v0();
+    init_config_setting_contract_parallel_compute_v0();
+    init_config_setting_entry();
+    init_config_setting_id();
+    init_config_setting_scp_timing();
+    init_config_upgrade_set();
+    init_config_upgrade_set_key();
+    init_contract_code_cost_inputs();
+    init_contract_code_entry();
+    init_contract_code_entry_ext();
+    init_contract_code_entry_v1();
+    init_contract_cost_param_entry();
+    init_contract_cost_type();
+    init_contract_data_durability();
+    init_contract_data_entry();
+    init_contract_event();
+    init_contract_event_body();
+    init_contract_event_type();
+    init_contract_event_v0();
+    init_contract_executable();
+    init_contract_executable_external_ref();
+    init_contract_executable_type();
+    init_contract_id();
+    init_contract_id_preimage();
+    init_contract_id_preimage_from_address();
+    init_contract_id_preimage_type();
+    init_create_account_op();
+    init_create_account_result();
+    init_create_account_result_code();
+    init_create_claimable_balance_op();
+    init_create_claimable_balance_result();
+    init_create_claimable_balance_result_code();
+    init_create_contract_args();
+    init_create_contract_args_v2();
+    init_create_passive_sell_offer_op();
+    init_crypto_key_type();
+    init_curve25519_public();
+    init_curve25519_secret();
+    init_data_entry();
+    init_data_entry_ext();
+    init_data_value();
+    init_decorated_signature();
+    init_diagnostic_event();
+    init_dont_have();
+    init_encoded_ledger_key();
+    init_encrypted_body();
+    init_end_sponsoring_future_reserves_result();
+    init_end_sponsoring_future_reserves_result_code();
+    init_envelope_type();
+    init_error();
+    init_error_code();
+    init_eviction_iterator();
+    init_extend_footprint_ttl_op();
+    init_extend_footprint_ttl_result();
+    init_extend_footprint_ttl_result_code();
+    init_extension_point();
+    init_fee_bump_transaction();
+    init_fee_bump_transaction_envelope();
+    init_fee_bump_transaction_ext();
+    init_fee_bump_transaction_inner_tx();
+    init_flood_advert();
+    init_flood_demand();
+    init_freeze_bypass_txs();
+    init_freeze_bypass_txs_delta();
+    init_frozen_ledger_keys();
+    init_frozen_ledger_keys_delta();
+    init_generalized_transaction_set();
+    init_hash();
+    init_hash_id_preimage();
+    init_hash_id_preimage_contract_id();
+    init_hash_id_preimage_operation_id();
+    init_hash_id_preimage_revoke_id();
+    init_hash_id_preimage_soroban_authorization();
+    init_hash_id_preimage_soroban_authorization_with_address();
+    init_hello();
+    init_hmac_sha256_key();
+    init_hmac_sha256_mac();
+    init_host_function();
+    init_host_function_type();
+    init_hot_archive_bucket_entry();
+    init_hot_archive_bucket_entry_type();
+    init_inflation_payout();
+    init_inflation_result();
+    init_inflation_result_code();
+    init_inner_transaction_result();
+    init_inner_transaction_result_ext();
+    init_inner_transaction_result_pair();
+    init_inner_transaction_result_result();
+    init_int128_parts();
+    init_int256_parts();
+    init_invoke_contract_args();
+    init_invoke_host_function_op();
+    init_invoke_host_function_result();
+    init_invoke_host_function_result_code();
+    init_invoke_host_function_success_pre_image();
+    init_ip_addr_type();
+    init_ledger_bounds();
+    init_ledger_close_meta();
+    init_ledger_close_meta_batch();
+    init_ledger_close_meta_ext();
+    init_ledger_close_meta_ext_v1();
+    init_ledger_close_meta_v0();
+    init_ledger_close_meta_v1();
+    init_ledger_close_meta_v2();
+    init_ledger_close_value_signature();
+    init_ledger_entry();
+    init_ledger_entry_change();
+    init_ledger_entry_change_type();
+    init_ledger_entry_data();
+    init_ledger_entry_ext();
+    init_ledger_entry_extension_v1();
+    init_ledger_entry_extension_v1_ext();
+    init_ledger_entry_type();
+    init_ledger_footprint();
+    init_ledger_header();
+    init_ledger_header_ext();
+    init_ledger_header_extension_v1();
+    init_ledger_header_extension_v1_ext();
+    init_ledger_header_flags();
+    init_ledger_header_history_entry();
+    init_ledger_header_history_entry_ext();
+    init_ledger_key();
+    init_ledger_key_account();
+    init_ledger_key_claimable_balance();
+    init_ledger_key_config_setting();
+    init_ledger_key_contract_code();
+    init_ledger_key_contract_data();
+    init_ledger_key_data();
+    init_ledger_key_liquidity_pool();
+    init_ledger_key_offer();
+    init_ledger_key_trust_line();
+    init_ledger_key_ttl();
+    init_ledger_scp_messages();
+    init_ledger_upgrade();
+    init_ledger_upgrade_type();
+    init_liabilities();
+    init_liquidity_pool_constant_product_parameters();
+    init_liquidity_pool_deposit_op();
+    init_liquidity_pool_deposit_result();
+    init_liquidity_pool_deposit_result_code();
+    init_liquidity_pool_entry();
+    init_liquidity_pool_entry_body();
+    init_liquidity_pool_entry_constant_product();
+    init_liquidity_pool_parameters();
+    init_liquidity_pool_type();
+    init_liquidity_pool_withdraw_op();
+    init_liquidity_pool_withdraw_result();
+    init_liquidity_pool_withdraw_result_code();
+    init_manage_buy_offer_op();
+    init_manage_buy_offer_result();
+    init_manage_buy_offer_result_code();
+    init_manage_data_op();
+    init_manage_data_result();
+    init_manage_data_result_code();
+    init_manage_offer_effect();
+    init_manage_offer_success_result();
+    init_manage_offer_success_result_offer();
+    init_manage_sell_offer_op();
+    init_manage_sell_offer_result();
+    init_manage_sell_offer_result_code();
+    init_memo();
+    init_memo_type();
+    init_message_type();
+    init_muxed_account();
+    init_muxed_account_med25519();
+    init_muxed_contract();
+    init_muxed_ed25519_account();
+    init_node_id();
+    init_offer_entry();
+    init_offer_entry_ext();
+    init_offer_entry_flags();
+    init_operation();
+    init_operation_body();
+    init_operation_meta();
+    init_operation_meta_v2();
+    init_operation_result();
+    init_operation_result_code();
+    init_operation_result_tr();
+    init_operation_type();
+    init_parallel_txs_component();
+    init_path_payment_strict_receive_op();
+    init_path_payment_strict_receive_result();
+    init_path_payment_strict_receive_result_code();
+    init_path_payment_strict_receive_result_success();
+    init_path_payment_strict_send_op();
+    init_path_payment_strict_send_result();
+    init_path_payment_strict_send_result_code();
+    init_path_payment_strict_send_result_success();
+    init_payment_op();
+    init_payment_result();
+    init_payment_result_code();
+    init_peer_address();
+    init_peer_address_ip();
+    init_peer_stats();
+    init_persisted_scp_state();
+    init_persisted_scp_state_v0();
+    init_persisted_scp_state_v1();
+    init_pool_id();
+    init_precondition_type();
+    init_preconditions();
+    init_preconditions_v2();
+    init_price();
+    init_public_key();
+    init_public_key_type();
+    init_restore_footprint_op();
+    init_restore_footprint_result();
+    init_restore_footprint_result_code();
+    init_revoke_sponsorship_op();
+    init_revoke_sponsorship_op_signer();
+    init_revoke_sponsorship_result();
+    init_revoke_sponsorship_result_code();
+    init_revoke_sponsorship_type();
+    init_sc_address();
+    init_sc_address_type();
+    init_sc_bytes();
+    init_sc_env_meta_entry();
+    init_sc_env_meta_entry_interface_version();
+    init_sc_env_meta_kind();
+    init_sc_error();
+    init_sc_error_code();
+    init_sc_error_type();
+    init_sc_meta_entry();
+    init_sc_meta_kind();
+    init_sc_meta_v0();
+    init_sc_nonce_key();
+    init_sc_spec_entry();
+    init_sc_spec_entry_kind();
+    init_sc_spec_event_data_format();
+    init_sc_spec_event_param_location_v0();
+    init_sc_spec_event_param_v0();
+    init_sc_spec_event_v0();
+    init_sc_spec_function_input_v0();
+    init_sc_spec_function_v0();
+    init_sc_spec_type();
+    init_sc_spec_type_bytes_n();
+    init_sc_spec_type_def();
+    init_sc_spec_type_udt();
+    init_sc_spec_udt_enum_case_v0();
+    init_sc_spec_udt_enum_v0();
+    init_sc_spec_udt_error_enum_case_v0();
+    init_sc_spec_udt_error_enum_v0();
+    init_sc_spec_udt_struct_field_v0();
+    init_sc_spec_udt_struct_v0();
+    init_sc_spec_udt_union_case_tuple_v0();
+    init_sc_spec_udt_union_case_v0();
+    init_sc_spec_udt_union_case_v0_kind();
+    init_sc_spec_udt_union_case_void_v0();
+    init_sc_spec_udt_union_v0();
+    init_sc_val();
+    init_sc_val_type();
+    init_scp_ballot();
+    init_scp_envelope();
+    init_scp_history_entry();
+    init_scp_history_entry_v0();
+    init_scp_nomination();
+    init_scp_quorum_set();
+    init_scp_statement();
+    init_scp_statement_confirm();
+    init_scp_statement_externalize();
+    init_scp_statement_pledges();
+    init_scp_statement_prepare();
+    init_scp_statement_type();
+    init_send_more();
+    init_send_more_extended();
+    init_serialized_binary_fuse_filter();
+    init_set_options_op();
+    init_set_options_result();
+    init_set_options_result_code();
+    init_set_trust_line_flags_op();
+    init_set_trust_line_flags_result();
+    init_set_trust_line_flags_result_code();
+    init_short_hash_seed();
+    init_signature();
+    init_signature_hint();
+    init_signed_time_sliced_survey_request_message();
+    init_signed_time_sliced_survey_response_message();
+    init_signed_time_sliced_survey_start_collecting_message();
+    init_signed_time_sliced_survey_stop_collecting_message();
+    init_signer();
+    init_signer_key();
+    init_signer_key_ed25519_signed_payload();
+    init_signer_key_type();
+    init_simple_payment_result();
+    init_soroban_address_credentials();
+    init_soroban_address_credentials_with_delegates();
+    init_soroban_authorization_entry();
+    init_soroban_authorized_function();
+    init_soroban_authorized_function_type();
+    init_soroban_authorized_invocation();
+    init_soroban_credentials();
+    init_soroban_credentials_type();
+    init_soroban_delegate_signature();
+    init_soroban_resources();
+    init_soroban_resources_ext_v0();
+    init_soroban_transaction_data();
+    init_soroban_transaction_data_ext();
+    init_soroban_transaction_meta();
+    init_soroban_transaction_meta_ext();
+    init_soroban_transaction_meta_ext_v1();
+    init_soroban_transaction_meta_v2();
+    init_state_archival_settings();
+    init_stellar_message();
+    init_stellar_value();
+    init_stellar_value_ext();
+    init_stellar_value_proposed_ms_value();
+    init_stellar_value_proposed_value();
+    init_stellar_value_signed_ms_value();
+    init_stellar_value_type();
+    init_stored_debug_transaction_set();
+    init_stored_transaction_set();
+    init_survey_message_command_type();
+    init_survey_message_response_type();
+    init_survey_request_message();
+    init_survey_response_body();
+    init_survey_response_message();
+    init_threshold_indexes();
+    init_thresholds();
+    init_time_bounds();
+    init_time_sliced_node_data();
+    init_time_sliced_peer_data();
+    init_time_sliced_survey_request_message();
+    init_time_sliced_survey_response_message();
+    init_time_sliced_survey_start_collecting_message();
+    init_time_sliced_survey_stop_collecting_message();
+    init_topology_response_body_v2();
+    init_transaction();
+    init_transaction_envelope();
+    init_transaction_event();
+    init_transaction_event_stage();
+    init_transaction_ext();
+    init_transaction_history_entry();
+    init_transaction_history_entry_ext();
+    init_transaction_history_result_entry();
+    init_transaction_history_result_entry_ext();
+    init_transaction_meta();
+    init_transaction_meta_v1();
+    init_transaction_meta_v2();
+    init_transaction_meta_v3();
+    init_transaction_meta_v4();
+    init_transaction_phase();
+    init_transaction_result();
+    init_transaction_result_code();
+    init_transaction_result_ext();
+    init_transaction_result_meta();
+    init_transaction_result_meta_v1();
+    init_transaction_result_pair();
+    init_transaction_result_result();
+    init_transaction_result_set();
+    init_transaction_set();
+    init_transaction_set_v1();
+    init_transaction_signature_payload();
+    init_transaction_signature_payload_tagged_transaction();
+    init_transaction_v0();
+    init_transaction_v0_envelope();
+    init_transaction_v0_ext();
+    init_transaction_v1_envelope();
+    init_trust_line_asset();
+    init_trust_line_entry();
+    init_trust_line_entry_ext();
+    init_trust_line_entry_extension_v2();
+    init_trust_line_entry_extension_v2_ext();
+    init_trust_line_entry_v1();
+    init_trust_line_entry_v1_ext();
+    init_trust_line_flags();
+    init_ttl_entry();
+    init_tx_set_component();
+    init_tx_set_component_txs_maybe_discounted_fee();
+    init_tx_set_component_type();
+    init_uint128_parts();
+    init_uint256_bytes();
+    init_uint256_parts();
+    init_upgrade_entry_meta();
+    init_upgrade_type();
+    init_value();
+    init_constants();
+    init_int128();
+    init_uint128();
+    init_int256();
+    init_uint256();
+    init_util();
     Int64 = makeBigIntShim(true, 64);
     Uint64 = makeBigIntShim(false, 64);
     Int32 = makeIntShim(true, 32);
@@ -33777,7 +39989,7 @@ function clone(configObject) {
     if (obj != null) {
       if (typeof obj == "object") {
         if (obj.hasOwnProperty(p = "DECIMAL_PLACES")) {
-          DECIMAL_PLACES = intCheck(obj[p], 0, MAX, p);
+          DECIMAL_PLACES = intCheck(obj[p], 0, MAX5, p);
         }
         if (obj.hasOwnProperty(p = "ROUNDING_MODE")) {
           ROUNDING_MODE = intCheck(obj[p], 0, 8, p);
@@ -33785,24 +39997,24 @@ function clone(configObject) {
         if (obj.hasOwnProperty(p = "EXPONENTIAL_AT")) {
           v = obj[p];
           if (isArray(v)) {
-            intCheck(v[0], -MAX, 0, p);
-            intCheck(v[1], 0, MAX, p);
+            intCheck(v[0], -MAX5, 0, p);
+            intCheck(v[1], 0, MAX5, p);
             TO_EXP_NEG = v[0];
             TO_EXP_POS = v[1];
           } else {
-            TO_EXP_NEG = -(TO_EXP_POS = intCheck(v, -MAX, MAX, p) < 0 ? -v : v);
+            TO_EXP_NEG = -(TO_EXP_POS = intCheck(v, -MAX5, MAX5, p) < 0 ? -v : v);
           }
         }
         if (obj.hasOwnProperty(p = "RANGE")) {
           v = obj[p];
           if (v) {
             if (isArray(v)) {
-              intCheck(v[0], -MAX, -1, p);
-              intCheck(v[1], 1, MAX, p);
+              intCheck(v[0], -MAX5, -1, p);
+              intCheck(v[1], 1, MAX5, p);
               MIN_EXP = v[0];
               MAX_EXP = v[1];
             } else {
-              MIN_EXP = -(MAX_EXP = intCheck(v, -MAX, MAX, p) < 0 ? -v : v);
+              MIN_EXP = -(MAX_EXP = intCheck(v, -MAX5, MAX5, p) < 0 ? -v : v);
             }
           } else {
             throw Error(bignumberError + p + " cannot be zero: " + v);
@@ -33837,7 +40049,7 @@ function clone(configObject) {
           MODULO_MODE = intCheck(obj[p], 0, 9, p);
         }
         if (obj.hasOwnProperty(p = "POW_PRECISION")) {
-          POW_PRECISION = intCheck(obj[p], 0, MAX, p);
+          POW_PRECISION = intCheck(obj[p], 0, MAX5, p);
         }
         if (obj.hasOwnProperty(p = "FORMAT")) {
           v = obj[p];
@@ -33928,7 +40140,7 @@ function clone(configObject) {
     if (!isArray(c)) {
       return c === null && e === null && (s === null || s === 1 || s === -1);
     }
-    if (s !== 1 && s !== -1 || e < -MAX || e > MAX || e !== mathfloor(e)) {
+    if (s !== 1 && s !== -1 || e < -MAX5 || e > MAX5 || e !== mathfloor(e)) {
       return false;
     }
     if (c[0] === 0) {
@@ -33960,7 +40172,7 @@ function clone(configObject) {
     };
     return function(dp) {
       var a, b, e, k, v, i = 0, c = [], rand = new BigNumber3(ONE2);
-      dp = dp == null ? DECIMAL_PLACES : intCheck(dp, 0, MAX);
+      dp = dp == null ? DECIMAL_PLACES : intCheck(dp, 0, MAX5);
       k = mathceil(dp / LOG_BASE);
       if (CRYPTO) {
         if (crypto.getRandomValues) {
@@ -34496,7 +40708,7 @@ function clone(configObject) {
     if (dp != null) {
       return round(
         new BigNumber3(x),
-        intCheck(dp, -MAX, MAX) + x.e + 1,
+        intCheck(dp, -MAX5, MAX5) + x.e + 1,
         rm == null ? ROUNDING_MODE : intCheck(rm, 0, 8)
       );
     }
@@ -34815,7 +41027,7 @@ function clone(configObject) {
     if (sd != null && sd !== !!sd) {
       return round(
         new BigNumber3(x),
-        intCheck(sd, 1, MAX),
+        intCheck(sd, 1, MAX5),
         rm == null ? ROUNDING_MODE : intCheck(rm, 0, 8)
       );
     }
@@ -34894,10 +41106,10 @@ function clone(configObject) {
     };
   }
   P2.toExponential = function(dp, rm) {
-    return format(this, dp == null ? dp : intCheck(dp, 0, MAX) + 1, rm, 1);
+    return format(this, dp == null ? dp : intCheck(dp, 0, MAX5) + 1, rm, 1);
   };
   P2.toFixed = function(dp, rm) {
-    return format(this, dp == null ? dp : intCheck(dp, -MAX, MAX) + this.e + 1, rm);
+    return format(this, dp == null ? dp : intCheck(dp, -MAX5, MAX5) + this.e + 1, rm);
   };
   P2.toFormat = function(dp, rm, options) {
     var isNeg, min, max, str, x = this;
@@ -34924,15 +41136,15 @@ function clone(configObject) {
         min = dp[0];
         max = dp[1];
         dp = x.dp();
-        if (max != null && dp > intCheck(max, 0, MAX)) dp = max;
-        if (min != null && intCheck(min, 0, MAX) !== 0) {
+        if (max != null && dp > intCheck(max, 0, MAX5)) dp = max;
+        if (min != null && intCheck(min, 0, MAX5) !== 0) {
           if (max != null && min > max) {
             throw Error(bignumberError + "Minimum must not exceed maximum");
           }
           if (dp < min) dp = min;
         }
       } else {
-        intCheck(dp, -MAX, MAX);
+        intCheck(dp, -MAX5, MAX5);
       }
     }
     str = x.toFixed(dp, rm);
@@ -35026,7 +41238,7 @@ function clone(configObject) {
     };
   };
   P2.toPrecision = function(sd, rm) {
-    return format(this, sd == null ? sd : intCheck(sd, 1, MAX), rm, 2);
+    return format(this, sd == null ? sd : intCheck(sd, 1, MAX5), rm, 2);
   };
   P2.toString = function(b) {
     var str, n = this, s = n.s, e = n.e;
@@ -35117,7 +41329,7 @@ function toFixedPoint(str, e, z) {
   }
   return str;
 }
-var BigNumber, isNumeric, mathceil, mathfloor, bignumberError, BASE, LOG_BASE, MAX_SAFE_INTEGER, POWS_TEN, SQRT_BASE, MAX, bignumber_default;
+var BigNumber, isNumeric, mathceil, mathfloor, bignumberError, BASE, LOG_BASE, MAX_SAFE_INTEGER, POWS_TEN, SQRT_BASE, MAX5, bignumber_default;
 var init_bignumber = __esm({
   "../../node_modules/bignumber.js/dist/bignumber.mjs"() {
     BigNumber = clone();
@@ -35130,7 +41342,7 @@ var init_bignumber = __esm({
     MAX_SAFE_INTEGER = 9007199254740991;
     POWS_TEN = [1, 10, 100, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13];
     SQRT_BASE = 1e7;
-    MAX = 1e9;
+    MAX5 = 1e9;
     bignumber_default = BigNumber;
   }
 });
@@ -41269,10 +47481,10 @@ var init_scval = __esm({
 });
 
 // ../../node_modules/@stellar/stellar-sdk/lib/esm/base/transaction_builder.js
-function checkResourceFee(resourceFee) {
-  if (resourceFee < 0n || resourceFee > MAX_RESOURCE_FEE) {
+function checkResourceFee(resourceFee2) {
+  if (resourceFee2 < 0n || resourceFee2 > MAX_RESOURCE_FEE) {
     throw new Error(
-      `Invalid resourceFee ${resourceFee}: must be between 0 and ${MAX_RESOURCE_FEE}`
+      `Invalid resourceFee ${resourceFee2}: must be between 0 and ${MAX_RESOURCE_FEE}`
     );
   }
 }
@@ -41464,10 +47676,10 @@ var init_transaction_builder = __esm({
         let zeroInclusionFee = false;
         if (sorobanData) {
           checkResourceFee(sorobanData.resourceFee);
-          const resourceFee = Number(sorobanData.resourceFee);
-          zeroInclusionFee = totalFee === resourceFee;
-          if (totalFee - resourceFee > 0) {
-            totalFee -= resourceFee;
+          const resourceFee2 = Number(sorobanData.resourceFee);
+          zeroInclusionFee = totalFee === resourceFee2;
+          if (totalFee - resourceFee2 > 0) {
+            totalFee -= resourceFee2;
           }
         }
         const unscaledFee = Math.floor(totalFee / tx.operations.length);
@@ -41818,7 +48030,7 @@ var init_transaction_builder = __esm({
           throw new Error("Amount exceeds maximum value for i64");
         }
         if (sorobanFees) {
-          const { instructions, readBytes, writeBytes, resourceFee } = sorobanFees;
+          const { instructions, readBytes, writeBytes, resourceFee: resourceFee2 } = sorobanFees;
           const U32_MAX = 4294967295;
           if (instructions <= 0 || instructions > U32_MAX) {
             throw new Error(
@@ -41835,7 +48047,7 @@ var init_transaction_builder = __esm({
               `writeBytes must be greater than 0 and at most ${U32_MAX}`
             );
           }
-          if (resourceFee <= 0n || resourceFee > Int64.MAX_VALUE) {
+          if (resourceFee2 <= 0n || resourceFee2 > Int64.MAX_VALUE) {
             throw new Error(
               "resourceFee must be greater than 0 and at most i64 max"
             );
@@ -42139,7 +48351,7 @@ var init_transaction_builder = __esm({
       static buildFeeBumpTransaction(feeSource, baseFee, innerTx, networkPassphrase) {
         const innerOps = innerTx.operations.length;
         const minBaseFee = new BigNumber2(BASE_FEE);
-        let resourceFee = new BigNumber2(0);
+        let resourceFee2 = new BigNumber2(0);
         const env = innerTx.toEnvelope();
         switch (env.type) {
           case "envelopeTypeTx": {
@@ -42147,12 +48359,12 @@ var init_transaction_builder = __esm({
             const sorobanData = ext.type === "sorobanData" ? ext.value : void 0;
             if (sorobanData) {
               checkResourceFee(sorobanData.resourceFee);
-              resourceFee = new BigNumber2(sorobanData.resourceFee.toString());
+              resourceFee2 = new BigNumber2(sorobanData.resourceFee.toString());
             }
             break;
           }
         }
-        const innerInclusionFee = new BigNumber2(innerTx.fee).minus(resourceFee).div(innerOps);
+        const innerInclusionFee = new BigNumber2(innerTx.fee).minus(resourceFee2).div(innerOps);
         const base = new BigNumber2(baseFee);
         if (base.lt(innerInclusionFee)) {
           throw new Error(
@@ -42199,7 +48411,7 @@ var init_transaction_builder = __esm({
         const tx = new FeeBumpTransaction$1({
           feeSource: feeSourceAccount,
           fee: Int64.fromString(
-            base.times(innerOps + 1).plus(resourceFee).toString()
+            base.times(innerOps + 1).plus(resourceFee2).toString()
           ),
           innerTx: FeeBumpTransactionInnerTx.envelopeTypeTx(
             innerTxEnvelope.value
@@ -43167,7 +49379,7 @@ function parseEd25519Signatures(signature) {
   return parsed;
 }
 var MUXED_CREDENTIAL_REASON;
-var init_auth = __esm({
+var init_auth2 = __esm({
   "../../node_modules/@stellar/stellar-sdk/lib/esm/base/auth.js"() {
     init_uint8array_extras();
     init_keypair();
@@ -43309,7 +49521,7 @@ var init_utils5 = __esm({
   "../../node_modules/@stellar/stellar-sdk/lib/esm/contract/utils.js"() {
     init_address();
     init_account();
-    init_auth();
+    init_auth2();
     init_types2();
     init_xdr_value();
     init_sc_spec_entry();
@@ -45085,7 +51297,7 @@ var init_assembled_transaction = __esm({
     init_contract();
     init_address();
     init_sorobandata_builder();
-    init_auth();
+    init_auth2();
     init_signer2();
     init_api();
     init_server();
@@ -46293,7 +52505,7 @@ function contractSpecTypeName(td) {
   }
   return td.type.replace(/^scSpecType/, "");
 }
-var DEFAULT_GET_TRANSACTION_TIMEOUT, MAX_TIMEOUT_MS, BasicSleepStrategy, RpcServer;
+var Durability, DEFAULT_GET_TRANSACTION_TIMEOUT, MAX_TIMEOUT_MS, BasicSleepStrategy, LinearSleepStrategy, RpcServer;
 var init_server = __esm({
   "../../node_modules/@stellar/stellar-sdk/lib/esm/rpc/server.js"() {
     init_uint8array_extras();
@@ -46323,9 +52535,15 @@ var init_server = __esm({
     init_sc_val();
     init_hash();
     init_transaction_meta();
+    Durability = /* @__PURE__ */ ((Durability2) => {
+      Durability2["Temporary"] = "temporary";
+      Durability2["Persistent"] = "persistent";
+      return Durability2;
+    })(Durability || {});
     DEFAULT_GET_TRANSACTION_TIMEOUT = 30;
     MAX_TIMEOUT_MS = 2 ** 31 - 1;
     BasicSleepStrategy = (_iter) => 1e3;
+    LinearSleepStrategy = (iter) => 1e3 * iter;
     RpcServer = class {
       serverURL;
       /**
@@ -47924,16 +54142,204 @@ var init_server = __esm({
   }
 });
 
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/rpc/index.js
+var rpc_exports = {};
+__export(rpc_exports, {
+  Api: () => Api,
+  BasicSleepStrategy: () => BasicSleepStrategy,
+  Durability: () => Durability,
+  LinearSleepStrategy: () => LinearSleepStrategy,
+  Server: () => RpcServer,
+  assembleTransaction: () => assembleTransaction,
+  inspectChargedFees: () => inspectChargedFees,
+  inspectDiagnosticEvents: () => inspectDiagnosticEvents,
+  parseRawEvents: () => parseRawEvents,
+  parseRawQueryEvents: () => parseRawQueryEvents,
+  parseRawSimulation: () => parseRawSimulation
+});
+init_api();
+init_server();
+init_parsers();
+init_transaction3();
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/rpc/fees.js
+init_numbers();
+function inspectChargedFees(tx) {
+  if (!tx.envelopeXdr || !tx.resultXdr || !tx.resultMetaXdr) {
+    throw new Error(
+      "inspectChargedFees needs a landed transaction: a getTransaction response with status SUCCESS or FAILED"
+    );
+  }
+  const declared = declaredFees(tx.envelopeXdr);
+  const total = tx.resultXdr.feeCharged;
+  const bid = declared.max - (declared.resource ?? 0n);
+  let inclusion = null;
+  let split = null;
+  let refunded = null;
+  if (declared.resource === null) {
+    inclusion = total;
+  } else {
+    split = resourceSplit(tx.resultMetaXdr, declared.resource);
+    const events2 = feeEvents(tx.resultMetaXdr, total);
+    if (events2 !== null) {
+      inclusion = within(events2.charged - declared.resource, bid);
+      refunded = events2.refunded;
+    } else if (split !== null) {
+      const consumed = consumedResourceFee(split);
+      inclusion = within(total - consumed, bid);
+      refunded = inclusion === null ? null : declared.resource - consumed;
+    }
+  }
+  return {
+    declared: {
+      max: declared.max.toString(),
+      resource: declared.resource === null ? null : declared.resource.toString(),
+      inclusion: bid.toString()
+    },
+    charged: {
+      total: total.toString(),
+      inclusion: inclusion === null ? null : inclusion.toString(),
+      resource: split === null ? null : {
+        total: consumedResourceFee(split).toString(),
+        nonRefundable: split.totalNonRefundableResourceFeeCharged.toString(),
+        refundable: split.totalRefundableResourceFeeCharged.toString(),
+        rent: split.rentFeeCharged.toString()
+      }
+    },
+    refunded: refunded === null ? null : refunded.toString()
+  };
+}
+function within(value, max) {
+  return value >= 0n && value <= max ? value : null;
+}
+function consumedResourceFee(split) {
+  return split.totalNonRefundableResourceFeeCharged + split.totalRefundableResourceFeeCharged;
+}
+function declaredFees(envelope) {
+  switch (envelope.type) {
+    case "envelopeTypeTxV0":
+      return { max: BigInt(envelope.v0.tx.fee), resource: null };
+    case "envelopeTypeTx":
+      return {
+        max: BigInt(envelope.v1.tx.fee),
+        resource: resourceFee(envelope.v1.tx.ext)
+      };
+    case "envelopeTypeTxFeeBump":
+      return {
+        max: envelope.feeBump.tx.fee,
+        resource: resourceFee(envelope.feeBump.tx.innerTx.v1.tx.ext)
+      };
+  }
+}
+function resourceFee(ext) {
+  return ext.type === "sorobanData" ? ext.sorobanData.resourceFee : null;
+}
+function resourceSplit(meta, declaredResource) {
+  let sorobanMeta;
+  if (meta.type === "v3") {
+    sorobanMeta = meta.v3.sorobanMeta;
+  } else if (meta.type === "v4") {
+    sorobanMeta = meta.v4.sorobanMeta;
+  }
+  if (sorobanMeta?.ext.type !== "v1") {
+    return null;
+  }
+  const split = sorobanMeta.ext.v1;
+  const fits = split.totalNonRefundableResourceFeeCharged >= 0n && split.rentFeeCharged >= 0n && split.rentFeeCharged <= split.totalRefundableResourceFeeCharged && consumedResourceFee(split) <= declaredResource;
+  return fits ? split : null;
+}
+function feeEvents(meta, feeCharged) {
+  if (meta.type !== "v4" || meta.v4.events.length === 0) {
+    return null;
+  }
+  let charged = 0n;
+  let refunded = 0n;
+  for (const { stage, event } of meta.v4.events) {
+    const { topics, data } = event.body.v0;
+    const [name] = topics;
+    if (name?.type !== "scvSymbol" || name.value !== "fee" || data.type !== "scvI128") {
+      return null;
+    }
+    const amount = scValToBigInt(data);
+    if (stage.name === "transactionEventStageBeforeAllTxs") {
+      charged += amount;
+    } else {
+      refunded -= amount;
+    }
+  }
+  return charged - refunded === feeCharged && refunded >= 0n ? { charged, refunded } : null;
+}
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/events.js
+init_strkey();
+init_scval();
+function extractEvent(event) {
+  const contractId = event.contractId;
+  const body = event.body.value;
+  return {
+    ...contractId !== null && contractId !== void 0 && {
+      contractId: StrKey.encodeContract(contractId.toBytes())
+    },
+    type: event.type.name,
+    topics: body.topics.map((t) => scValToNative(t)),
+    data: scValToNative(body.data)
+  };
+}
+function humanizeEvents(events2) {
+  return events2.map((e) => {
+    if ("inSuccessfulContractCall" in e) {
+      return extractEvent(e.event);
+    }
+    return extractEvent(e);
+  });
+}
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/rpc/diagnostics.js
+function inspectDiagnosticEvents(response) {
+  const events2 = diagnosticEventsOf(response);
+  return humanizeEvents(events2).map((event, i) => ({
+    ...event,
+    inSuccessfulContractCall: events2[i].inSuccessfulContractCall
+  }));
+}
+function diagnosticEventsOf(response) {
+  if ("diagnosticEvents" in response) {
+    return response.diagnosticEvents ?? [];
+  }
+  if ("diagnosticEventsXdr" in response && response.diagnosticEventsXdr?.length) {
+    return response.diagnosticEventsXdr;
+  }
+  if ("events" in response && Array.isArray(response.events)) {
+    return response.events;
+  }
+  if ("resultMetaXdr" in response) {
+    return diagnosticEventsOfMeta(response.resultMetaXdr);
+  }
+  return [];
+}
+function diagnosticEventsOfMeta(meta) {
+  switch (meta.type) {
+    case "v4":
+      return meta.value.diagnosticEvents;
+    case "v3":
+      return meta.value.sorobanMeta?.diagnosticEvents ?? [];
+    default:
+      return [];
+  }
+}
+
 // ../../node_modules/@stellar/stellar-sdk/lib/esm/contract/index.js
 init_client();
 init_sent_transaction();
 init_spec();
 
 // ../../node_modules/@stellar/stellar-sdk/lib/esm/index.js
+init_xdr();
 init_keypair();
 init_fee_bump_transaction2();
 init_transaction_builder();
 init_strkey();
+init_address();
 init_scval();
 
 // ../../node_modules/@stellar/stellar-sdk/lib/esm/base/invocation.js
@@ -48163,9 +54569,11 @@ var AmountMovedError = class extends Error {
     this.name = "AmountMovedError";
   }
 };
+var MAX_FEE_STROOPS = 150000000n;
 function assertExpectedAuthorization(transactionXdr, expected) {
   const tx = TransactionBuilder.fromXDR(transactionXdr, expected.networkPassphrase);
   if (tx instanceof FeeBumpTransaction2) throw new UnexpectedAuthorizationError("a fee-bump transaction");
+  if (BigInt(tx.fee) > MAX_FEE_STROOPS) throw new UnexpectedAuthorizationError(`a network fee of up to ${Math.round(Number(tx.fee) / 1e7)} XLM`);
   const [operation, ...others] = tx.operations;
   if (others.length > 0 || operation?.type !== "invokeHostFunction") throw new UnexpectedAuthorizationError("more than one operation");
   const auth = operation.auth ?? [];
@@ -48175,7 +54583,7 @@ function assertExpectedAuthorization(transactionXdr, expected) {
   if (root.invocations.length === 0) return;
   const [transfer, ...more] = root.invocations;
   const [from, to, amount] = transfer.args.args ?? [];
-  const isPayment = root.args.function === "pay_run" && more.length === 0 && transfer.type === "execute" && transfer.invocations.length === 0 && transfer.args.source === expected.xlmSac && transfer.args.function === "transfer" && from === expected.organizer && to === expected.contractId && typeof amount === "bigint";
+  const isPayment = !expected.refused && root.args.function === "pay_run" && more.length === 0 && transfer.type === "execute" && transfer.invocations.length === 0 && transfer.args.source === expected.xlmSac && transfer.args.function === "transfer" && from === expected.organizer && to === expected.contractId && typeof amount === "bigint";
   if (!isPayment) throw new UnexpectedAuthorizationError(`${root.args.function} also asked for ${String(transfer.args.function ?? transfer.type)}`);
   if (expected.maxStroops !== void 0 && amount > expected.maxStroops) throw new AmountMovedError(amount);
 }
@@ -48255,6 +54663,37 @@ var Client2 = class extends Client {
     set_destination: this.txFromJSON
   };
 };
+
+// ../../packages/client/src/runNumbers.ts
+var AHEAD = 3;
+var EXTRA_WRITE_BYTES = 64 * 1024;
+var MAX_WRITE_BYTES = 132096;
+var EXTRA_INSTRUCTIONS = 1e7;
+var EXTRA_FEE_STROOPS = 1000000n;
+function allowNextRunNumbers(data, contractId) {
+  const { resources, resourceFee: resourceFee2 } = data.build();
+  const own = data.getReadWrite().map(runNumber).find((n) => n !== null);
+  if (own === void 0) return;
+  const next = Array.from({ length: AHEAD }, (_, i) => runKey(contractId, own + BigInt(i + 1)));
+  data.appendFootprint([], next).setResources(resources.instructions + EXTRA_INSTRUCTIONS, resources.diskReadBytes, Math.max(resources.writeBytes, Math.min(MAX_WRITE_BYTES, resources.writeBytes + EXTRA_WRITE_BYTES))).setResourceFee((BigInt(resourceFee2.toString()) + EXTRA_FEE_STROOPS).toString());
+}
+function runNumber(key) {
+  if (key.type !== "contractData" || key.contractData.key.type !== "scvVec") return null;
+  const [name, number] = scValToNative(key.contractData.key);
+  return name === "Run" && typeof number === "bigint" ? number : null;
+}
+function runStorageKey(number) {
+  return xdr_exports.ScVal.scvVec([xdr_exports.ScVal.scvSymbol("Run"), nativeToScVal(number, { type: "u64" })]);
+}
+function runKey(contractId, number) {
+  return xdr_exports.LedgerKey.contractData(
+    new xdr_exports.LedgerKeyContractData({
+      contract: new Address(contractId).toScAddress(),
+      key: runStorageKey(number),
+      durability: xdr_exports.ContractDataDurability.persistent
+    })
+  );
+}
 
 // ../../packages/client/src/encoding.ts
 function parseMuxedAddress(muxed) {
@@ -48611,7 +55050,7 @@ var PurseClient = class {
     if (contractId === this.contractId) return this.gen;
     return new Client2({ contractId, rpcUrl: this.config.rpcUrl, networkPassphrase: this.config.networkPassphrase });
   }
-  genForSigner(publicKey, runId, maxStroops) {
+  genForSigner(publicKey, runId, payment2) {
     if (!this.options.signTransaction) {
       throw new Error("PurseClient: signTransaction option is required for signing methods");
     }
@@ -48621,7 +55060,7 @@ var PurseClient = class {
         organizer: publicKey,
         xlmSac: this.config.xlmSac,
         networkPassphrase: this.config.networkPassphrase,
-        maxStroops
+        ...payment2
       });
       const res = await this.options.signTransaction(xdr2, {
         address: signOpts?.address ?? publicKey,
@@ -48654,8 +55093,8 @@ var PurseClient = class {
    * certainly did not apply is rebuilt and sent again, up to three tries in all. An
    * unknown outcome (a timeout) is never sent again.
    */
-  async submit(publicKey, call, runId, maxStroops) {
-    const gen = this.genForSigner(publicKey, runId, maxStroops);
+  async submit(publicKey, call, runId, payment2 = {}) {
+    const gen = this.genForSigner(publicKey, runId, payment2);
     const tries = this.resendRejected ? 3 : 1;
     for (let attempt = 1; ; attempt++) {
       const tx = await retryRead(() => call(gen));
@@ -48680,27 +55119,36 @@ var PurseClient = class {
     if (raw === void 0 || raw === null) return null;
     return normalizeRun(raw);
   }
+  /** Size of the run's record on the network. A run is one ledger entry with a hard limit, and a claim adds to it. */
+  async getRunBytes(runId) {
+    const contractId = this.contractFor(runId);
+    const { val } = await retryRead(() => new rpc_exports.Server(this.config.rpcUrl).getContractData(contractId, runStorageKey(runId), rpc_exports.Durability.Persistent));
+    return val.toXdr().length;
+  }
   async getRate() {
     const raw = await this.read(() => this.gen.get_rate());
     return normalizeRateQuote(raw);
   }
   async createRun(params) {
     const entries2 = params.entries.map(encodeNewEntry);
-    const { result, txHash } = await this.submit(
-      params.organizer,
-      (gen) => gen.create_run({ organizer: params.organizer, name: params.name, entries: entries2 })
-    );
+    const { result, txHash } = await this.submit(params.organizer, async (gen) => {
+      const tx = await gen.create_run({ organizer: params.organizer, name: params.name, entries: entries2 });
+      if (tx.simulation?.transactionData) allowNextRunNumbers(tx.simulation.transactionData, this.contractId);
+      return tx;
+    });
     return { runId: toBigInt(result, "created run id"), txHash };
   }
   async payRun(params) {
+    const payment2 = { maxStroops: params.maxStroops };
     const { result, txHash } = await this.submit(
       params.organizer,
-      (gen) => gen.pay_run({
-        run_id: BigInt(params.runId),
-        entry_indices: params.entryIndices.map((i) => Number(i))
-      }),
+      async (gen) => {
+        const tx = await gen.pay_run({ run_id: BigInt(params.runId), entry_indices: params.entryIndices.map((i) => Number(i)) });
+        payment2.refused = normalizePayOutcome(tx.result).status === "refused";
+        return tx;
+      },
       BigInt(params.runId),
-      params.maxStroops
+      payment2
     );
     return { outcome: normalizePayOutcome(result), txHash };
   }
