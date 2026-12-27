@@ -16,6 +16,9 @@ export class AmountMovedError extends Error {
   }
 }
 
+/** Far above any real fee (50 winners cost about 6 XLM), far below what a hostile contract could run up. */
+const MAX_FEE_STROOPS = 150_000_000n;
+
 export interface ExpectedCall {
   contractId: string;
   organizer: string;
@@ -23,6 +26,8 @@ export interface ExpectedCall {
   networkPassphrase: string;
   /** The most XLM the organizer agreed to, for a payment. */
   maxStroops?: bigint;
+  /** The simulated payment was refused, so there is nothing to transfer. */
+  refused?: boolean;
 }
 
 interface Call {
@@ -37,11 +42,13 @@ interface Call {
  * turned bad it could slip a transfer of its own into that tree, and wallets show it badly.
  *
  * So a transaction may ask for exactly one thing: one call to the Purse contract. Only `pay_run`
- * may contain another call, and only one: XLM from the organizer to the Purse contract.
+ * may contain another call, and only one: XLM from the organizer to the Purse contract. The network
+ * fee has a ceiling too, because storage written by any contract in the call is paid out of it.
  */
 export function assertExpectedAuthorization(transactionXdr: string, expected: ExpectedCall): void {
   const tx = TransactionBuilder.fromXDR(transactionXdr, expected.networkPassphrase);
   if (tx instanceof FeeBumpTransaction) throw new UnexpectedAuthorizationError("a fee-bump transaction");
+  if (BigInt(tx.fee) > MAX_FEE_STROOPS) throw new UnexpectedAuthorizationError(`a network fee of up to ${Math.round(Number(tx.fee) / 1e7)} XLM`);
   const [operation, ...others] = tx.operations;
   if (others.length > 0 || operation?.type !== "invokeHostFunction") throw new UnexpectedAuthorizationError("more than one operation");
   const auth = operation.auth ?? [];
@@ -54,6 +61,7 @@ export function assertExpectedAuthorization(transactionXdr: string, expected: Ex
   const [transfer, ...more] = root.invocations;
   const [from, to, amount] = transfer.args.args ?? [];
   const isPayment =
+    !expected.refused &&
     root.args.function === "pay_run" &&
     more.length === 0 &&
     transfer.type === "execute" &&

@@ -84,6 +84,17 @@ test("another contract, no authorization, or a wrapped transaction is refused", 
   assert.throws(refusal(bump.toXDR()), UnexpectedAuthorizationError);
 });
 
+test("a refused payment may not carry a transfer", () => {
+  assert.throws(refusal(pay, { refused: true }), UnexpectedAuthorizationError);
+  refusal(altered((root) => [withChildren(root, [])]), { refused: true })();
+});
+
+test("a network fee no real run needs is not signed", () => {
+  const withFee = (fee: string) => TransactionBuilder.cloneFrom(parse(pay), { fee }).build().toXDR();
+  refusal(withFee("50000000"))();
+  assert.throws(refusal(withFee("4000000000")), /fee of up to 40[01] XLM/);
+});
+
 test("a payment above what was shown is not signed", () => {
   assert.throws(refusal(pay, { maxStroops: PAID - 1n }), AmountMovedError);
 });

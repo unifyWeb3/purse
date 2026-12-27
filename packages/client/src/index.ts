@@ -1,9 +1,11 @@
 import { Buffer } from "buffer";
+import { rpc } from "@stellar/stellar-sdk";
 import { SentTransaction } from "@stellar/stellar-sdk/contract";
 import deploymentJson from "../../../deployments/testnet.json";
 import { assertExpectedAuthorization } from "./authorization";
 import { contractForRun, purseContracts } from "./contracts";
 import { Client as GeneratedClient } from "./generated/index";
+import { allowNextRunNumbers, runStorageKey } from "./runNumbers";
 import {
   buildClaimMessage,
   bytesToHex,
@@ -527,7 +529,7 @@ export class PurseClient {
     return new GeneratedClient({ contractId, rpcUrl: this.config.rpcUrl, networkPassphrase: this.config.networkPassphrase } as any);
   }
 
-  private genForSigner(publicKey: string, runId?: bigint, maxStroops?: bigint): any {
+  private genForSigner(publicKey: string, runId: bigint | undefined, payment: { maxStroops?: bigint; refused?: boolean }): any {
     if (!this.options.signTransaction) {
       throw new Error("PurseClient: signTransaction option is required for signing methods");
     }
@@ -540,7 +542,7 @@ export class PurseClient {
         organizer: publicKey,
         xlmSac: this.config.xlmSac,
         networkPassphrase: this.config.networkPassphrase,
-        maxStroops,
+        ...payment,
       });
       const res = await this.options.signTransaction!(xdr, {
         address: signOpts?.address ?? publicKey,
@@ -579,9 +581,10 @@ export class PurseClient {
     publicKey: string,
     call: (gen: any) => Promise<any>,
     runId?: bigint,
-    maxStroops?: bigint,
+    /** What the signing check should expect of a payment. The call may still fill it in. */
+    payment: { maxStroops?: bigint; refused?: boolean } = {},
   ): Promise<{ result: T; txHash: string }> {
-    const gen = this.genForSigner(publicKey, runId, maxStroops);
+    const gen = this.genForSigner(publicKey, runId, payment);
     const tries = this.resendRejected ? 3 : 1;
     for (let attempt = 1; ; attempt++) {
       // Building only loads the account and simulates, so it is always safe to repeat.
@@ -610,6 +613,13 @@ export class PurseClient {
     return normalizeRun(raw);
   }
 
+  /** Size of the run's record on the network. A run is one ledger entry with a hard limit, and a claim adds to it. */
+  async getRunBytes(runId: bigint): Promise<number> {
+    const contractId = this.contractFor(runId);
+    const { val } = await retryRead(() => new rpc.Server(this.config.rpcUrl).getContractData(contractId, runStorageKey(runId), rpc.Durability.Persistent));
+    return val.toXdr().length;
+  }
+
   async getRate(): Promise<RateQuote> {
     const raw = await this.read<any>(() => this.gen.get_rate());
     return normalizeRateQuote(raw);
@@ -621,9 +631,11 @@ export class PurseClient {
     entries: NewEntry[];
   }): Promise<{ runId: bigint; txHash: string }> {
     const entries = params.entries.map(encodeNewEntry);
-    const { result, txHash } = await this.submit<any>(params.organizer, (gen) =>
-      gen.create_run({ organizer: params.organizer, name: params.name, entries }),
-    );
+    const { result, txHash } = await this.submit<any>(params.organizer, async (gen) => {
+      const tx = await gen.create_run({ organizer: params.organizer, name: params.name, entries });
+      if (tx.simulation?.transactionData) allowNextRunNumbers(tx.simulation.transactionData, this.contractId);
+      return tx;
+    });
     return { runId: toBigInt(result, "created run id"), txHash };
   }
 
@@ -634,13 +646,16 @@ export class PurseClient {
     /** Don't sign if the payment comes out above this. The price may have moved since it was shown. */
     maxStroops?: bigint;
   }): Promise<{ outcome: PayOutcome; txHash: string }> {
-    const { result, txHash } = await this.submit<any>(params.organizer, (gen) =>
-      gen.pay_run({
-        run_id: BigInt(params.runId),
-        entry_indices: params.entryIndices.map((i) => Number(i)),
-      }),
+    const payment: { maxStroops?: bigint; refused?: boolean } = { maxStroops: params.maxStroops };
+    const { result, txHash } = await this.submit<any>(
+      params.organizer,
+      async (gen) => {
+        const tx = await gen.pay_run({ run_id: BigInt(params.runId), entry_indices: params.entryIndices.map((i) => Number(i)) });
+        payment.refused = normalizePayOutcome(tx.result).status === "refused";
+        return tx;
+      },
       BigInt(params.runId),
-      params.maxStroops,
+      payment,
     );
     return { outcome: normalizePayOutcome(result), txHash };
   }
