@@ -205,11 +205,16 @@ describe("/api/demo pay / reclaim", () => {
     expect(log).toEqual(["a start", "a end", "b start", "b end"]);
   });
 
-  it("never reclaims from the recorded example run", async () => {
-    const ops = fakeOps({ getRun: vi.fn(async () => makeRun({ id: BigInt(deployment.demoRunId!) })) });
-    const res = await handleDemo(post({ action: "reclaim", runId: String(deployment.demoRunId), entryIndex: 2 }), deps(ops));
-    expect(res.status).toBe(403);
-    expect(ops.reclaim).not.toHaveBeenCalled();
+  // Run 10 on the earlier contract still has a blocked winner, whom anyone could have replaced and paid.
+  it.each([deployment.demoRunId!, 10])("never changes the recorded run %i", async (id) => {
+    const ops = fakeOps({ ...allReady(), getRun: vi.fn(async () => makeRun({ id: BigInt(id) })) });
+    const runId = String(id);
+    for (const body of [{ action: "reclaim", runId, entryIndex: 2 }, { action: "fix", runId, entryIndex: 1, address: Keypair.random().publicKey() }, { action: "pay", runId, entryIndices: [1] }]) {
+      const res = await handleDemo(post(body), deps(ops));
+      expect(res.status, body.action).toBe(403);
+      expect(await res.json()).toEqual({ error: "recorded_run" });
+    }
+    for (const write of [ops.reclaim, ops.setDestination, ops.payRun]) expect(write).not.toHaveBeenCalled();
   });
 
   it("redacts secret seeds from the server log line", () => {

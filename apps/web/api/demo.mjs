@@ -47931,9 +47931,80 @@ init_spec();
 
 // ../../node_modules/@stellar/stellar-sdk/lib/esm/index.js
 init_keypair();
+init_fee_bump_transaction2();
 init_transaction_builder();
 init_strkey();
 init_scval();
+
+// ../../node_modules/@stellar/stellar-sdk/lib/esm/base/invocation.js
+init_uint8array_extras();
+init_asset2();
+init_address();
+init_scval();
+function buildInvocationTree(root) {
+  const fn = root.function;
+  const output = {};
+  switch (fn.type) {
+    case "sorobanAuthorizedFunctionTypeContractFn": {
+      const invokeArgs = fn.value;
+      output.type = "execute";
+      output.args = {
+        source: Address.fromScAddress(invokeArgs.contractAddress).toString(),
+        function: invokeArgs.functionName.toString(),
+        args: invokeArgs.args.map((arg) => scValToNative(arg))
+      };
+      break;
+    }
+    case "sorobanAuthorizedFunctionTypeCreateContractHostFn":
+    // fallthrough: V1 just has no ctor args
+    case "sorobanAuthorizedFunctionTypeCreateContractV2HostFn": {
+      const createArgs = fn.value;
+      const createV2 = fn.type === "sorobanAuthorizedFunctionTypeCreateContractV2HostFn";
+      output.type = "create";
+      const createInvocation = {};
+      const exec = createArgs.executable;
+      const preimage = createArgs.contractIdPreimage;
+      const ctorArgs = createV2 ? {
+        constructorArgs: fn.value.constructorArgs.map((arg) => scValToNative(arg))
+      } : {};
+      if (exec.type === "contractExecutableWasm" && preimage.type === "contractIdPreimageFromAddress") {
+        const details = preimage.value;
+        createInvocation.type = "wasm";
+        createInvocation.wasm = {
+          salt: uint8ArrayToHex(details.salt.toBytes()),
+          hash: uint8ArrayToHex(exec.value.value),
+          address: Address.fromScAddress(details.address).toString(),
+          ...ctorArgs
+        };
+      } else if (exec.type === "contractExecutableExternalRef" && preimage.type === "contractIdPreimageFromAddress") {
+        const details = preimage.value;
+        createInvocation.type = "external";
+        createInvocation.external = {
+          owner: Address.fromScAddress(exec.value.executableOwner).toString(),
+          tag: exec.value.tag.asStringOrBytes(),
+          salt: uint8ArrayToHex(details.salt.toBytes()),
+          address: Address.fromScAddress(details.address).toString(),
+          ...ctorArgs
+        };
+      } else if (exec.type === "contractExecutableStellarAsset" && preimage.type === "contractIdPreimageFromAsset") {
+        createInvocation.type = "sac";
+        createInvocation.asset = Asset.fromOperation(preimage.value).toString();
+      } else {
+        throw new Error(
+          `creation function appears invalid: ${JSON.stringify(fn.value)} (should be wasm+address, external ref+address, or token+asset)`
+        );
+      }
+      output.args = createInvocation;
+      break;
+    }
+    default:
+      throw new Error(
+        `unknown invocation type (${fn.type}): ${JSON.stringify(fn)}`
+      );
+  }
+  output.invocations = root.subInvocations.map((i) => buildInvocationTree(i));
+  return output;
+}
 
 // ../../packages/client/src/index.ts
 import { Buffer as Buffer5 } from "buffer";
@@ -48077,6 +48148,37 @@ var testnet_default = {
     wasmUpload: "95c5c399052dbc83ef22c4f2ef6fc26db9dd708ce3f1dca54e630839b38d1b97"
   }
 };
+
+// ../../packages/client/src/authorization.ts
+var UnexpectedAuthorizationError = class extends Error {
+  constructor(detail) {
+    super(`Not signed: ${detail}`);
+    this.name = "UnexpectedAuthorizationError";
+  }
+};
+var AmountMovedError = class extends Error {
+  constructor(stroops) {
+    super("Not signed: the amount is higher than the one shown");
+    this.stroops = stroops;
+    this.name = "AmountMovedError";
+  }
+};
+function assertExpectedAuthorization(transactionXdr, expected) {
+  const tx = TransactionBuilder.fromXDR(transactionXdr, expected.networkPassphrase);
+  if (tx instanceof FeeBumpTransaction2) throw new UnexpectedAuthorizationError("a fee-bump transaction");
+  const [operation, ...others] = tx.operations;
+  if (others.length > 0 || operation?.type !== "invokeHostFunction") throw new UnexpectedAuthorizationError("more than one operation");
+  const auth = operation.auth ?? [];
+  if (auth.length !== 1) throw new UnexpectedAuthorizationError(`${auth.length} authorizations instead of one`);
+  const root = buildInvocationTree(auth[0].rootInvocation);
+  if (root.type !== "execute" || root.args.source !== expected.contractId) throw new UnexpectedAuthorizationError("a call to another contract");
+  if (root.invocations.length === 0) return;
+  const [transfer, ...more] = root.invocations;
+  const [from, to, amount] = transfer.args.args ?? [];
+  const isPayment = root.args.function === "pay_run" && more.length === 0 && transfer.type === "execute" && transfer.invocations.length === 0 && transfer.args.source === expected.xlmSac && transfer.args.function === "transfer" && from === expected.organizer && to === expected.contractId && typeof amount === "bigint";
+  if (!isPayment) throw new UnexpectedAuthorizationError(`${root.args.function} also asked for ${String(transfer.args.function ?? transfer.type)}`);
+  if (expected.maxStroops !== void 0 && amount > expected.maxStroops) throw new AmountMovedError(amount);
+}
 
 // ../../packages/client/src/contracts.ts
 var deployment = testnet_default;
@@ -48509,11 +48611,18 @@ var PurseClient = class {
     if (contractId === this.contractId) return this.gen;
     return new Client2({ contractId, rpcUrl: this.config.rpcUrl, networkPassphrase: this.config.networkPassphrase });
   }
-  genForSigner(publicKey, runId) {
+  genForSigner(publicKey, runId, maxStroops) {
     if (!this.options.signTransaction) {
       throw new Error("PurseClient: signTransaction option is required for signing methods");
     }
     const signer = async (xdr2, signOpts) => {
+      assertExpectedAuthorization(xdr2, {
+        contractId: this.contractFor(runId),
+        organizer: publicKey,
+        xlmSac: this.config.xlmSac,
+        networkPassphrase: this.config.networkPassphrase,
+        maxStroops
+      });
       const res = await this.options.signTransaction(xdr2, {
         address: signOpts?.address ?? publicKey,
         networkPassphrase: signOpts?.networkPassphrase ?? this.config.networkPassphrase
@@ -48545,8 +48654,8 @@ var PurseClient = class {
    * certainly did not apply is rebuilt and sent again, up to three tries in all. An
    * unknown outcome (a timeout) is never sent again.
    */
-  async submit(publicKey, call, runId) {
-    const gen = this.genForSigner(publicKey, runId);
+  async submit(publicKey, call, runId, maxStroops) {
+    const gen = this.genForSigner(publicKey, runId, maxStroops);
     const tries = this.resendRejected ? 3 : 1;
     for (let attempt = 1; ; attempt++) {
       const tx = await retryRead(() => call(gen));
@@ -48590,7 +48699,8 @@ var PurseClient = class {
         run_id: BigInt(params.runId),
         entry_indices: params.entryIndices.map((i) => Number(i))
       }),
-      BigInt(params.runId)
+      BigInt(params.runId),
+      params.maxStroops
     );
     return { outcome: normalizePayOutcome(result), txHash };
   }
@@ -49905,7 +50015,7 @@ function memoEntryFor(address) {
 var BLOCKED_EXCHANGE_DETAIL = "This is an exchange deposit address. It needs a memo, which this payment can't carry, so the money could be lost. Ask for a personal wallet address.";
 var BLOCKED_MEMO_FLAG_DETAIL = "This account says it needs a memo, which this payment can't carry. Ask for its M\u2026 address or a personal wallet address.";
 var BLOCKED_NOT_FOUND_DETAIL = "This account doesn't exist yet. Ask them to fund it, or use a claim link.";
-var MUXED_READY_DETAIL = "Muxed address accepted \u2014 the payout carries its ID.";
+var MUXED_READY_DETAIL = "An M\u2026 address: the payment carries its ID.";
 var CHECK_ERROR_HEADLINE = "Could not check \u2014 Retry";
 var CHECK_ERROR_DETAIL = "The testnet account service didn't answer, so this winner was not marked ready.";
 function nowSeconds(opts) {
@@ -49935,8 +50045,8 @@ async function checkDestination(entry, opts) {
     return {
       status: "ready",
       code: "claim_link",
-      headline: `Claim link \u2014 held until ${formatUtcDeadline(deadline)}`,
-      detail: `Held for ${entry.label}. They claim it with a passkey \u2014 no wallet or XLM needed.`
+      headline: "Ready",
+      detail: `They can claim until ${formatUtcDeadline(deadline)}, with a passkey. No wallet or XLM needed.`
     };
   }
   const underlying = underlyingAccount(destination);
@@ -50178,6 +50288,7 @@ async function createAction(ops) {
   });
 }
 async function loadDemoRun(ops, runId) {
+  if (isRecordedRun(runId)) return { response: json(403, { error: "recorded_run" }) };
   const run = await ops.getRun(runId);
   if (!run) return { response: json(404, { error: "run_not_found" }) };
   if (run.organizer !== ops.organizer) return { response: json(403, { error: "not_demo_run" }) };
@@ -50244,7 +50355,6 @@ async function reclaimAction(ops, body) {
   if (!entry || entry.destination.kind !== "claim" || entry.status !== "held") {
     return json(409, { error: "entry_not_pending" });
   }
-  if (isRecordedRun(runId)) return json(403, { error: "recorded_run" });
   if (ops.now() <= entry.deadline) return json(409, { error: "claim_not_expired" });
   const { stroops, txHash } = await ops.reclaim(runId, idx);
   return json(200, { txHash, stroops: stroops.toString() });

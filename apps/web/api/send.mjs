@@ -54500,11 +54500,13 @@ async function retryRead(step, delaysMs = [400, 1e3, 2500]) {
 
 // src/constants.ts
 var CLAIM_ACCOUNT_WASM_HASH = "c514d35ea67eaea9bfc1fb3327854c0c06111bc1ddebd4fe217c504c1004b9e1";
+var WEBAUTHN_VERIFIER_ADDRESS = "CC7EKIHQP3TN4CARQDND6CEOY2UXLWWC2X5GHTD5NLAT7BG5GPZIOM3F";
 
 // src/deployment.ts
 var deployment2 = testnet_default;
 
 // server/relayPolicy.ts
+var MAX_PASSKEY_BYTES = 65 + 1023;
 var hex = (bytes) => Buffer.from(bytes).toString("hex");
 var codeHashOnChain = (contractId) => retryRead(async () => {
   try {
@@ -54527,8 +54529,9 @@ function actingAccount(funcBase64) {
   try {
     const func = xdr_exports.HostFunction.fromXdr(funcBase64, "base64");
     if (func.type === "hostFunctionTypeCreateContractV2") {
-      const { executable } = func.createContractV2;
-      return executable.type === "contractExecutableWasm" && hex(executable.wasmHash.value) === CLAIM_ACCOUNT_WASM_HASH ? "new account" : null;
+      const { executable, constructorArgs } = func.createContractV2;
+      const known = executable.type === "contractExecutableWasm" && hex(executable.wasmHash.value) === CLAIM_ACCOUNT_WASM_HASH;
+      return known && isOnePasskey(constructorArgs.map((arg) => scValToNative(arg))) ? "new account" : null;
     }
     if (func.type !== "hostFunctionTypeInvokeContract") return null;
     const { contractAddress, functionName, args } = func.invokeContract;
@@ -54544,6 +54547,12 @@ function actingAccount(funcBase64) {
   } catch {
     return null;
   }
+}
+function isOnePasskey([signers, policies, ...rest]) {
+  if (rest.length > 0 || !Array.isArray(signers) || signers.length !== 1 || !Array.isArray(signers[0])) return false;
+  const [kind, verifier, key] = signers[0];
+  const noPolicies = !!policies && typeof policies === "object" && Object.keys(policies).length === 0;
+  return noPolicies && kind === "External" && verifier === WEBAUTHN_VERIFIER_ADDRESS && key instanceof Uint8Array && key.length <= MAX_PASSKEY_BYTES;
 }
 
 // server/rateLimit.ts

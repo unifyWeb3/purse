@@ -180,6 +180,8 @@ async function createAction(ops: DemoOps): Promise<Response> {
 }
 
 async function loadDemoRun(ops: DemoOps, runId: bigint): Promise<{ run: Run } | { response: Response }> {
+  // The recorded runs are public evidence; nobody may change them through the demo API.
+  if (isRecordedRun(runId)) return { response: json(403, { error: "recorded_run" }) };
   const run = await ops.getRun(runId);
   if (!run) return { response: json(404, { error: "run_not_found" }) };
   if (run.organizer !== ops.organizer) return { response: json(403, { error: "not_demo_run" }) };
@@ -270,8 +272,6 @@ async function reclaimAction(ops: DemoOps, body: Record<string, unknown>): Promi
   if (!entry || entry.destination.kind !== "claim" || entry.status !== "held") {
     return json(409, { error: "entry_not_pending" });
   }
-  // The recorded runs are public evidence; nobody may change them through the demo API.
-  if (isRecordedRun(runId)) return json(403, { error: "recorded_run" });
   if (ops.now() <= entry.deadline) return json(409, { error: "claim_not_expired" });
   const { stroops, txHash } = await ops.reclaim(runId, idx);
   return json(200, { txHash, stroops: stroops.toString() });

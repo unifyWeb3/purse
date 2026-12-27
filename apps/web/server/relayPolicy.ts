@@ -1,10 +1,13 @@
 import { Address, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { purseContracts, retryRead } from "@purse/client";
-import { CLAIM_ACCOUNT_WASM_HASH } from "../src/constants";
+import { CLAIM_ACCOUNT_WASM_HASH, WEBAUTHN_VERIFIER_ADDRESS } from "../src/constants";
 import { deployment } from "../src/deployment";
 
 /** Hex code hash of a contract, or null if it does not exist or is not a Wasm contract. */
 export type CodeHashOf = (contractId: string) => Promise<string | null>;
+
+/** A public key (65 bytes) and the credential's ID, which WebAuthn limits to 1,023. */
+const MAX_PASSKEY_BYTES = 65 + 1_023;
 
 const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
 
@@ -24,7 +27,8 @@ export const codeHashOnChain: CodeHashOf = (contractId) =>
 
 /**
  * The relayer key pays network fees, so it only sponsors what a winner needs:
- *   1. creating the passkey smart account,
+ *   1. creating the passkey smart account: one passkey and nothing else, because the account's
+ *      constructor calls any policy contract it is given, and we would pay for that code too,
  *   2. that account claiming a prize from a Purse contract (this one or an earlier one),
  *   3. that account sending its XLM on.
  * For 2 and 3 the acting contract must run the passkey account's code, not just look
@@ -41,8 +45,9 @@ function actingAccount(funcBase64: string): string | null {
   try {
     const func = xdr.HostFunction.fromXdr(funcBase64, "base64");
     if (func.type === "hostFunctionTypeCreateContractV2") {
-      const { executable } = func.createContractV2;
-      return executable.type === "contractExecutableWasm" && hex(executable.wasmHash.value) === CLAIM_ACCOUNT_WASM_HASH ? "new account" : null;
+      const { executable, constructorArgs } = func.createContractV2;
+      const known = executable.type === "contractExecutableWasm" && hex(executable.wasmHash.value) === CLAIM_ACCOUNT_WASM_HASH;
+      return known && isOnePasskey(constructorArgs.map((arg) => scValToNative(arg))) ? "new account" : null;
     }
     if (func.type !== "hostFunctionTypeInvokeContract") return null;
 
@@ -59,4 +64,12 @@ function actingAccount(funcBase64: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** Constructor arguments (signers, policies) for an account opened by a single passkey, without policies. */
+function isOnePasskey([signers, policies, ...rest]: unknown[]): boolean {
+  if (rest.length > 0 || !Array.isArray(signers) || signers.length !== 1 || !Array.isArray(signers[0])) return false;
+  const [kind, verifier, key] = signers[0] as unknown[];
+  const noPolicies = !!policies && typeof policies === "object" && Object.keys(policies).length === 0;
+  return noPolicies && kind === "External" && verifier === WEBAUTHN_VERIFIER_ADDRESS && key instanceof Uint8Array && key.length <= MAX_PASSKEY_BYTES;
 }

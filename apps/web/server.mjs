@@ -46,6 +46,13 @@ async function demoEnv() {
   }
 }
 
+// The hosted site's security headers, so a page that would break there breaks here too.
+const HEADER_RULES = JSON.parse(fs.readFileSync(path.resolve(here, "vercel.json"), "utf8")).headers.map((rule) => ({
+  matches: new RegExp(`^${rule.source}$`),
+  headers: Object.fromEntries(rule.headers.map(({ key, value }) => [key, value])),
+}));
+const securityHeaders = (urlPath) => Object.assign({}, ...HEADER_RULES.filter((r) => r.matches.test(urlPath)).map((r) => r.headers));
+
 const TYPES = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -103,7 +110,7 @@ function serveStatic(req, res) {
   }
   const type = TYPES[path.extname(file)] ?? "application/octet-stream";
   const cache = file.includes(`${path.sep}assets${path.sep}`) ? "public, max-age=31536000, immutable" : "no-cache";
-  res.writeHead(200, { "content-type": type, "cache-control": cache });
+  res.writeHead(200, { ...securityHeaders(urlPath), "content-type": type, "cache-control": cache });
   fs.createReadStream(file).pipe(res);
 }
 

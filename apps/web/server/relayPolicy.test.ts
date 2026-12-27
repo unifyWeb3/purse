@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Address, Keypair, nativeToScVal, xdr } from "@stellar/stellar-sdk";
-import { CLAIM_ACCOUNT_WASM_HASH } from "../src/constants";
+import { CLAIM_ACCOUNT_WASM_HASH, WEBAUTHN_VERIFIER_ADDRESS } from "../src/constants";
 import { deployment } from "../src/deployment";
 import { isSponsoredCall as check } from "./relayPolicy";
 
@@ -64,6 +64,29 @@ describe("relay sponsorship policy", () => {
       expect(await check(claim, codeHashOf)).toBe(false);
       expect(await check(send, codeHashOf)).toBe(false);
     }
+  });
+
+  it("won't pay for an account that runs someone's policy, or has other signers", async () => {
+    const real = xdr.HostFunction.fromXdr(CREATE_ACCOUNT, "base64");
+    if (real.type !== "hostFunctionTypeCreateContractV2") throw new Error("fixture");
+    const { contractIdPreimage, executable, constructorArgs } = real.createContractV2;
+    const [signers, policies] = constructorArgs;
+    const create = (...args: xdr.ScVal[]) =>
+      xdr.HostFunction.hostFunctionTypeCreateContractV2(new xdr.CreateContractArgsV2({ contractIdPreimage, executable, constructorArgs: args })).toXdr("base64");
+    const signer = (verifier: string, bytes: number) => xdr.ScVal.scvVec([symbol("External"), address(verifier), xdr.ScVal.scvBytes(Buffer.alloc(bytes))]);
+    const evil = address(deployment.reflector);
+
+    expect(await isSponsoredCall(create(signers, policies))).toBe(true);
+    const refused = {
+      "a policy contract": create(signers, xdr.ScVal.scvMap([new xdr.ScMapEntry({ key: evil, val: xdr.ScVal.scvU32(1) })])),
+      "another verifier": create(xdr.ScVal.scvVec([signer(deployment.reflector, 65)]), policies),
+      "two signers": create(xdr.ScVal.scvVec([signer(WEBAUTHN_VERIFIER_ADDRESS, 65), signer(WEBAUTHN_VERIFIER_ADDRESS, 65)]), policies),
+      "an oversized key": create(xdr.ScVal.scvVec([signer(WEBAUTHN_VERIFIER_ADDRESS, 5_000)]), policies),
+      "no signer": create(xdr.ScVal.scvVec([]), policies),
+      "extra arguments": create(signers, policies, evil),
+      "no arguments": create(),
+    };
+    for (const [name, func] of Object.entries(refused)) expect(await isSponsoredCall(func), name).toBe(false);
   });
 
   it("does not guess when the account can't be looked up", async () => {
