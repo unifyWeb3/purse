@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { useLocation, useParams } from "react-router-dom";
 import { contractForRun, type Entry, type Run } from "@purse/client";
 import { RunGate, NoRun } from "../components/RunGate";
-import { ContractLink, Notice, TxLink } from "../components/ui";
+import { ContractLink, Notice, TxLink, useTitle } from "../components/ui";
 import { SendPrize } from "../components/SendPrize";
 import { deployment } from "../deployment";
 import { buildClaimArgs, claimSecretMatchesPubkey, parseClaimSecretFromHash, signClaimMessage } from "../lib/claim";
@@ -113,11 +113,11 @@ function ClaimView({ run, entry, secret, reload }: { run: Run; entry: Entry; sec
         <Notice tone="warn" title="Not funded yet">The organizer hasn't paid this run yet, so there's nothing to claim. Check back soon.</Notice>
       ) : entry.status === "claimed" || step === "done" ? (
         <Notice tone="ok" title={`Claimed — ${formatXlm(entry.stroops)} XLM is in your smart account`}>
-          <span className="stack" style={{ display: "block" }}>
-            {done || entry.claimTo ? <span style={{ display: "block" }}>Smart account: <ContractLink id={done?.account ?? entry.claimTo} /></span> : null}
-            {entry.claimedAt > 0 ? <span style={{ display: "block" }}>Claimed on {formatUtcDateTime(entry.claimedAt)}</span> : null}
-            {claimTx ? <span style={{ display: "block" }}>Transaction: <TxLink hash={claimTx} /></span> : null}
-            <span style={{ display: "block" }}>Keep this page's link: it brings you back here to send the prize.</span>
+          <span className="stack block">
+            {done || entry.claimTo ? <span className="block">Smart account: <ContractLink id={done?.account ?? entry.claimTo} /></span> : null}
+            {entry.claimedAt > 0 ? <span className="block">Claimed on {formatUtcDateTime(entry.claimedAt)}</span> : null}
+            {claimTx ? <span className="block">Transaction: <TxLink hash={claimTx} /></span> : null}
+            <span className="block">Keep this page's link: it brings you back here to send the prize.</span>
           </span>
         </Notice>
       ) : entry.status === "reclaimed" ? (
@@ -155,6 +155,7 @@ function ClaimView({ run, entry, secret, reload }: { run: Run; entry: Entry; sec
 }
 
 function ClaimPage() {
+  useTitle("Claim your prize");
   const { runId, entryIndex } = useParams();
   const location = useLocation();
   const index = parseEntryIndexParam(entryIndex);

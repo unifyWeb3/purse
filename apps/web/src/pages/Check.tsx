@@ -5,7 +5,7 @@ import type { Entry, Run } from "@purse/client";
 import { RunGate } from "../components/RunGate";
 import { MemoAttribution } from "../components/Memo";
 import { FixAddress } from "../components/FixAddress";
-import { Chip, Notice, TxLink } from "../components/ui";
+import { Chip, Notice, TxLink, useTitle } from "../components/ui";
 import { BackLink } from "../components/ui";
 import { useChecks } from "../hooks/useChecks";
 import { claimLinkFor } from "../lib/claimLinks";
@@ -34,6 +34,7 @@ export function readySummary(run: Run, results: Record<number, CheckResult>) {
 }
 
 function CheckView({ run, reload }: { run: Run; reload: () => void }) {
+  useTitle(`Address check, run ${run.id}`);
   const { results, recheck, running } = useChecks(run);
   const state = paymentState(run);
   const origin = runOrigin(run);
@@ -76,9 +77,9 @@ function CheckView({ run, reload }: { run: Run; reload: () => void }) {
           <button type="button" className="btn small" onClick={() => recheck()} disabled={running || sum.pending.length === 0}>{running ? "Checking…" : "Re-run check"}</button>
         </div>
         <div className="table-wrap">
-          <table aria-label="Address check results">
+          <table aria-label="Address check results" className="cards-narrow">
             <thead>
-              <tr><th>Winner</th><th className="num">USD</th><th>What will receive</th><th>Result</th></tr>
+              <tr><th scope="col">Winner</th><th scope="col" className="num">USD</th><th scope="col">Where it goes</th><th scope="col">Status</th></tr>
             </thead>
             <tbody>
               {run.entries.map((e: Entry) => (
@@ -97,7 +98,7 @@ function CheckView({ run, reload }: { run: Run; reload: () => void }) {
             </tbody>
           </table>
         </div>
-        <div className="panel-body" style={{ borderTop: "1px solid var(--border)" }}>
+        <div className="panel-body rule">
           <MemoAttribution />
         </div>
       </section>
@@ -141,10 +142,10 @@ function FragmentRows({ run, entry, result, onRetry, onFixed }: { run: Run; entr
   return (
     <>
       <tr className="has-sub">
-        <td>{entry.label}</td>
-        <td className="num">{formatCentsPlain(entry.usdCents)}</td>
-        <td className="mono" title={destinationSummary(entry.destination)}>{destinationText(entry)}</td>
-        <td>{done ? <Chip tone="muted">{`Already ${entryStatus(entry, true).label.toLowerCase()}`}</Chip> : resultChip(result)}</td>
+        <td data-label="Winner">{entry.label}</td>
+        <td className="num" data-label="USD">{formatCentsPlain(entry.usdCents)}</td>
+        <td data-label="Where it goes"><span className="mono" title={destinationSummary(entry.destination)}>{destinationText(entry)}</span></td>
+        <td data-label="Status">{done ? <Chip tone="muted">{`Already ${entryStatus(entry, true).label.toLowerCase()}`}</Chip> : resultChip(result)}</td>
       </tr>
       <tr className="sub">
         <td colSpan={4}>
@@ -160,7 +161,7 @@ function FragmentRows({ run, entry, result, onRetry, onFixed }: { run: Run; entr
               {result.status === "error" ? <> <button type="button" className="btn link" onClick={onRetry}>Retry</button></> : null}
             </>
           )}
-          {fixable ? <div style={{ marginTop: 8 }}><FixAddress run={run} entry={entry} onFixed={onFixed} /></div> : null}
+          {fixable ? <div className="gap-top"><FixAddress run={run} entry={entry} onFixed={onFixed} /></div> : null}
         </td>
       </tr>
     </>

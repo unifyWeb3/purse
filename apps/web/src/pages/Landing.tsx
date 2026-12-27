@@ -5,16 +5,19 @@ import { useRate, useRun } from "../hooks/data";
 import { OracleStrip } from "../components/Oracle";
 import { NotLive, TryDemoButton } from "../components/Layout";
 import { RunTable } from "../components/RunTable";
-import { Notice, SkeletonRows } from "../components/ui";
+import { Notice, SkeletonRows, useTitle } from "../components/ui";
 import { formatBps, formatRate, formatUsdCents, formatXlm, quoteStroops } from "../lib/format";
 import { runOrigin } from "../lib/client";
 import { paymentState, pendingEntries } from "../lib/rounds";
 import { limitPercent } from "../lib/limits";
+import { localRunIds } from "../lib/txstore";
 
 export default function Landing() {
+  useTitle("Dollar-priced prizes, paid in XLM");
   const rate = useRate(60_000);
   const runId = demoRunId();
   const { load, reload } = useRun(isDeploymentReady() ? runId : null);
+  const [mine] = useState(localRunIds);
   const [selected, setSelected] = useState<number | null>(null);
 
   const median = rate.load.state === "ready" && rate.load.data.status === "fresh" ? rate.load.data.proof.medianPrice : null;
@@ -77,7 +80,7 @@ export default function Landing() {
                   <span className="muted small">{state === "full" ? "Paid" : state === "part" ? "Part paid" : "Not paid yet"}</span>
                 </div>
                 <RunTable run={run} selected={selected} onSelect={setSelected} />
-                <div className="panel-body row" style={{ borderTop: "1px solid var(--border)" }}>
+                <div className="panel-body row rule">
                   {state === "full" ? (
                     <>
                       <Link to={`/r/${run.id.toString()}`} className="btn">Open receipt</Link>
@@ -94,7 +97,7 @@ export default function Landing() {
                     <Link to={`/run/${run.id.toString()}/check`} className="btn primary">Run address check</Link>
                   )}
                 </div>
-                <div className="panel-body" style={{ borderTop: "1px solid var(--border)" }} aria-live="polite">
+                <div className="panel-body rule" aria-live="polite">
                   {sel ? (
                     <p>
                       Selected: <strong>{sel.label}</strong> — {formatUsdCents(sel.usdCents)}
@@ -120,6 +123,20 @@ export default function Landing() {
           })()
         )}
       </section>
+
+      {mine.length > 0 ? (
+        <section className="panel" aria-labelledby="mine-h">
+          <div className="panel-head"><h2 id="mine-h">Runs you made in this browser</h2></div>
+          <div className="panel-body stack">
+            <div className="row">
+              {mine.slice(0, 10).map((id) => (
+                <span key={id} className="row nowrap"><Link to={`/r/${id}`}>Run #{id}</Link></span>
+              ))}
+            </div>
+            <p className="muted small">Only this browser remembers the list. Anyone can open a run by its number.</p>
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }

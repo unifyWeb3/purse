@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { Tone } from "../lib/entryView";
 import { contractExplorerUrl, txExplorerUrl } from "../lib/explorer";
@@ -10,8 +10,8 @@ export function Chip({ tone, busy, children }: { tone: Tone; busy?: boolean; chi
 
 export function Notice({ tone, title, children, action }: { tone: "ok" | "warn" | "bad" | "accent"; title?: string; children?: ReactNode; action?: ReactNode }) {
   return (
-    <div className={`notice ${tone}`} role={tone === "bad" ? "alert" : "status"}>
-      <div className="row between" style={{ alignItems: "flex-start" }}>
+    <div className={`notice ${tone}`} role={tone === "bad" ? "alert" : undefined}>
+      <div className="row between start">
         <div>
           {title ? <strong>{title}</strong> : null}
           {children ? <div className={title ? "muted" : undefined}>{children}</div> : null}
@@ -40,7 +40,7 @@ export function TxLink({ hash, label = "view ↗", looking = false }: { hash: st
   const url = txExplorerUrl(hash);
   if (!url) return <span className="muted">{looking ? "looking up…" : "unavailable"}</span>;
   return (
-    <a href={url} target="_blank" rel="noreferrer noopener" title={hash ?? undefined} style={{ whiteSpace: "nowrap" }}>
+    <a href={url} target="_blank" rel="noreferrer noopener" title={hash ?? undefined} className="nowrap">
       {label}
     </a>
   );
@@ -88,4 +88,11 @@ export function BackLink({ to, children }: { to: string; children: ReactNode }) 
       ← {children}
     </Link>
   );
+}
+
+/** The page's title in the browser tab, history and screen readers. */
+export function useTitle(title: string): void {
+  useEffect(() => {
+    document.title = `${title} · Purse`;
+  }, [title]);
 }

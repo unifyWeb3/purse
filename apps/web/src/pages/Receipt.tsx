@@ -4,7 +4,7 @@ import { RunGate } from "../components/RunGate";
 import { RateProofTable } from "../components/Oracle";
 import { ConservationLine } from "../components/Conservation";
 import { ReclaimButton } from "../components/Reclaim";
-import { Chip, ContractLink, CopyButton, TxLink } from "../components/ui";
+import { BackLink, Chip, ContractLink, CopyButton, TxLink, useTitle } from "../components/ui";
 import { absoluteAppUrl } from "../lib/claimLinks";
 import { accountExplorerUrl, contractExplorerUrl, receiptPath } from "../lib/explorer";
 import { formatCentsPlain, formatRate, formatUsdCents, formatUtcDate, formatUtcDeadline, formatUtcDateTime, formatXlm, pluralize, shortAddress } from "../lib/format";
@@ -49,6 +49,7 @@ function entryTx(entry: Entry, txs: RunTxs, round: number | null, totalRounds: n
 }
 
 function Receipt({ run, reload }: { run: Run; reload: () => void }) {
+  useTitle(`Receipt ${run.id}: ${run.name}`);
   const state = paymentState(run);
   const origin = runOrigin(run);
   const txs = useRunTxs(run);
@@ -77,12 +78,10 @@ function Receipt({ run, reload }: { run: Run; reload: () => void }) {
   return (
     <div className="stack-lg">
       <div className="row between">
-        <div>
-          <p className="eyebrow">Purse receipt · <span className="mono">/r/{run.id.toString()}</span></p>
-        </div>
+        <BackLink to="/">Runs</BackLink>
         <div className="row">
+          <span className="tag">Receipt #{run.id.toString()}</span>
           <CopyButton text={link} />
-          <Link to="/" className="btn small">Back to runs</Link>
         </div>
       </div>
 
@@ -142,13 +141,13 @@ function Receipt({ run, reload }: { run: Run; reload: () => void }) {
           <table aria-label="Payouts" className="cards-narrow">
             <thead>
               <tr>
-                <th>Winner</th>
-                <th>Status</th>
-                <th className="num">USD</th>
-                <th className="num">XLM</th>
-                <th>Received at</th>
-                <th>Round</th>
-                <th>Tx</th>
+                <th scope="col">Winner</th>
+                <th scope="col" className="num">USD</th>
+                <th scope="col" className="num">XLM</th>
+                <th scope="col">Where it went</th>
+                <th scope="col">Status</th>
+                <th scope="col">Transaction</th>
+                <th scope="col">Round</th>
               </tr>
             </thead>
             <tbody>
@@ -162,14 +161,9 @@ function Receipt({ run, reload }: { run: Run; reload: () => void }) {
                 return (
                   <tr key={e.index}>
                     <td data-label="Winner">{e.label}</td>
-                    <td data-label="Status">
-                      <Chip tone={st.tone}>{st.label}</Chip>
-                      {expired ? <div className="small muted">expired {formatUtcDeadline(e.deadline)}</div> : null}
-                      {e.status === "claimed" ? <div className="small muted">{formatUtcDateTime(e.claimedAt)}</div> : null}
-                    </td>
                     <td className="num" data-label="USD">{formatCentsPlain(e.usdCents)}</td>
                     <td className="num" data-label="XLM">{hasXlm ? formatXlm(e.stroops) : <span className="muted">not paid</span>}</td>
-                    <td data-label="Received at">
+                    <td data-label="Where it went">
                       {e.status === "pending" ? (
                         <span className="muted">{memoBlocked ? "exchange address, no memo possible" : destinationText(e)}</span>
                       ) : (
@@ -181,7 +175,11 @@ function Receipt({ run, reload }: { run: Run; reload: () => void }) {
                         </div>
                       ) : null}
                     </td>
-                    <td data-label="Round" style={{ whiteSpace: "nowrap" }}>{round !== null ? roundLabel(round) : <span className="muted">—</span>}</td>
+                    <td data-label="Status">
+                      <Chip tone={st.tone}>{st.label}</Chip>
+                      {expired ? <div className="small muted">expired {formatUtcDeadline(e.deadline)}</div> : null}
+                      {e.status === "claimed" ? <div className="small muted">{formatUtcDateTime(e.claimedAt)}</div> : null}
+                    </td>
                     <td data-label="Transaction">
                       {tx ? <TxLink hash={tx} /> : <span className="muted">—</span>}
                       {e.status === "held" && !expired ? (
@@ -189,6 +187,7 @@ function Receipt({ run, reload }: { run: Run; reload: () => void }) {
                       ) : null}
                       {expired && !isRecordedRun(run.id) ? <ReclaimButton run={run} entry={e} onDone={reload} /> : null}
                     </td>
+                    <td data-label="Round" className="nowrap">{round !== null ? roundLabel(round) : <span className="muted">—</span>}</td>
                   </tr>
                 );
               })}
@@ -196,7 +195,7 @@ function Receipt({ run, reload }: { run: Run; reload: () => void }) {
           </table>
         </div>
         {contractUrl ? (
-          <div className="panel-body small muted" style={{ borderTop: "1px solid var(--border)" }}>
+          <div className="panel-body small muted rule">
             {rounds > 0 || run.refusals.length > 0 ? <LinkSource source={txs.source} hasLinks={txs.pays.length > 0 || txs.refusalTxs.length > 0 || txs.pay !== undefined} /> : null}
             Every payment and refusal is also an event on the <a href={contractUrl} target="_blank" rel="noreferrer noopener">{contract === deployedContractId() ? "Purse contract" : "earlier Purse contract that holds this run"}</a>.
           </div>
@@ -211,9 +210,9 @@ function Receipt({ run, reload }: { run: Run; reload: () => void }) {
           {run.refusals.length === 0 ? (
             <p className="muted">No refused attempts for this receipt.</p>
           ) : (
-            <ul style={{ listStyle: "none", padding: 0, margin: 0 }} className="stack">
+            <ul className="stack plain-list">
               {run.refusals.map((r, i) => (
-                <li key={i} className="row between" style={{ alignItems: "flex-start" }}>
+                <li key={i} className="row between start">
                   <span>
                     <strong>{formatUtcDateTime(r.observedAt)}</strong> — refused: {describeRefusal(r).summary}
                     <span className="muted"> Nothing moved.</span>

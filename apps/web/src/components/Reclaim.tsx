@@ -44,9 +44,9 @@ export function ReclaimButton({ run, entry, onDone }: { run: Run; entry: Entry; 
   }
 
   return (
-    <span className="stack" style={{ display: "inline-block" }}>
+    <span className="stack block">
       <button type="button" className="btn small" onClick={reclaim} disabled={busy}>{busy ? "Reclaiming…" : "Reclaim unclaimed"}</button>
-      {error ? <span className="err" role="alert" style={{ display: "block" }}>{error}</span> : null}
+      {error ? <span className="err block" role="alert">{error}</span> : null}
     </span>
   );
 }

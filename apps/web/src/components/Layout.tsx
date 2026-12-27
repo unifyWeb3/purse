@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { createDemoRun, DemoApiError } from "../lib/demoApi";
 import { rememberClaimLink } from "../lib/claimLinks";
 import { recordRunTx } from "../lib/txstore";
@@ -29,12 +29,12 @@ export function TryDemoButton({ primary = true, label = "Try a fresh demo run" }
   }
 
   return (
-    <span className="stack" style={{ display: "inline-block" }}>
+    <span className="stack block">
       <button type="button" className={`btn${primary ? " primary" : ""}`} onClick={start} disabled={busy}>
         {busy ? "Creating demo run…" : label}
       </button>
       {error ? (
-        <span className="err" role="alert" style={{ display: "block", maxWidth: 360 }}>
+        <span className="err block" role="alert">
           {error}
         </span>
       ) : null}
@@ -45,20 +45,35 @@ export function TryDemoButton({ primary = true, label = "Try a fresh demo run" }
 export function Layout({ children }: { children: ReactNode }) {
   const contract = deployedContractId();
   const url = contractExplorerUrl(contract);
+  const { pathname } = useLocation();
+  const main = useRef<HTMLElement>(null);
+  const first = useRef(true);
+  // After moving to another page, start a keyboard or screen reader at its content.
+  useEffect(() => {
+    if (first.current) first.current = false;
+    else {
+      window.scrollTo({ top: 0 });
+      main.current?.focus({ preventScroll: true });
+    }
+  }, [pathname]);
+  const winner = pathname.startsWith("/c/");
   return (
     <>
+      <a className="skip" href="#main">Skip to content</a>
       <header className="topbar">
         <div className="wrap">
           <Link to="/" className="brand">Purse</Link>
           <span className="tag">{deployment.network}</span>
           <span className="spacer" />
-          <nav className="actions" aria-label="Main">
-            <TryDemoButton primary={false} label="Try the demo run" />
-            <Link to="/new" className="btn">New run</Link>
-          </nav>
+          {winner ? null : (
+            <nav className="actions" aria-label="Main">
+              <TryDemoButton primary={false} label="Try the demo" />
+              <Link to="/new" className="btn">New run</Link>
+            </nav>
+          )}
         </div>
       </header>
-      <main>
+      <main id="main" ref={main} tabIndex={-1}>
         <div className="wrap">{children}</div>
       </main>
       <footer className="footer">

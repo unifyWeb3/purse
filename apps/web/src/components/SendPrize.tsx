@@ -81,8 +81,8 @@ export function SendPrize({ account, kit: openKit }: { account: string; kit: Sma
       </label>
       {error ? <span className="err" role="alert">{error}</span> : null}
       <div className="row">
-        <button type="submit" className="btn" disabled={busy || value.trim() === ""}>{busy ? "Sending…" : "Send with passkey"}</button>
-        <span className="muted small">No fee. The address is checked first.</span>
+        <button type="submit" className="btn primary" disabled={busy || value.trim() === ""}>{busy ? "Sending…" : "Send with passkey"}</button>
+        <span className="muted small">{value.trim() === "" ? "Enter the address to send it to. No fee, and it is checked first." : "No fee. The address is checked first."}</span>
       </div>
     </form>
   );

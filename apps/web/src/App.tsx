@@ -1,5 +1,6 @@
 import { Route, Routes } from "react-router-dom";
 import { Layout } from "./components/Layout";
+import { useTitle } from "./components/ui";
 import Landing from "./pages/Landing";
 import NewRunPage from "./pages/NewRun";
 import ReceiptPage from "./pages/Receipt";
@@ -9,6 +10,7 @@ import ClaimPage from "./pages/Claim";
 import { Link } from "react-router-dom";
 
 function NotFound() {
+  useTitle("Page not found");
   return (
     <div className="stack">
       <h1 className="big">Page not found</h1>

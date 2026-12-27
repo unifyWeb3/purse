@@ -65,7 +65,7 @@ export function ClaimLinkRow({ run, entry, onReplaced }: { run: Run; entry: Entr
   }
 
   return (
-    <div className="stack" style={{ marginTop: 8 }}>
+    <div className="stack gap-top">
       <div className="row between">
         <span>{entry.label} · {formatUsdCents(entry.usdCents)}</span>
         {link ? (

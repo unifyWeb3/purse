@@ -94,6 +94,11 @@ export function formatXlm(stroops: bigint | null | undefined, minFractionDigits 
   return frac.length > 0 ? `${sign}${whole}.${frac}` : `${sign}${whole}`;
 }
 
+/** An estimate or balance to two decimals, rounded down. Paid amounts always use `formatXlm`. */
+export function formatXlmRounded(stroops: bigint): string {
+  return formatXlm(stroops - (stroops % 100_000n), 2);
+}
+
 /** Truncate a 14-dp price to a readable decimal string (never rounds up). */
 function priceDecimal(price: bigint, decimals: number): { whole: string; frac: string } {
   const whole = price / PRICE_SCALE;

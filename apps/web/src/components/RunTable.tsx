@@ -16,13 +16,13 @@ export function RunTable({
   const paid = run.receipts.length > 0;
   return (
     <div className="table-wrap">
-      <table aria-label={`Winners in ${run.name}`}>
+      <table aria-label={`Winners in ${run.name}`} className="cards-narrow">
         <thead>
           <tr>
-            <th>Winner</th>
-            <th className="num">USD</th>
-            <th>Destination</th>
-            <th>Status</th>
+            <th scope="col">Winner</th>
+            <th scope="col" className="num">USD</th>
+            <th scope="col">Where it goes</th>
+            <th scope="col">Status</th>
           </tr>
         </thead>
         <tbody>
@@ -33,22 +33,21 @@ export function RunTable({
                 key={e.index}
                 className={`${onSelect ? "clickable" : ""}${selected === e.index ? " sel" : ""}`}
                 onClick={onSelect ? () => onSelect(e.index) : undefined}
-                aria-selected={selected === e.index}
               >
-                <td>
+                <td data-label="Winner">
                   {onSelect ? (
-                    <button type="button" className="btn link" onClick={() => onSelect(e.index)} style={{ color: "var(--text)" }}>
+                    <button type="button" className="btn link" aria-pressed={selected === e.index} onClick={() => onSelect(e.index)} style={{ color: "var(--text)" }}>
                       {e.label}
                     </button>
                   ) : (
                     e.label
                   )}
                 </td>
-                <td className="num">{formatCentsPlain(e.usdCents)}</td>
-                <td>
-                  <span className="mono">{destinationText(e)}</span> <span className="muted small">{destinationKindShort(e)}</span>
+                <td className="num" data-label="USD">{formatCentsPlain(e.usdCents)}</td>
+                <td data-label="Where it goes">
+                  <span><span className="mono">{destinationText(e)}</span> <span className="muted small">{destinationKindShort(e)}</span></span>
                 </td>
-                <td><Chip tone={st.tone}>{st.label}</Chip></td>
+                <td data-label="Status"><Chip tone={st.tone}>{st.label}</Chip></td>
               </tr>
             );
           })}

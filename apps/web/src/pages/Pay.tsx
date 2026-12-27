@@ -5,7 +5,7 @@ import type { Entry, Run } from "@purse/client";
 import { RunGate } from "../components/RunGate";
 import { RateProofTable, RefusalPanel } from "../components/Oracle";
 import { NotLive } from "../components/Layout";
-import { BackLink, Chip, CopyButton, Notice, Skeleton, TxLink } from "../components/ui";
+import { BackLink, Chip, CopyButton, Notice, Skeleton, TxLink, useTitle } from "../components/ui";
 import { ClaimLinkRow } from "../components/ClaimLinkRow";
 import { canFundClaims } from "../lib/claimLinks";
 import { isDemoRun } from "../lib/demoRuns";
@@ -20,7 +20,7 @@ import { waitForEffect } from "../lib/settle";
 import { GetTestXlm } from "../components/GetTestXlm";
 import { recordPayTx, recordRefusalTx } from "../lib/txstore";
 import { useRunTxs } from "../hooks/useRunTxs";
-import { formatCentsPlain, formatRate, formatUsdCents, formatXlm, pluralize, quoteStroops } from "../lib/format";
+import { formatCentsPlain, formatRate, formatUsdCents, formatXlm, formatXlmRounded, pluralize, quoteStroops } from "../lib/format";
 import { destinationText, entryStatus } from "../lib/entryView";
 import { entriesByRound, paymentState, pendingEntries, roundLabel, roundTx, totalsAcrossRounds } from "../lib/rounds";
 import { runOrigin } from "../lib/client";
@@ -30,6 +30,7 @@ import { useWalletFunds } from "../hooks/useWalletFunds";
 import { readySummary } from "./Check";
 
 function PayView({ run, reload }: { run: Run; reload: () => void }) {
+  useTitle(`Pay run ${run.id}`);
   const state = paymentState(run);
   const done = state === "full";
   const id = run.id.toString();
@@ -190,7 +191,7 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
           {lastPaidTx ? <>The round you just paid: <TxLink hash={lastPaidTx} />. </> : null}
           Winners already paid are not shown here and are not paid twice.
           {run.entries.filter((e) => e.status === "held").map((e) => (
-            <span key={e.index} className="row" style={{ marginTop: 8 }}>
+            <span key={e.index} className="row gap-top">
               <span>{formatUsdCents(e.usdCents)} is waiting for {e.label}, who has no wallet.</span>
               <ClaimLinkActions runId={run.id} entry={e} />
             </span>
@@ -229,9 +230,9 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
       <section className="panel" aria-labelledby="s2">
         <div className="panel-head"><h2 id="s2">Step 2 · Convert and pay</h2></div>
         <div className="table-wrap">
-          <table aria-label="Payment preview">
+          <table aria-label="Payment preview" className="cards-narrow">
             <thead>
-              <tr><th>Winner</th><th className="num">USD</th><th className="num">XLM</th><th>Status</th></tr>
+              <tr><th scope="col">Winner</th><th scope="col" className="num">USD</th><th scope="col" className="num">XLM</th><th scope="col">Status</th></tr>
             </thead>
             <tbody>
               {waiting.map((e) => {
@@ -239,10 +240,10 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
                 const ready = isReady(r);
                 return (
                   <tr key={e.index}>
-                    <td>{e.label}<div className="mono muted small">{destinationText(e)}</div></td>
-                    <td className="num">{formatCentsPlain(e.usdCents)}</td>
-                    <td className="num">{ready && fresh ? formatXlm(quoteStroops(e.usdCents, fresh.medianPrice)) : <span className="muted">{!ready ? "—" : rate.load.state === "loading" ? "reading…" : "unavailable"}</span>}</td>
-                    <td>
+                    <td data-label="Winner"><div>{e.label}<div className="mono muted small">{destinationText(e)}</div></div></td>
+                    <td className="num" data-label="USD">{formatCentsPlain(e.usdCents)}</td>
+                    <td className="num" data-label="XLM">{ready && fresh ? formatXlm(quoteStroops(e.usdCents, fresh.medianPrice)) : <span className="muted">{!ready ? "—" : rate.load.state === "loading" ? "reading…" : "unavailable"}</span>}</td>
+                    <td data-label="Status">
                       {!r || r.status === "checking" ? <Chip tone="muted" busy>Checking…</Chip> : ready ? <Chip tone="ok">Ready</Chip> : r.status === "blocked" ? <Chip tone="bad">Not paid (blocked)</Chip> : <Chip tone="warn">Could not check — not paid</Chip>}
                     </td>
                   </tr>
@@ -251,12 +252,12 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
             </tbody>
           </table>
         </div>
-        <div className="panel-body stack" style={{ borderTop: "1px solid var(--border)" }}>
+        <div className="panel-body stack rule">
           <dl className="summary" aria-label="Payment summary">
             <div><dt>{summary.rounds > 1 ? `Payment ${summary.round} of ${summary.rounds}` : "Pays"}</dt><dd>{pluralize(summary.winners, "winner")}{summary.claims > 0 ? <span className="muted"> · {summary.claims} held for a claim link</span> : null}</dd></div>
             <div><dt>Prizes</dt><dd className="num">{formatUsdCents(summary.cents)}</dd></div>
-            <div><dt>Leaves the wallet</dt><dd className="num">{summary.stroops !== null ? <>about {formatXlm(summary.stroops, 2)} XLM <span className="muted">+ network fee</span></> : rate.load.state === "loading" ? "reading…" : "unavailable"}</dd></div>
-            {isDemoOrganizer ? null : <div><dt>Your wallet can spend</dt><dd className="num">{funds === null ? (wallet.address === null ? "not connected" : "another wallet is connected") : funds.state === "loading" ? "reading…" : spendable !== null ? `${formatXlm(spendable, 2)} XLM` : "unavailable"}</dd></div>}
+            <div><dt>Leaves the wallet</dt><dd className="num">{summary.stroops !== null ? <>about {formatXlmRounded(summary.stroops)} XLM <span className="muted">+ network fee</span></> : rate.load.state === "loading" ? "reading…" : "unavailable"}</dd></div>
+            {isDemoOrganizer ? null : <div><dt>Your wallet can spend</dt><dd className="num">{funds === null ? (wallet.address === null ? "not connected" : "another wallet is connected") : funds.state === "loading" ? "reading…" : spendable !== null ? `${formatXlmRounded(spendable)} XLM` : "unavailable"}</dd></div>}
           </dl>
           {summary.leftOut.length > 0 ? (
             <p>
@@ -269,10 +270,10 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
             wallet.address === null ? (
               <Notice tone="accent" title="Connect the organizer wallet to pay" action={<button type="button" className="btn" onClick={() => void wallet.connect()} disabled={wallet.busy}>{wallet.busy ? "Connecting…" : "Connect wallet"}</button>}>
                 This run belongs to a wallet account. Payments are signed in your wallet.
-                {wallet.error ? <span className="err" style={{ display: "block" }}>{wallet.error}</span> : null}
+                {wallet.error ? <span className="err block">{wallet.error}</span> : null}
               </Notice>
             ) : wallet.address !== run.organizer ? (
-              <Notice tone="warn" title="This wallet didn't create the run">Connect the wallet that created this run to pay it.</Notice>
+              <Notice tone="warn" title="This wallet didn't create the run" action={<button type="button" className="btn" onClick={() => void wallet.connect()} disabled={wallet.busy}>Connect another wallet</button>}>Connect the wallet that created this run to pay it.</Notice>
             ) : null
           ) : null}
           {claimsToFund.length > 0 ? (
@@ -280,7 +281,7 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
               {claimsToFund.map((e) => (
                 <ClaimLinkRow key={e.index} run={run} entry={e} onReplaced={() => { setLinksSaved(false); reload(); }} />
               ))}
-              <label className="row" style={{ marginTop: 8 }}>
+              <label className="check gap-top">
                 <input type="checkbox" checked={linksSaved && linksHere} disabled={!linksHere} onChange={(ev) => setLinksSaved(ev.target.checked)} />
                 <span>I've saved {claimsToFund.length === 1 ? "it" : "them"}. Without the link, the prize stays locked until its deadline.</span>
               </label>
@@ -324,9 +325,9 @@ function PayoutRows({ run }: { run: Run }) {
   const total = run.receipts.length;
   return (
     <div className="panel table-wrap">
-      <table aria-label="Payouts">
+      <table aria-label="Payouts" className="cards-narrow">
         <thead>
-          <tr><th>Round</th><th>Winner</th><th className="num">USD</th><th className="num">XLM</th><th>Status</th><th>Tx / link</th></tr>
+          <tr><th scope="col">Winner</th><th scope="col" className="num">USD</th><th scope="col" className="num">XLM</th><th scope="col">Status</th><th scope="col">Transaction</th><th scope="col">Round</th></tr>
         </thead>
         <tbody>
           {entriesByRound(run).map(({ entry: e, round }) => {
@@ -334,16 +335,16 @@ function PayoutRows({ run }: { run: Run }) {
             const tx = round !== null ? roundTx(txs, round, total) : undefined;
             return (
               <tr key={e.index}>
-                <td>{round !== null ? roundLabel(round) : <span className="muted">—</span>}</td>
-                <td>{e.label}</td>
-                <td className="num">{formatCentsPlain(e.usdCents)}</td>
-                <td className="num">{e.stroops > 0n ? formatXlm(e.stroops) : <span className="muted">not paid</span>}</td>
-                <td><Chip tone={st.tone}>{st.label}</Chip></td>
-                <td>
+                <td data-label="Winner">{e.label}</td>
+                <td className="num" data-label="USD">{formatCentsPlain(e.usdCents)}</td>
+                <td className="num" data-label="XLM">{e.stroops > 0n ? formatXlm(e.stroops) : <span className="muted">not paid</span>}</td>
+                <td data-label="Status"><Chip tone={st.tone}>{st.label}</Chip></td>
+                <td data-label="Transaction">
                   {e.status === "paid" ? <TxLink hash={tx} looking={txs.source === "looking"} /> : null}
                   {e.status === "held" ? <ClaimLinkActions runId={run.id} entry={e} /> : null}
                   {e.status === "pending" ? <span className="muted">—</span> : null}
                 </td>
+                <td data-label="Round" className="nowrap">{round !== null ? roundLabel(round) : <span className="muted">—</span>}</td>
               </tr>
             );
           })}

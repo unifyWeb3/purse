@@ -123,33 +123,33 @@ export function RateProofTable({ proof, caption }: { proof: RateProof; caption?:
   return (
     <div className="stack">
       <div className="table-wrap">
-        <table aria-label={caption ?? "Rate proof"}>
+        <table aria-label={caption ?? "Rate proof"} className="cards-narrow">
           <thead>
             <tr>
-              <th>Source</th>
-              <th className="hide-narrow">Contract</th>
-              <th className="num">XLM/USD</th>
-              <th className="hide-narrow">Updated (UTC)</th>
-              <th className="num">Age</th>
-              <th>Limit</th>
+              <th scope="col">Source</th>
+              <th scope="col">Contract</th>
+              <th scope="col" className="num">XLM/USD</th>
+              <th scope="col">Updated (UTC)</th>
+              <th scope="col" className="num">Age</th>
+              <th scope="col">Limit</th>
             </tr>
           </thead>
           <tbody>
             <tr>
-              <td>Reflector (SEP-40)</td>
-              <td className="hide-narrow"><ContractLink id={proof.reflector} /></td>
-              <td className="num">{formatRate(proof.reflectorPrice)}</td>
-              <td className="hide-narrow">{formatUtcTime(proof.reflectorTs)}</td>
-              <td className="num">{formatDuration(rAge)}</td>
-              <td>{limitCell(rAge <= proof.reflectorMaxAge)} <span className="muted small">{limitDuration(proof.reflectorMaxAge)}</span></td>
+              <td data-label="Source">Reflector (SEP-40)</td>
+              <td data-label="Contract"><ContractLink id={proof.reflector} /></td>
+              <td className="num" data-label="XLM/USD">{formatRate(proof.reflectorPrice)}</td>
+              <td data-label="Updated (UTC)">{formatUtcTime(proof.reflectorTs)}</td>
+              <td className="num" data-label="Age">{formatDuration(rAge)}</td>
+              <td data-label="Limit"><span>{limitCell(rAge <= proof.reflectorMaxAge)} <span className="muted small">{limitDuration(proof.reflectorMaxAge)}</span></span></td>
             </tr>
             <tr>
-              <td>RedStone adapter</td>
-              <td className="hide-narrow"><ContractLink id={proof.redstone} /></td>
-              <td className="num">{formatRate(proof.redstonePrice)}</td>
-              <td className="hide-narrow">{formatUtcTime(proof.redstoneTs)}</td>
-              <td className="num">{formatDuration(sAge)}</td>
-              <td>{limitCell(sAge <= proof.redstoneMaxAge)} <span className="muted small">{limitDuration(proof.redstoneMaxAge)}</span></td>
+              <td data-label="Source">RedStone adapter</td>
+              <td data-label="Contract"><ContractLink id={proof.redstone} /></td>
+              <td className="num" data-label="XLM/USD">{formatRate(proof.redstonePrice)}</td>
+              <td data-label="Updated (UTC)">{formatUtcTime(proof.redstoneTs)}</td>
+              <td className="num" data-label="Age">{formatDuration(sAge)}</td>
+              <td data-label="Limit"><span>{limitCell(sAge <= proof.redstoneMaxAge)} <span className="muted small">{limitDuration(proof.redstoneMaxAge)}</span></span></td>
             </tr>
           </tbody>
         </table>

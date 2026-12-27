@@ -1,4 +1,4 @@
-import { contractForRun } from "@purse/client";
+import { contractForRun, purseContracts } from "@purse/client";
 import { TX_STORE_PREFIX } from "../constants";
 import { isTxHash } from "./explorer";
 
@@ -159,4 +159,10 @@ export function recordFixTx(runId: bigint | string | number, entryIndex: number,
   mutate(runId, (record) => {
     record.fixes = { ...(record.fixes ?? {}), [String(entryIndex)]: { tx: hash, from } };
   });
+}
+
+/** Runs created in this browser, newest first, on this contract and earlier ones. */
+export function localRunIds(): string[] {
+  const ids = purseContracts.flatMap((c) => Object.entries(readAll(`${TX_STORE_PREFIX}${c.contractId}`)).flatMap(([id, r]) => (/^\d+$/.test(id) && r && isTxHash(r.create) ? [id] : [])));
+  return ids.sort((a, b) => (BigInt(a) < BigInt(b) ? 1 : -1));
 }
