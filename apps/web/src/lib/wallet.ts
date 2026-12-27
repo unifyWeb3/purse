@@ -110,7 +110,7 @@ export function describeSendProblem(error: unknown, signed: boolean, what: "paym
   const it = `this ${what}`;
   if (signed) {
     return wasNotApplied(error)
-      ? { kind: "failed", message: `The network turned ${it} down, so it had no effect.${what === "payment" ? " A price may have moved while you were signing." : ""} Try again.` }
+      ? { kind: "failed", message: `The network turned ${it} down, so it had no effect.${what === "payment" ? " A price may have moved while you were signing." : what === "run" ? " Someone else may have saved a run while you were signing, which takes the next number. Your list is fine." : ""} Try again.` }
       : { kind: "unknown", message: `The network hasn't confirmed ${it} yet, so it may still go through. Don't do it again.` };
   }
   const text = rawErrorText(error).toLowerCase();

@@ -33,7 +33,7 @@ Text contrast is at least 4.5:1. Field borders and focus rings are at least 3:1.
 - The label sits above the field. The placeholder is an example, never the label.
 - A field is checked when you leave it, not while you type. The message sits under the field, says how to fix it, and is tied to it with `aria-describedby`.
 - The submit button stays enabled on long forms. Pressing it with mistakes shows how many there are and moves to the first one.
-- A list from a spreadsheet lands in the same editable rows as typed winners. No row is ever dropped silently.
+- A list from a spreadsheet lands in the same editable rows as typed winners. No row or column is ever dropped silently: what isn't understood stops the import.
 - What was typed survives a reload of the tab. Claim links and keys do not: they are never stored.
 
 ## Buttons

@@ -22,17 +22,8 @@ export interface WinnerIssues {
 }
 
 export type ParsedList =
-  | {
-      ok: true;
-      winners: WinnerInput[];
-      /** Winners without an address, who get a claim link. */
-      claims: number;
-      /** Headings of columns that were not used. */
-      ignored: string[];
-      /** The heading line has no address column at all. */
-      noAddresses: boolean;
-    }
-  | { ok: false; error: string };
+  /** `claims` winners have no address and get a claim link. */
+  { ok: true; winners: WinnerInput[]; claims: number } | { ok: false; error: string };
 
 /** A Stellar secret key as a word of its own; a long M address can contain the same letters. */
 export const SECRET_KEY = /\bS[A-Z2-7]{55}\b/g;
@@ -40,34 +31,17 @@ export const SECRET_KEY = /\bS[A-Z2-7]{55}\b/g;
 const ADDRESS_LIKE = /^[GMC][A-Z0-9]{25,}$/i;
 const TOTAL = /\b(sub)?totals?\b|^(sum|overall)\b/i;
 
-/** Headings, most exact first: the first pattern that fits exactly one column wins. */
-const HEADERS: Record<"label" | "address", readonly RegExp[]> = {
-  label: [/^label$/, /^(winner|team|project|nickname|name)$/, /\b(winner|team|project|nickname)\b/],
-  address: [/^(stellar |wallet |xlm )?address$/, /^(stellar |xlm )?wallet$/, /\b(address|wallet|public key|destination|account)\b/],
+/**
+ * The only headings a list may have, in any order. This is strict on purpose: money goes out
+ * on what a column means, so Purse doesn't guess. A column it doesn't know might say that the
+ * amounts are in another currency, so it stops the import instead of being left out.
+ */
+const HEADINGS: Record<"label" | "usd" | "address", RegExp> = {
+  label: /^(label|winner|name|team|project|(winner|team|project) name)$/,
+  usd: /^(usd|us dollars|(amount|prize) (in )?(usd|us dollars)|(amount|prize) \((in )?(usd|us dollars)\)|usd (amount|prize))$/,
+  address: /^((stellar |wallet )?address|(stellar )?wallet|public key)$/,
 };
-const AMOUNT = /\b(amounts?|prizes?|rewards?|awards?|payouts?|money|value)\b/;
-/** A heading made only of these means US dollars. Any other word could be another currency. */
-const DOLLARS = /^(usd|us|\$|dollars?|in|the|amounts?|prizes?|rewards?|awards?|payouts?|money|value)$/;
-
-const words = (heading: string) => heading.replace(/us\s?\$/g, "usd").replace(/\$/g, " $ ").split(/[^a-z0-9$\u00a2-\uffff]+/).filter(Boolean);
-const meansDollars = (heading: string) => words(heading).length > 0 && words(heading).every((w) => DOLLARS.test(w)) && (AMOUNT.test(heading) || /\b(usd|dollars?)\b|\$/.test(heading));
-
-function findColumn(head: string[], patterns: readonly RegExp[]): number {
-  for (const p of patterns) {
-    const at = head.flatMap((c, i) => (p.test(c) && !/mail/.test(c) ? [i] : []));
-    if (at.length === 1) return at[0];
-    if (at.length > 1) return -2; // more than one could be meant
-  }
-  return -1;
-}
-
-/** The dollar column. A heading that names another currency is never taken for one. */
-function findDollars(head: string[]): number {
-  const at = head.flatMap((c, i) => (meansDollars(c) ? [i] : []));
-  const exact = at.filter((i) => /\b(usd|dollars?)\b|\$/.test(head[i]));
-  const best = exact.length > 0 ? exact : at;
-  return best.length === 1 ? best[0] : best.length > 1 ? -2 : -1;
-}
+const FORMAT = "Use the columns label, usd and address, and no others.";
 
 /** Split quoted or plain delimited text into rows of trimmed cells. Blank lines are dropped. */
 function readCells(text: string, delimiter: string): string[][] | null {
@@ -101,77 +75,70 @@ function readCells(text: string, delimiter: string): string[][] | null {
 }
 
 /**
- * Read a winner list pasted from a spreadsheet or taken from a CSV file: label, amount in
+ * Read a winner list pasted from a spreadsheet or taken from a CSV file: label, amount in US
  * dollars, address. A blank address means the winner has no wallet and gets a claim link.
  *
- * Nothing is dropped or guessed. A line that doesn't fit stops the import and is named;
- * a line with a wrong amount or address is imported as typed, so its row shows the error.
+ * Nothing is dropped or guessed. A list that doesn't fit stops the import, with the reason; a
+ * line with a wrong amount or address is imported as typed, so its row shows the error.
  */
 export function parseWinnerList(input: string): ParsedList {
-  if (input.length > MAX_LIST_BYTES) return { ok: false, error: "That file is too large. A list holds at most 50 winners." };
+  const stop = (error: string): ParsedList => ({ ok: false, error });
+  if (input.length > MAX_LIST_BYTES) return stop("That file is too large. A list holds at most 50 winners.");
   const text = input.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
   const first = text.split("\n").find((l) => l.trim() !== "");
-  if (!first) return { ok: false, error: "Paste at least one winner." };
+  if (!first) return stop("Paste at least one winner.");
   const delimiter = first.includes("\t") ? "\t" : first.includes(";") ? ";" : ",";
-  const rows = readCells(text, delimiter);
-  if (!rows) return { ok: false, error: 'A quote mark (") is opened but never closed. Close it and try again.' };
+  let rows = readCells(text, delimiter);
+  if (!rows) return stop('A quote mark (") is opened but never closed. Close it and try again.');
+  if (rows.length === 0) return stop("Paste at least one winner.");
 
+  // The first line is the heading, or else a winner. Anything else (a title, a heading in
+  // another language, amounts in another currency) means this list isn't understood.
   let columns = { label: 0, usd: 1, address: 2 };
-  const head = rows[0].map((c) => c.toLowerCase().replace(/[_\s]+/g, " ").trim());
-  const named = { label: findColumn(head, HEADERS.label), usd: findDollars(head), address: findColumn(head, HEADERS.address) };
-  let width = 3;
   let offset = 1;
-  let ignored: string[] = [];
-  const otherMoney = rows[0].filter((_, i) => AMOUNT.test(head[i]) && !meansDollars(head[i]));
-  const isHeading = !rows[0].some((c) => ADDRESS_LIKE.test(c) || parseUsdToCents(c).ok) && Object.values(named).filter((i) => i !== -1).length + otherMoney.length >= 2;
-  if (isHeading) {
-    const unclear = Object.entries(named).filter(([, i]) => i === -2).map(([k]) => k);
-    if (unclear.length > 0) return { ok: false, error: `More than one column could be the ${unclear.join(" and the ")}. Rename the right ones to label, usd and address.` };
-    if (named.usd === -1 && otherMoney.length > 0) {
-      return { ok: false, error: `The column "${otherMoney[0]}" doesn't say US dollars. Prizes are set in dollars: convert the amounts if they are in anything else, then name the column usd.` };
-    }
-    if (named.label < 0 || named.usd < 0) return { ok: false, error: "The first line needs the columns label and usd, and address for winners who have a wallet." };
-    columns = named;
-    width = head.length;
-    offset = 2;
-    const headings = rows.shift() ?? [];
-    ignored = headings.flatMap((h, i) => (Object.values(named).includes(i) ? [] : [h || `column ${i + 1}`]));
-    for (const [i, h] of headings.entries()) {
-      if (!Object.values(named).includes(i) && rows.some((r) => ADDRESS_LIKE.test(r[i] ?? ""))) {
-        return { ok: false, error: `The column "${h || i + 1}" has Stellar addresses in it, but its heading doesn't say so. Rename it to address.` };
-      }
-    }
+  if (!parseUsdToCents(rows[0][1] ?? "").ok) {
+    // Spacer columns, empty from top to bottom, say nothing about the money.
+    const used = rows;
+    rows = rows.map((r) => r.filter((_, i) => used.some((x) => (x[i] ?? "") !== "")));
   }
-  if (rows.length === 0) return { ok: false, error: "There is a heading line but no winners under it." };
-  if (rows.length > MAX_WINNERS) return { ok: false, error: `This list has ${rows.length} winners. A run holds at most ${MAX_WINNERS}, so split it into more runs.` };
+  const head = rows[0].map((c) => c.toLowerCase().replace(/[_\s]+/g, " ").trim());
+  const kinds = head.map((h) => (Object.keys(HEADINGS) as (keyof typeof HEADINGS)[]).find((k) => HEADINGS[k].test(h)));
+  if (kinds.some(Boolean) && !parseUsdToCents(rows[0][1] ?? "").ok) {
+    const unknown = rows[0].filter((h, i) => kinds[i] === undefined && (h !== "" || rows.some((r) => (r[i] ?? "") !== "")));
+    if (unknown.length > 0) return stop(`Purse doesn't know the column ${unknown.map((h) => (h ? `"${h}"` : "without a heading")).join(", ")}. ${FORMAT} Amounts must be in US dollars, not XLM or another currency.`);
+    for (const k of ["label", "usd", "address"] as const) {
+      const times = kinds.filter((x) => x === k).length;
+      if (times > 1) return stop(`More than one column could be the ${k}. ${FORMAT}`);
+      if (times === 0) return stop(`The list has no ${k} column. ${FORMAT}${k === "address" ? " Leave the address empty for winners without a wallet." : ""}`);
+    }
+    columns = { label: kinds.indexOf("label"), usd: kinds.indexOf("usd"), address: kinds.indexOf("address") };
+    offset = 2;
+    rows.shift();
+  } else if (!parseUsdToCents(rows[0][1] ?? "").ok) {
+    return stop(`The first line isn't a winner: "${(rows[0][1] ?? "") || rows[0][0]}" is not an amount in US dollars. ${FORMAT}`);
+  }
+  if (rows.length === 0) return stop("There is a heading line but no winners under it.");
+  if (rows.length > MAX_WINNERS) return stop(`This list has ${rows.length} winners. A run holds at most ${MAX_WINNERS}, so split it into more runs.`);
 
   const winners: WinnerInput[] = [];
-  let sum = 0n;
   for (const [i, cells] of rows.entries()) {
     const place = `Winner ${i + 1} (line ${i + offset})`;
-    if (cells.slice(width).some((c) => c !== "")) {
-      return { ok: false, error: `${place} has too many columns. If an amount has a comma, write 1250.00 or put it in quotes.` };
-    }
-    const cell = (at: number) => (at < 0 ? "" : (cells[at] ?? ""));
-    const address = cell(columns.address);
     if (cells.some((c) => c.search(SECRET_KEY) >= 0)) {
-      return { ok: false, error: `${place} has a secret key in it. Take it out of your list and don't share it: whoever has it controls that wallet.` };
+      return stop(`${place} has a secret key in it. Take it out of your list and don't share it: whoever has it controls that wallet.`);
     }
+    if (cells.slice(3).some((c) => c !== "")) {
+      return stop(`${place} has more than three columns. If an amount has a comma, write 1250.00 or put it in quotes. ${FORMAT}`);
+    }
+    const [label, usd, address] = [cells[columns.label] ?? "", cells[columns.usd] ?? "", cells[columns.address] ?? ""];
+    if (ADDRESS_LIKE.test(label)) return stop(`${place} has an address where the label goes. The order is label, usd, address.`);
     // Team A,1,250 is one thousand two hundred and fifty split in two, not one dollar.
-    if (/^[\d.,]+$/.test(address)) return { ok: false, error: `${place} has a number where the address goes. If an amount has a comma, write 1250.00 or put it in quotes.` };
-    // The same split can end up in a column that isn't used.
-    if (delimiter === "," && /^\$?\d{1,3}$/.test(cell(columns.usd)) && /^\d{3}(\.\d+)?$/.test(cells[columns.usd + 1] ?? "") && columns.usd + 1 !== columns.label) {
-      return { ok: false, error: `${place} has ${cell(columns.usd)} followed by ${cells[columns.usd + 1]}. If that is one amount, write ${cell(columns.usd).replace("$", "")}${cells[columns.usd + 1]}. If not, write the amount with cents, like ${cell(columns.usd).replace("$", "")}.00.` };
+    if (/^[$\d.,\s]+$/.test(address)) return stop(`${place} has a number where the address goes. If an amount has a comma, write 1250.00 or put it in quotes.`);
+    if (address === "" && (label === "" || TOTAL.test(label))) {
+      return stop(`${place} looks like a total, not a winner. Remove that line and add the list again. If it is a winner, add them by hand.`);
     }
-    const label = cell(columns.label);
-    const usd = parseUsdToCents(cell(columns.usd));
-    if (address === "" && (TOTAL.test(label) || (label === "" && usd.ok && winners.length > 1 && usd.cents === sum))) {
-      return { ok: false, error: `Line ${i + offset} looks like a total, not a winner. Remove it and add the list again. If it is a winner, add them by hand.` };
-    }
-    if (usd.ok) sum += usd.cents;
-    winners.push({ label, usd: cell(columns.usd), address, mode: address === "" ? "claim" : "address" });
+    winners.push({ label, usd, address, mode: address === "" ? "claim" : "address" });
   }
-  return { ok: true, winners, claims: winners.filter((w) => w.mode === "claim").length, ignored, noAddresses: isHeading && columns.address < 0 };
+  return { ok: true, winners, claims: winners.filter((w) => w.mode === "claim").length };
 }
 
 /** What must be fixed before a winner can be saved. */
@@ -209,6 +176,11 @@ export function winnerWarnings(winners: WinnerInput[]): WinnerIssues[] {
   });
   const byAddress = count(accounts.map((d, i) => (d ? winners[i].address.trim() : "")));
   const byLabel = count(winners.map((w) => w.label.trim().toLowerCase()));
+  const cents = winners.map((w) => {
+    const usd = parseUsdToCents(w.usd);
+    return usd.ok ? usd.cents : null;
+  });
+  const above = (i: number) => cents.slice(0, i).reduce<bigint>((a, c) => a + (c ?? 0n), 0n);
   return winners.map((w, i) => {
     const out: WinnerIssues = {};
     const others = (at: number[] | undefined) => (at ?? []).filter((j) => j !== i).map((j) => j + 1);
@@ -218,6 +190,7 @@ export function winnerWarnings(winners: WinnerInput[]): WinnerIssues[] {
     else if (twins.length > 0) out.address = `Same address as winner ${twins.join(", ")}. Both prizes will be paid to it`;
     const names = w.label.trim() ? others(byLabel.get(w.label.trim().toLowerCase())) : [];
     if (names.length > 0) out.label = `Same label as winner ${names.join(", ")}`;
+    if (w.mode === "claim" && i > 1 && cents[i] !== null && cents[i] === above(i)) out.usd = "The prizes above add up to exactly this. If it's a total, remove the row";
     return out;
   });
 }

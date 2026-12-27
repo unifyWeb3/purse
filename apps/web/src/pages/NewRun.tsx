@@ -104,8 +104,7 @@ export default function NewRunPage() {
     setLeft((s) => (s.has(`${key}.${field}`) ? s : new Set(s).add(`${key}.${field}`)));
   }
 
-  function addList(list: { winners: WinnerInput[]; claims: number; ignored: string[]; noAddresses: boolean }): string | null {
-    const { winners, claims: claimCount } = list;
+  function addList({ winners, claims: claimCount }: { winners: WinnerInput[]; claims: number }): string | null {
     const kept = rows.filter((r) => !untouched(r));
     if (kept.length + winners.length > MAX_WINNERS) return `That would make ${kept.length + winners.length} winners. A run holds at most ${MAX_WINNERS}.`;
     const added = winners.map((w): Row => ({ ...blank(), ...w }));
@@ -115,8 +114,7 @@ export default function NewRunPage() {
     setImported(
       [
         `${pluralize(added.length, "winner")} added.`,
-        list.noAddresses ? "The list has no address column, so all of them will get a claim link." : claimCount > 0 ? `${claimCount} ${claimCount === 1 ? "has" : "have"} no address and will get a claim link.` : "",
-        list.ignored.length > 0 ? `Not used: ${list.ignored.join(", ")}.` : "",
+        claimCount > 0 ? `${claimCount} ${claimCount === 1 ? "has" : "have"} no address and will get a claim link.` : "",
         wrong > 0 ? `${wrong} ${wrong === 1 ? "needs" : "need"} fixing below.` : "",
       ].filter(Boolean).join(" "),
     );
@@ -240,7 +238,7 @@ export default function NewRunPage() {
                 <div className="field">
                   <label htmlFor={`u${row.key}`}>USD amount</label>
                   <input id={`u${row.key}`} type="text" inputMode="decimal" value={row.usd} placeholder="400.00" aria-invalid={shown(row, i, "usd") ? true : undefined} aria-describedby={`u${row.key}-m`} onBlur={() => leave(row.key, "usd")} onChange={(e) => update(row.key, { usd: e.target.value })} />
-                  <FieldMessage id={`u${row.key}-m`} error={shown(row, i, "usd")} />
+                  <FieldMessage id={`u${row.key}-m`} error={shown(row, i, "usd")} warning={warnings[i].usd} />
                 </div>
                 <fieldset className="field plain">
                   <legend className="lbl">Destination</legend>

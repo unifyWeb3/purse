@@ -27,7 +27,15 @@ export interface SettleOptions {
   /** Has another transaction done the same? Saves waiting for one that can only fail. */
   overtaken?: () => Promise<boolean>;
   everyMs?: number;
+  timeoutMs?: number;
   stop?: () => boolean;
+}
+
+/** A request that hangs is no answer, like one that fails. */
+const TIMEOUT_MS = 20_000;
+function inTime<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([work, new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error("no answer in time")), ms)))]).finally(() => clearTimeout(timer));
 }
 
 const lookUp = (hash: string): Promise<TxLookup> => new rpc.Server(deployment.rpcUrl).getTransaction(hash) as Promise<TxLookup>;
@@ -40,11 +48,11 @@ const ended = (t: TxLookup): Settled | null =>
  * node to say, twice, that it has seen every ledger that could have held the transaction and
  * it isn't there. That uses the network's clock: the visitor's may be wrong by any amount.
  */
-export async function settle(tx: SignedTx, { look = lookUp, overtaken = async () => false, everyMs = 5_000, stop = () => false }: SettleOptions = {}): Promise<Settled> {
+export async function settle(tx: SignedTx, { look = lookUp, overtaken = async () => false, everyMs = 5_000, timeoutMs = TIMEOUT_MS, stop = () => false }: SettleOptions = {}): Promise<Settled> {
   let missing = 0;
   for (;;) {
     try {
-      const t = await look(tx.hash);
+      const t = await inTime(look(tx.hash), timeoutMs);
       const end = ended(t);
       if (end) return end;
       if (tx.validUntil !== null) {
@@ -53,7 +61,7 @@ export async function settle(tx: SignedTx, { look = lookUp, overtaken = async ()
         // It reads the transaction before the ledger times, so one answer may straddle a new ledger.
         if (Number(t.latestLedgerCloseTime) > tx.validUntil && ++missing >= 2) return { status: "never" };
       }
-      if (await overtaken()) return ended(await look(tx.hash)) ?? { status: "overtaken" };
+      if (await inTime(overtaken(), timeoutMs)) return ended(await inTime(look(tx.hash), timeoutMs)) ?? { status: "overtaken" };
     } catch {
       // The network is down, so there is no answer yet.
     }

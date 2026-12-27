@@ -14,7 +14,7 @@ import { useChecks } from "../hooks/useChecks";
 import { useWallet } from "../hooks/useWallet";
 import { createSignedPurseClient, getPurseClient } from "../lib/client";
 import { DEMO_NO_ANSWER, DemoApiError, payDemoRun } from "../lib/demoApi";
-import { explain, followPayment, payRound, type PayResult, type PaySteps } from "../lib/deliver";
+import { demoRound, followPayment, payRound, type PayResult, type PaySteps } from "../lib/deliver";
 import { ClaimLinkActions } from "../components/ClaimLinkActions";
 import { createWalletSigner } from "../lib/wallet";
 import { settle } from "../lib/settle";
@@ -130,15 +130,10 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
     }
   }
 
-  async function demoPayment(): Promise<PayResult> {
+  const demoPayment = () => {
     const winners = thisRound.map((e) => e.index);
-    try {
-      const res = await payDemoRun(run.id, winners);
-      return { kind: res.outcome, txHash: res.txHash };
-    } catch (e) {
-      return explain(e instanceof DemoApiError ? e.message : DEMO_NO_ANSWER, winners, steps);
-    }
-  }
+    return demoRound(winners, () => payDemoRun(run.id, winners), (e) => (e instanceof DemoApiError ? e.message : DEMO_NO_ANSWER), steps);
+  };
 
   async function walletPayment(address: string): Promise<PayResult> {
     return payRound(thisRound, {

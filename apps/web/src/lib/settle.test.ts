@@ -29,6 +29,11 @@ describe("settle", () => {
     expect(look).toHaveBeenCalledTimes(5);
   });
 
+  it("treats a request that hangs as no answer", async () => {
+    const look = vi.fn().mockReturnValueOnce(new Promise(() => {})).mockResolvedValue(answer("FAILED"));
+    expect(await settle(tx, { look, everyMs: 1, timeoutMs: 5 })).toEqual({ status: "failed" });
+  });
+
   it("asks once more before never, since one answer can straddle a new ledger", async () => {
     const look = asks(answer("NOT_FOUND", T + 301), answer("SUCCESS", T + 306));
     expect(await settle(tx, { look, everyMs: 1 })).toEqual({ status: "success", value: null });

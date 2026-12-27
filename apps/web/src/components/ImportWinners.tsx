@@ -35,10 +35,10 @@ export function ImportWinners({ onAdd }: { onAdd: (list: Extract<ParsedList, { o
   return (
     <div className="stack import" role="group" aria-label="Add winners from a spreadsheet">
       <div className="field">
-        <label htmlFor="list">Paste your list: label, amount in dollars, address</label>
+        <label htmlFor="list">Paste your list: label, amount in US dollars, address</label>
         <textarea id="list" rows={6} autoFocus value={text} spellCheck={false} placeholder={"Team Baobab, 400.00, G…\nTeam Harmattan, 250.00"} aria-invalid={error ? true : undefined} aria-describedby="list-help" onChange={(e) => { setText(e.target.value); setError(null); }} />
         {error ? <span className="err" role="alert">{error}</span> : null}
-        <span id="list-help" className="hint">One winner per line, at most {MAX_WINNERS}, without a total line. Leave the address empty for a winner without a wallet: they get a claim link. A heading line is optional and can put the columns in any order.</span>
+        <span id="list-help" className="hint">One winner per line, at most {MAX_WINNERS}. Only these three columns: delete the others and any total line first. Leave the address empty for a winner without a wallet: they get a claim link. A heading line (label, usd, address) is optional.</span>
       </div>
       <div className="row">
         <button type="button" className="btn" onClick={() => add(text)}>Add these winners</button>

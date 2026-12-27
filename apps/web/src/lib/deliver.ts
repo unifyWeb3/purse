@@ -72,6 +72,16 @@ export async function explain(message: string, winners: number[], s: Pick<PaySte
   return someDone(run, winners) ? { kind: "already" } : { kind: "problem", topUp, message };
 }
 
+/** A payment the demo server signs. Its answer can get lost after it has paid. */
+export async function demoRound(winners: number[], send: () => Promise<{ txHash: string; outcome: "paid" | "refused" }>, wording: (e: unknown) => string, s: Pick<PaySteps, "readRun">): Promise<PayResult> {
+  try {
+    const { txHash, outcome } = await send();
+    return { kind: outcome, txHash };
+  } catch (e) {
+    return explain(wording(e), winners, s);
+  }
+}
+
 /** Wait for a payment that was signed on this page, in another tab or before a reload. */
 export async function followPayment(tx: SignedTx, winners: number[], s: PaySteps): Promise<PayResult> {
   s.onUnknown();

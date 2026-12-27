@@ -8,6 +8,7 @@ import { createSignedPurseClient } from "../lib/client";
 import { isDemoRun } from "../lib/demoRuns";
 import { formatUsdCents } from "../lib/format";
 import { createWalletSigner, describeSendProblem, problemText, type WalletSigner } from "../lib/wallet";
+import { settle } from "../lib/settle";
 import { CopyButton } from "./ui";
 
 const DAY = 86_400;
@@ -56,8 +57,14 @@ export function ClaimLinkRow({ run, entry, onReplaced }: { run: Run; entry: Entr
       onReplaced();
     } catch (e) {
       const problem = describeSendProblem(e, Boolean(signer?.tx), "change");
-      // Keep the new link in case it did go through: it shows up here once the contract has its key.
-      if (problem.kind === "unknown" && fresh) rememberClaimLink(run.id, entry.index, fresh);
+      if (problem.kind === "unknown" && signer?.tx && fresh) {
+        // Wait here: a reload would lose the new link, which may already be the only good one.
+        rememberClaimLink(run.id, entry.index, fresh);
+        setError("The network hasn't confirmed the new link yet. Keep this page open.");
+        const end = await settle(signer.tx);
+        setError(end.status === "success" ? null : "The new link wasn't accepted. Paste the one you saved, or make another.");
+        return onReplaced();
+      }
       setError(problemText(problem));
     } finally {
       setBusy(false);

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { TransactionFailedError, type Entry, type Run } from "@purse/client";
-import { followPayment, followSave, payRound, saveRun, explain } from "./deliver";
+import { demoRound, explain, followPayment, followSave, payRound, saveRun } from "./deliver";
 import type { SignedTx } from "./pending";
 import type { Settled } from "./settle";
 
@@ -124,6 +124,16 @@ describe("followPayment", () => {
     expect(await overtaken()).toBe(false); // winner 1 is still waiting, only winner 0 is paid
     await followPayment(tx, [0], w);
     expect(await (w.settle.mock.calls as unknown as [SignedTx, () => Promise<boolean>][])[1][1]()).toBe(true);
+  });
+});
+
+describe("demoRound", () => {
+  const lost = () => Promise.reject(new Error("502"));
+
+  it("looks at the run when the demo server's answer is lost", async () => {
+    expect(await demoRound([0], lost, () => "No answer.", { readRun: async () => done })).toEqual({ kind: "already" });
+    expect(await demoRound([0], lost, () => "No answer.", { readRun: async () => waiting })).toMatchObject({ kind: "problem", message: "No answer." });
+    expect(await demoRound([0], async () => ({ txHash: "h", outcome: "refused" }), () => "", { readRun: async () => waiting })).toEqual({ kind: "refused", txHash: "h" });
   });
 });
 
