@@ -6,14 +6,14 @@ import { buildClaimLink, claimLinkFor, rememberClaimLink, restoreClaimLink } fro
 import { claimPubkeyHexForSecret } from "../lib/claim";
 import { createSignedPurseClient } from "../lib/client";
 import { isDemoRun } from "../lib/demoRuns";
-import { formatUsdCents } from "../lib/format";
+import { formatUsdCents, formatUtcDeadline } from "../lib/format";
 import { createWalletSigner, describeSendProblem, problemText, type WalletSigner } from "../lib/wallet";
 import { settle } from "../lib/settle";
 import { CopyButton } from "./ui";
 
 const DAY = 86_400;
 /** With less time than this left, a new link also gets a new deadline. */
-export const SHORT_CLAIM_SECONDS = 2 * DAY;
+const SHORT_CLAIM_SECONDS = 2 * DAY;
 
 /**
  * One unpaid claim prize and its link. The link lives only in this tab, so after a reload
@@ -25,6 +25,10 @@ export function ClaimLinkRow({ run, entry, onReplaced }: { run: Run; entry: Entr
   const [error, setError] = useState<string | null>(null);
   const [pasted, setPasted] = useState("");
   const link = claimLinkFor(run.id, entry);
+  const demo = isDemoRun(run);
+  // The deadline was set when the run was saved, so a run paid late can leave a winner hours, or nothing.
+  const secondsLeft = entry.deadline - Math.floor(Date.now() / 1000);
+  const short = !demo && secondsLeft < SHORT_CLAIM_SECONDS;
 
   function restore(value: string) {
     setPasted(value);
@@ -77,15 +81,15 @@ export function ClaimLinkRow({ run, entry, onReplaced }: { run: Run; entry: Entr
     <div className="stack gap-top">
       <div className="row between">
         <span>{entry.label}, {formatUsdCents(entry.usdCents)}</span>
-        {link ? (
-          <CopyButton text={link} label="Copy claim link" />
-        ) : isDemoRun(run) ? (
-          <span className="muted small">The link was shown in the tab that made this run.</span>
-        ) : (
-          <button type="button" className="btn small" onClick={() => void replace()} disabled={busy}>{busy ? "Waiting for your wallet…" : "Make a new link"}</button>
-        )}
+        <span className="row">
+          {link ? <CopyButton text={link} label="Copy claim link" /> : demo ? <span className="muted small">The link was shown in the tab that made this run.</span> : null}
+          {!demo && (!link || short) ? (
+            <button type="button" className="btn small" onClick={() => void replace()} disabled={busy}>{busy ? "Waiting for your wallet…" : "Make a new link"}</button>
+          ) : null}
+        </span>
       </div>
-      {link || isDemoRun(run) ? null : (
+      {short ? <p className="small">{secondsLeft > 0 ? `This link works only until ${formatUtcDeadline(entry.deadline)}.` : "This link has expired."} A new one gives them 7 days, and the old one stops working.</p> : null}
+      {link || demo ? null : (
         <label className="stack small">
           <span className="muted">This tab no longer has the link. Paste the one you saved to check it still works, or make a new one; the old one then stops working.</span>
           <input type="text" value={pasted} onChange={(e) => restore(e.target.value)} placeholder="Paste the claim link" autoComplete="off" spellCheck={false} aria-label={`Saved claim link for ${entry.label}`} />

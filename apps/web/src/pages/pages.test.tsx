@@ -3,7 +3,11 @@ import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import type { Entry, RateProof, Receipt as Round, Run } from "@purse/client";
+import { Keypair } from "@stellar/stellar-sdk";
+import { ClaimLinkRow } from "../components/ClaimLinkRow";
 import { deployment } from "../deployment";
+import { claimPubkeyHexForSecret } from "../lib/claim";
+import { buildClaimLink, rememberClaimLink } from "../lib/claimLinks";
 import { quoteStroops } from "../lib/format";
 import { ClaimView } from "./Claim";
 import { PayView } from "./Pay";
@@ -68,7 +72,7 @@ describe("the claim page", () => {
   ])("offers no claim button when the prize is %s", (_state, entry, funded, says) => {
     const said = page(makeRun([entry], funded ? [{ price: TEN_CENTS, winners: [0] }] : []), 0);
     expect(said).toMatch(says);
-    expect(said).not.toMatch(/Claim my prize/);
+    expect(said).not.toMatch(/Claim my prize|can claim the prize/);
   });
 });
 
@@ -109,6 +113,30 @@ describe("the receipt", () => {
     expect(said).toMatch(/Refused, nobody paid/);
     expect(said).toMatch(/Nothing moved/);
     expect(said).not.toMatch(/checks pass/);
+  });
+});
+
+describe("a claim link the organizer still has to send", () => {
+  const row = (deadline: number, kept: boolean) => {
+    const run = makeRun([claim(0, { deadline })]);
+    const secret = Keypair.random().secret();
+    run.entries[0].destination = { kind: "claim", pubkeyHex: claimPubkeyHexForSecret(secret) };
+    if (kept) rememberClaimLink(run.id, 0, buildClaimLink(run.id, 0, secret));
+    return text(<ClaimLinkRow run={run} entry={run.entries[0]} onReplaced={noop} />);
+  };
+  const inHours = (h: number) => Math.floor(Date.now() / 1000) + h * 3600;
+
+  it("can be copied, and replaced only when it is lost", () => {
+    expect(row(LATER, true)).toMatch(/Copy claim link/);
+    expect(row(LATER, true)).not.toMatch(/Make a new link|works only until/);
+    expect(row(LATER, false)).toMatch(/Make a new link .*Paste the one you saved/);
+  });
+
+  // The page once offered a new link here without a button to make one.
+  it("can be replaced when the winner would have little time, or none", () => {
+    expect(row(inHours(5), true)).toMatch(/Copy claim link Make a new link .*works only until .*gives them 7 days/);
+    expect(row(inHours(-1), true)).toMatch(/Make a new link .*has expired/);
+    expect(row(inHours(72), true)).not.toMatch(/Make a new link/);
   });
 });
 

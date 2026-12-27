@@ -7,7 +7,7 @@ import { RateTable, RefusalPanel } from "../components/Oracle";
 import { RunSlip } from "../components/RunSlip";
 import { NotLive } from "../components/Layout";
 import { BackLink, Chip, CopyButton, DestinationText, Notice, RunSteps, Skeleton, TxLink, useTitle } from "../components/ui";
-import { ClaimLinkRow, CopyAllLinks, SHORT_CLAIM_SECONDS } from "../components/ClaimLinkRow";
+import { ClaimLinkRow, CopyAllLinks } from "../components/ClaimLinkRow";
 import { canFundClaims } from "../lib/claimLinks";
 import { isDemoRun } from "../lib/demoRuns";
 import { useRate } from "../hooks/data";
@@ -22,7 +22,7 @@ import { settle } from "../lib/settle";
 import { addPending, pendingPayment, removePending } from "../lib/pending";
 import { GetTestXlm } from "../components/GetTestXlm";
 import { recordPayTx, recordRefusalTx } from "../lib/txstore";
-import { formatRate, formatUsdCents, formatUtcDeadline, formatXlmRounded, pluralize, quoteStroops } from "../lib/format";
+import { formatRate, formatUsdCents, formatXlmRounded, pluralize, quoteStroops } from "../lib/format";
 import { paymentState, pendingEntries } from "../lib/rounds";
 import { runOrigin } from "../lib/client";
 import { isReady } from "../lib/readiness";
@@ -64,7 +64,6 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
   const thisRound = sum.ready.slice(0, MAX_WINNERS_PER_ROUND);
   // Paying locks a claim prize until its deadline, and the link exists only in this tab.
   const claimsToFund = isDemoOrganizer ? [] : thisRound.filter((e) => e.destination.kind === "claim");
-  const endingSoon = claimsToFund.filter((e) => e.deadline < Date.now() / 1000 + SHORT_CLAIM_SECONDS);
   const summary = paySummary(sum.ready, [...sum.blocked, ...sum.errored], fresh?.medianPrice ?? null, run.receipts.length);
   const { funds, refresh: refreshFunds } = useWalletFunds(!done && !isDemoOrganizer && walletOk ? wallet.address : null);
   const spendable = funds?.state === "ready" ? funds.spendable : funds?.state === "missing" ? 0n : null;
@@ -282,9 +281,6 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
                 <ClaimLinkRow key={e.index} run={run} entry={e} onReplaced={() => { setLinksSaved(false); reload(); }} />
               ))}
               <CopyAllLinks run={run} entries={claimsToFund} />
-              {endingSoon.length > 0 ? (
-                <p className="gap-top">{endingSoon.map((e) => `${e.label} would have only until ${formatUtcDeadline(e.deadline)} to claim`).join(". ")}. A new link gives them 7 days.</p>
-              ) : null}
               <label className="check gap-top">
                 <input type="checkbox" checked={linksSaved && linksHere} disabled={!linksHere} onChange={(ev) => setLinksSaved(ev.target.checked)} />
                 <span>I've saved {claimsToFund.length === 1 ? "it" : "them"}. Without the link, the prize stays locked until its deadline.</span>
