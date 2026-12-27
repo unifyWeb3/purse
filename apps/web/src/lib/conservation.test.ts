@@ -117,6 +117,19 @@ describe("rounds", () => {
   });
 });
 
+describe("conservationText", () => {
+  it("leaves out the parts that are zero", () => {
+    const c = computeConservation({ receipts: [receipt([[0, 50n]])], entries: [entry(0, "held", 50n, "claim")] });
+    expect(conservationText(c)).toBe("Sent 0.0000050 XLM = held for claims 0.0000050");
+  });
+
+  it("still shows both sides when they differ", () => {
+    const c = computeConservation({ receipts: [receipt([[0, 50n]])], entries: [entry(0, "pending", 0n)] });
+    expect(c.state).toBe("mismatch");
+    expect(conservationText(c)).toBe("Sent 0.0000050 XLM = nothing recorded");
+  });
+});
+
 describe("usdByOutcome", () => {
   it("counts a claimed prize as paid, not held", () => {
     const e = (status: string, usdCents: bigint) => ({ status, usdCents }) as unknown as Entry;

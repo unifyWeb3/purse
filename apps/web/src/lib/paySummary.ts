@@ -8,8 +8,9 @@ export interface PaySummary {
   cents: bigint;
   /** Sum of each winner's own rounded-down amount, exactly as the contract adds them. Null without a live price. */
   stroops: bigint | null;
-  /** Winners held in the contract for a claim link, out of `winners`. */
+  /** Winners held in the contract for a claim link, and their dollars, out of the numbers above. */
   claims: number;
+  claimCents: bigint;
   /** Ready winners who don't fit in this payment. */
   later: number;
   /** This payment and those after it, for the winners that are ready now. */
@@ -20,11 +21,14 @@ export interface PaySummary {
 
 export function paySummary(ready: Entry[], leftOut: Entry[], median: bigint | null, roundsDone: number): PaySummary {
   const now = ready.slice(0, MAX_WINNERS_PER_ROUND);
+  const claims = now.filter((e) => e.destination.kind === "claim");
+  const cents = (entries: Entry[]) => entries.reduce((a, e) => a + e.usdCents, 0n);
   return {
     winners: now.length,
-    cents: now.reduce((a, e) => a + e.usdCents, 0n),
+    cents: cents(now),
     stroops: median === null ? null : now.reduce((a, e) => a + quoteStroops(e.usdCents, median), 0n),
-    claims: now.filter((e) => e.destination.kind === "claim").length,
+    claims: claims.length,
+    claimCents: cents(claims),
     later: ready.length - now.length,
     round: roundsDone + 1,
     rounds: roundsDone + Math.max(1, Math.ceil(ready.length / MAX_WINNERS_PER_ROUND)),

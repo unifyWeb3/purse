@@ -1,7 +1,7 @@
-import type { Entry } from "@purse/client";
-import { isMemoRequiredAddress } from "./blocklist";
+import type { Entry, Run } from "@purse/client";
 import { muxedString } from "./address";
 import { shortAddress } from "./format";
+import { paymentState } from "./rounds";
 
 export type Tone = "ok" | "warn" | "bad" | "muted" | "accent";
 
@@ -10,24 +10,11 @@ export function destinationText(entry: Pick<Entry, "destination">): string {
   const d = entry.destination;
   switch (d.kind) {
     case "wallet":
-      return isMemoRequiredAddress(d.address)
-        ? `exchange-style ${shortAddress(d.address)}`
-        : shortAddress(d.address);
+      return shortAddress(d.address);
     case "muxed": {
       const m = muxedString(d);
       return m ? shortAddress(m) : shortAddress(d.address);
     }
-    case "claim":
-      return "no wallet yet → claim link";
-  }
-}
-
-export function destinationKindShort(entry: Pick<Entry, "destination">): string {
-  switch (entry.destination.kind) {
-    case "wallet":
-      return "wallet";
-    case "muxed":
-      return "address with ID";
     case "claim":
       return "claim link";
   }
@@ -39,12 +26,27 @@ export function entryStatus(entry: Pick<Entry, "status">, runPaid: boolean): { l
     case "paid":
       return { label: "Paid", tone: "ok" };
     case "held":
-      return { label: "Held for claim", tone: "accent" };
+      return { label: "Waiting to be claimed", tone: "accent" };
     case "claimed":
       return { label: "Claimed", tone: "ok" };
     case "reclaimed":
-      return { label: "Reclaimed by organizer", tone: "muted" };
+      return { label: "Returned to organizer", tone: "muted" };
     case "pending":
-      return runPaid ? { label: "Not paid", tone: "warn" } : { label: "Waiting", tone: "muted" };
+      return runPaid ? { label: "Not paid yet", tone: "warn" } : { label: "Not paid yet", tone: "muted" };
   }
+}
+
+/**
+ * A whole run in a few words. "Paid" alone would be wrong while a prize is still in the
+ * contract waiting for its winner, so what is outstanding is always part of the label.
+ */
+export function runStatus(run: Pick<Run, "entries" | "receipts" | "refusals">): { label: string; tone: Tone } {
+  const state = paymentState(run);
+  if (state === "none") return run.refusals.length > 0 ? { label: "Refused, nobody paid", tone: "bad" } : { label: "Not paid yet", tone: "muted" };
+  const count = (status: Entry["status"]) => run.entries.filter((e) => e.status === status).length;
+  const held = count("held");
+  const returned = count("reclaimed");
+  const open = [state === "part" ? `${count("pending")} not paid yet` : "", held > 0 ? `${held} waiting to be claimed` : "", returned > 0 ? `${returned} returned` : ""].filter(Boolean);
+  const label = [state === "part" ? "Part paid" : "Paid", ...open].join(", ");
+  return { label, tone: state === "part" ? "warn" : held > 0 ? "accent" : "ok" };
 }

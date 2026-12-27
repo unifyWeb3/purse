@@ -10,7 +10,7 @@ export const BLOCKED_MEMO_FLAG_DETAIL =
   "This account says it needs a memo, which this payment can't carry. Ask for its M… address or a personal wallet address.";
 export const BLOCKED_NOT_FOUND_DETAIL =
   "This account doesn't exist yet. Ask them to fund it, or use a claim link.";
-export const MUXED_READY_DETAIL = "Muxed address accepted — the payout carries its ID.";
+export const MUXED_READY_DETAIL = "An M… address: the payment carries its ID.";
 export const CHECK_ERROR_HEADLINE = "Could not check — Retry";
 export const CHECK_ERROR_DETAIL =
   "The testnet account service didn't answer, so this winner was not marked ready.";
@@ -88,8 +88,8 @@ export async function checkDestination(
     return {
       status: "ready",
       code: "claim_link",
-      headline: `Claim link — held until ${formatUtcDeadline(deadline)}`,
-      detail: `Held for ${entry.label}. They claim it with a passkey — no wallet or XLM needed.`,
+      headline: "Ready",
+      detail: `They can claim until ${formatUtcDeadline(deadline)}, with a passkey. No wallet or XLM needed.`,
     };
   }
 

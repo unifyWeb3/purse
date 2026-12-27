@@ -43,7 +43,7 @@ describe("address check", () => {
 
   it("muxed (not listed) is ready with the honest copy", async () => {
     const r = await checkDestination(entry({ kind: "muxed", address: w.walletB, id: 1n }), opts(200));
-    expect(r.status === "ready" && r.headline).toBe("Muxed address accepted — the payout carries its ID.");
+    expect(r.status === "ready" && r.headline).toBe("An M… address: the payment carries its ID.");
   });
 
   it("an account that sets Stellar's memo-required flag is blocked, unless paid through its muxed address", async () => {

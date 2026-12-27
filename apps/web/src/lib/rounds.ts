@@ -53,6 +53,14 @@ export function roundTx(txs: Pick<RunTxs, "pay" | "pays">, round: number, totalR
   return undefined;
 }
 
+/** The transaction that put this prize where it is now, when it is known. */
+export function entryTx(entry: Entry, txs: Pick<RunTxs, "pay" | "pays" | "claims" | "reclaims">, round: number | null, totalRounds: number): string | undefined {
+  if (entry.status === "claimed") return txs.claims[String(entry.index)];
+  if (entry.status === "reclaimed") return txs.reclaims[String(entry.index)];
+  if (entry.status === "pending" || round === null) return undefined;
+  return roundTx(txs, round, totalRounds);
+}
+
 /** Aggregates across all rounds for the header line. */
 export function totalsAcrossRounds(receipts: Receipt[]): { usdCents: bigint; stroops: bigint } {
   return receipts.reduce(

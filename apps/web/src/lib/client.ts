@@ -43,11 +43,6 @@ export function isDeploymentUnavailable(error: unknown): boolean {
   return error instanceof DeploymentUnavailableError || (error instanceof Error && error.name === "DeploymentUnavailableError");
 }
 
-export function friendlyLoadError(error: unknown, fallback: string): string {
-  if (isDeploymentUnavailable(error)) return "Purse isn't live on testnet yet.";
-  return fallback;
-}
-
 const U64_MAX = 0xffff_ffff_ffff_ffffn;
 
 /** Parse a run id path segment as a non-negative 64-bit integer. */
@@ -77,5 +72,5 @@ export interface RunOrigin {
 /** Label a run truthfully as the demo run or an own run, always noting testnet. */
 export function runOrigin(run: { id: bigint; organizer: string }): RunOrigin {
   const isDemo = isDemoOrSeeded(run);
-  return { isDemo, label: isDemo ? "Demo run · testnet" : `Run #${run.id.toString()} · testnet` };
+  return { isDemo, label: isDemo ? "Demo run on testnet" : `Run ${run.id.toString()} on testnet` };
 }

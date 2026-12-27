@@ -271,12 +271,3 @@ export function shortAddress(value: string, head = 6, tail = 6): string {
 export function pluralize(count: number, singular: string, plural = `${singular}s`): string {
   return `${count} ${count === 1 ? singular : plural}`;
 }
-
-export function formatNumber(value: number): string {
-  return groupDigits(Math.trunc(value).toString());
-}
-
-/** Unix seconds now, floored. */
-export function nowSeconds(): number {
-  return Math.floor(Date.now() / 1000);
-}

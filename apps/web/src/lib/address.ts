@@ -59,18 +59,6 @@ export function muxedString(destination: Extract<Destination, { kind: "muxed" }>
   }
 }
 
-/** Plain-language destination kind for tables. */
-export function destinationKindLabel(destination: Destination): string {
-  switch (destination.kind) {
-    case "wallet":
-      return "Wallet";
-    case "muxed":
-      return "Muxed address";
-    case "claim":
-      return "Claim link";
-  }
-}
-
 /** Short one-line destination description (without the label text). */
 export function destinationSummary(destination: Destination): string {
   switch (destination.kind) {
