@@ -73,6 +73,7 @@ These are our own test runs. Runs below 1001 are on the [first contract](https:/
 - Paying your own run with a wallet (`/new`: Varial, Albedo, Hana or Rabet) is built but has not been tested with a real wallet extension yet.
 - Passkey claims were tested in a browser with a virtual authenticator, not yet on a phone.
 - A claim link works like cash: whoever opens it first can claim, and the organizer has seen it. No claim has been made more than a day after payment on testnet yet; contract tests cover 90 days. The shared demo runs are open to any visitor.
+- **Known issue:** if you replace a claim link in a second tab, then reload the first tab and tick "I've saved it", the first tab pays the prize to the new link even if you only kept the old one. That prize is stuck until its deadline, when the organizer can take it back. Keep one run in one tab.
 
 ## Layout
 
