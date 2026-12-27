@@ -12,7 +12,7 @@ export function RunGate({ param, children }: { param: string | undefined; childr
   const { load, reload } = useRun(runId);
 
   if (runId === null) return <NoRun />;
-  if (load.state === "loading") return <SkeletonRows rows={5} />;
+  if (load.state === "loading") return <><h1 className="sr-only">Loading the run</h1><SkeletonRows rows={5} /></>;
   if (load.state === "undeployed") return <NotLive />;
   if (load.state === "error") {
     return (

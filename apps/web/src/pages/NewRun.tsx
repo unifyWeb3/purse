@@ -11,7 +11,7 @@ import { isDeploymentReady } from "../deployment";
 import { parseAddressInput } from "../lib/address";
 import { createSignedPurseClient, getPurseClient } from "../lib/client";
 import { formatUsdCents, formatXlmRounded, parseUsdToCents, pluralize, quoteStroops } from "../lib/format";
-import { MAX_WINNERS, hasIssues, winnerErrors, winnerWarnings, type WinnerInput, type WinnerIssues } from "../lib/winnerList";
+import { MAX_WINNERS, hasIssues, saveBlocker, winnerErrors, winnerWarnings, type WinnerInput, type WinnerIssues } from "../lib/winnerList";
 import { ImportWinners } from "../components/ImportWinners";
 import { FieldMessage } from "../components/FieldMessage";
 import { useRate } from "../hooks/data";
@@ -105,6 +105,11 @@ export default function NewRunPage() {
     setLeft((s) => (s.has(`${key}.${field}`) ? s : new Set(s).add(`${key}.${field}`)));
   }
 
+  function openImport(open: boolean) {
+    setImporting(open);
+    setSaveError(null); // "not added yet" stops being true once it is added or cancelled
+  }
+
   function addList({ winners, claims: claimCount }: { winners: WinnerInput[]; claims: number }): string | null {
     const kept = rows.filter((r) => !untouched(r));
     if (kept.length + winners.length > MAX_WINNERS) return `That would make ${kept.length + winners.length} winners. A run holds at most ${MAX_WINNERS}.`;
@@ -125,9 +130,10 @@ export default function NewRunPage() {
   async function save() {
     setSaveError(null);
     // A list that was only previewed isn't in the run yet, and that is easy to miss.
-    if (importing) return setSaveError({ message: "The list above hasn't been added yet. Add it, or cancel it, and then save." });
+    const blocker = saveBlocker(importing, toFix);
+    if (blocker === "importing") return setSaveError({ message: "The list above hasn't been added yet. Add it, or cancel it, and then save." });
     setShowAll(true);
-    if (toFix > 0) {
+    if (blocker === "to-fix") {
       // Wait for the messages to appear, then go to the first one.
       requestAnimationFrame(() => document.querySelector<HTMLElement>('main [aria-invalid="true"]')?.focus());
       return;
@@ -228,7 +234,7 @@ export default function NewRunPage() {
             <input id="run-name" type="text" value={name} maxLength={100} placeholder="Spring Hackathon prizes" aria-invalid={showAll && nameProblem ? true : undefined} aria-describedby="run-name-help" onChange={(e) => setName(e.target.value)} />
             <span id="run-name-help" className={showAll && nameProblem ? "err" : "hint"}>{showAll && nameProblem ? nameProblem : `${name.length}/100`}</span>
           </div>
-          <ImportWinners open={importing} onOpen={setImporting} onAdd={addList} />
+          <ImportWinners open={importing} onOpen={openImport} onAdd={addList} />
           {imported ? <p role="status" tabIndex={-1} ref={importNote}>{imported}</p> : null}
 
           {importing && rows.every(untouched) ? null : <div>
@@ -313,7 +319,7 @@ export default function NewRunPage() {
             </Notice>
           ) : null}
           <div className="row">
-            <button type="button" className="btn primary" onClick={() => void save()} disabled={saving}>{saving ? "Saving…" : "Save run"}</button>
+            <button type="button" className={importing ? "btn" : "btn primary"} onClick={() => void save()} disabled={saving}>{saving ? "Saving…" : "Save run"}</button>
             {showAll && toFix > 0 ? (
               <span className="err" role="alert">{pluralize(toFix, "thing")} to fix above before saving.</span>
             ) : claims > 0 ? (

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Keypair } from "@stellar/stellar-sdk";
 import { deployment } from "../deployment";
-import { LIST_TEMPLATE, MAX_WINNERS, SECRET_KEY, parseWinnerList, winnerErrors, winnerWarnings, type WinnerInput } from "./winnerList";
+import { LIST_TEMPLATE, MAX_WINNERS, SECRET_KEY, parseWinnerList, saveBlocker, winnerErrors, winnerWarnings, type WinnerInput } from "./winnerList";
 
 const G = Keypair.random().publicKey();
 const winners = (text: string) => {
@@ -34,7 +34,7 @@ describe("parseWinnerList", () => {
     expect(parseWinnerList(`${HEAD}A,10\nB,20,\nC,5,${G}`)).toMatchObject({ ok: true, claims: 2 });
   });
 
-  it("reads quotes, commas and line breaks inside quotes, and a byte-order mark", () => {
+  it("reads quotes, commas inside quotes, and a byte-order mark", () => {
     expect(winners(`\uFEFF${HEAD}"Team ""A"", Lagos","1,250.00",${G}`)).toEqual([winner({ label: 'Team "A", Lagos', usd: "1,250.00" })]);
   });
 
@@ -70,6 +70,37 @@ describe("parseWinnerList", () => {
     expect(error(`Name,USD,Wallet,\nA,50,${G},XLM`)).toMatch(/Delete these columns: the one without a heading/);
     expect(error(`Name,USD,Wallet\nA,50,${G},XLM`)).toMatch(/more than three columns/);
     expect(error(`Name,,USD,Wallet\nA,XLM,50,${G}`)).toMatch(/one without a heading/);
+  });
+
+  // Regression: "Delete ... Stellar wallet address. Add an address column. Leave it empty" made
+  // every winner a claim link for anyone who followed it.
+  it("says rename, never delete, for the column that holds the addresses", () => {
+    for (const h of ["Stellar wallet address", "Public address", "Your Stellar address", "XLM address", "Payout account", "Where"]) {
+      const message = error(`Name,USD,${h}\nA,50,${G}`);
+      expect(message, h).toContain(`Rename "${h}" to address.`);
+      expect(message, h).not.toMatch(/Delete|Leave it empty/);
+    }
+    expect(error(`Full name,Prize,Stellar wallet address\nA,50,${G}`)).toBe('The list needs exactly three columns: label, usd and address. Rename "Full name" to label. Labels are public, so use nicknames. Rename "Prize" to usd, but only if the amounts are in US dollars. If they are in XLM or anything else, convert them first. Rename "Stellar wallet address" to address.');
+    expect(error(`Name,USD,Wallet A,Wallet B\nA,50,${G},${G}`)).toContain('Rename the right one of "Wallet A", "Wallet B" to address and delete the rest.');
+    expect(error("Name,USD,Email address\nA,50,a@b.c")).toMatch(/Delete these columns: "Email address".*Add an address column/);
+  });
+
+  // Regression: a second list below the first, in XLM, showed 433 XLM as $433.00.
+  it("stops where a second list starts", () => {
+    for (const h of ["Team,Amount (XLM),Wallet", "label,usd,address", "Nom,Montant,Adresse"]) expect(error(`${HEAD}A,50,${G}\n${h}\nB,433,${G}`), h).toMatch(/Winner 2 has ".+" where the amount goes. If a second list starts there/);
+  });
+
+  it("never takes a title below the heading for a winner either", () => {
+    for (const t of ["Payout in XLM,2026", "Payout in XLM,2026,", "Prizes,500", "Winners in NGN,1000"]) expect(error(`${HEAD}${t}\nA,50,${G}`), t).toMatch(/Winner 1, ".+", looks like a title/);
+    expect(error(`${HEAD}Spring Hackathon,2026\nA,50,`)).toMatch(/2026 looks like a year.*write 2026.00/);
+    expect(error(`${HEAD}Second place\nA,50,`)).toMatch(/has no amount and no address/);
+    expect(winners(`${HEAD}Team A,2026.00\nTeam B,2026,${G}`)).toHaveLength(2);
+  });
+
+  // Regression: a stray quote mark swallowed three winners into one odd label.
+  it("stops when a stray quote runs over several lines", () => {
+    expect(error(`${HEAD}A,10,\n"B,20,\nC,30,\nD,40,\nE",50,`)).toMatch(/Winner 2 runs over more than one line.*stray quote mark/);
+    expect(error(`${HEAD}"A,10,"\nB,20,`)).toMatch(/has no amount and no address/);
   });
 
   it("lists every change at once, for a normal form export", () => {
@@ -148,11 +179,20 @@ describe("parseWinnerList", () => {
       expect(list.winners.map((w) => [w.label, w.usd, w.address]), at).toEqual(rest.map((r) => (["label", "usd", "address"] as const).map((k) => r[heading.findIndex((h) => kinds[h] === k)] ?? "")));
       expect(list.winners.flatMap((w) => [w.label, w.usd, w.address]).filter(Boolean).length, at).toBe(rest.flat().filter(Boolean).length);
     }
-    expect(accepted).toBeGreaterThan(400);
+    expect(accepted).toBeGreaterThan(200);
   });
 
   it("can read its own template", () => {
     expect(winners(LIST_TEMPLATE).map((w) => w.mode)).toEqual(["address", "claim"]);
+  });
+});
+
+describe("saveBlocker", () => {
+  it("never saves around a list that is only previewed", () => {
+    expect(saveBlocker(true, 0)).toBe("importing");
+    expect(saveBlocker(true, 2)).toBe("importing");
+    expect(saveBlocker(false, 2)).toBe("to-fix");
+    expect(saveBlocker(false, 0)).toBeNull();
   });
 });
 

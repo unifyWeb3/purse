@@ -30,6 +30,8 @@ export const SECRET_KEY = /\bS[A-Z2-7]{55}\b/g;
 /** Long enough to be an address someone meant, even one that is cut short or in lower case. */
 const ADDRESS_LIKE = /^[GMC][A-Z0-9]{25,}$/i;
 const TOTAL = /\b(sub)?totals?\b|^(sum|overall)\b/i;
+/** Words of a title line such as "Payout in XLM", which must never become a winner. */
+const TITLE = /\b(xlm|usdc|usdt|eur|gbp|ngn|payouts?|payments?|prizes?|winners|amounts?|currency)\b/i;
 
 /**
  * The only headings a list may have, in any order. This is strict on purpose: money goes out
@@ -44,24 +46,40 @@ const HEADINGS: Record<"label" | "usd" | "address", RegExp> = {
 type Column = keyof typeof HEADINGS;
 const COLUMNS = ["label", "usd", "address"] as const;
 const AMOUNT_LIKE = /\b(amounts?|prizes?|rewards?|awards?|payouts?|value|price|xlm|usdc|usdt|eur|gbp|ngn)\b|[$\u20a0-\u20bf\u00a3\u00a5]/i;
+const HEADING_LIKE: Record<"label" | "address", RegExp> = {
+  label: /\b(name|label|winner|team|project|nickname|participant|recipient)\b/i,
+  address: /\b(address|wallet|public key|account|destination)\b/i,
+};
 const quote = (names: string[]) => names.map((n) => (n ? `"${n}"` : "the one without a heading")).join(", ");
+const plain = (heading: string) => heading.toLowerCase().replace(/[_\s]+/g, " ").trim();
+const kindOf = (heading: string): Column | undefined => COLUMNS.find((k) => HEADINGS[k].test(plain(heading)));
 
 /** Everything that has to change in a heading line, in one go. Null when it is right. */
-function headingProblem(headings: string[], kinds: (Column | undefined)[]): string | null {
-  const unknown = headings.filter((_, i) => kinds[i] === undefined);
-  const amounts = unknown.filter((h) => AMOUNT_LIKE.test(h));
-  const others = unknown.filter((h) => !AMOUNT_LIKE.test(h));
+function headingProblem(headings: string[], rows: string[][]): string | null {
+  const kinds = headings.map(kindOf);
+  let unknown = headings.flatMap((h, i) => (kinds[i] === undefined ? [{ name: h, holdsAddresses: rows.some((r) => ADDRESS_LIKE.test(r[i] ?? "")) }] : []));
   const steps: string[] = [];
-  if (amounts.length > 0 && !kinds.includes("usd")) steps.push(`Rename ${quote(amounts)} to usd, but only if the amounts are in US dollars. If they are in XLM or anything else, convert them first.`);
-  else if (amounts.length > 0) others.unshift(...amounts);
-  if (others.length > 0) steps.push(`Delete these columns: ${quote(others)}. First make sure none of them says the amounts are in another currency.`);
+  /** Columns that may be the missing `k` under another name. Taken out of the ones to delete. */
+  const candidates = (k: Column, fits: (c: { name: string; holdsAddresses: boolean }) => boolean) => {
+    const found = kinds.includes(k) ? [] : unknown.filter(fits).map((c) => c.name);
+    unknown = unknown.filter((c) => !found.includes(c.name));
+    return found;
+  };
+  const address = candidates("address", (c) => c.holdsAddresses || (HEADING_LIKE.address.test(plain(c.name)) && !/mail/i.test(c.name)));
+  const amounts = candidates("usd", (c) => AMOUNT_LIKE.test(c.name) && !HEADING_LIKE.address.test(plain(c.name)));
+  const labels = candidates("label", (c) => HEADING_LIKE.label.test(plain(c.name)));
+  const rename = (from: string[], to: Column) => (from.length === 1 ? `Rename ${quote(from)} to ${to}` : `Rename the right one of ${quote(from)} to ${to} and delete the rest`);
+  if (labels.length > 0) steps.push(`${rename(labels, "label")}. Labels are public, so use nicknames.`);
+  if (amounts.length > 0) steps.push(`${rename(amounts, "usd")}, but only if the amounts are in US dollars. If they are in XLM or anything else, convert them first.`);
+  if (address.length > 0) steps.push(`${rename(address, "address")}.`);
+  if (unknown.length > 0) steps.push(`Delete these columns: ${quote(unknown.map((c) => c.name))}. First make sure none of them says the amounts are in another currency.`);
   for (const k of COLUMNS) {
     const same = headings.filter((_, i) => kinds[i] === k);
     if (same.length > 1) steps.push(`Keep only one ${k} column: ${quote(same)} all count as ${k}.`);
-    if (same.length === 0 && !(k === "usd" && amounts.length > 0)) {
-      steps.push(k === "address" ? "Add an address column. Leave it empty for winners without a wallet." : `Add a ${k} column${k === "usd" ? " with the amounts in US dollars" : ""}.`);
-    }
   }
+  if (!kinds.includes("label") && labels.length === 0) steps.push("Add a label column.");
+  if (!kinds.includes("usd") && amounts.length === 0) steps.push("Add a usd column with the amounts in US dollars.");
+  if (!kinds.includes("address") && address.length === 0) steps.push("Add an address column. Leave it empty for winners without a wallet.");
   return steps.length > 0 ? `The list needs exactly three columns: label, usd and address. ${steps.join(" ")}` : null;
 }
 
@@ -120,13 +138,15 @@ export function parseWinnerList(input: string): ParsedList {
   // The heading is what says the amounts are dollars, so a list without one is refused, even
   // when its first line would pass for a winner: "Payout in XLM,2026" is a title.
   const headings = rows[0];
-  const kinds = headings.map((h) => COLUMNS.find((k) => HEADINGS[k].test(h.toLowerCase().replace(/[_\s]+/g, " ").trim())));
+  const kinds = headings.map(kindOf);
   const looksLikeData = headings.some((c) => ADDRESS_LIKE.test(c) || parseUsdToCents(c).ok);
-  if (looksLikeData || !kinds.some(Boolean)) {
+  // Not our names, but plainly a heading: say what to rename. One such word alone is a title.
+  const nearly = headings.filter((h) => HEADING_LIKE.label.test(plain(h)) || HEADING_LIKE.address.test(plain(h)) || AMOUNT_LIKE.test(h)).length >= 2;
+  if (looksLikeData || !(kinds.some(Boolean) || nearly)) {
     return stop(`The first line must be the heading: label,usd,address. Yours is "${headings.join(", ").slice(0, 60)}". If that is a title, delete it. If it is a winner, put the heading above it. The amounts must be in US dollars.`);
   }
   const width = Math.max(...rows.map((r) => r.length));
-  const problem = headingProblem([...headings, ...Array<string>(width - headings.length).fill("")], [...kinds, ...Array<undefined>(width - headings.length).fill(undefined)]);
+  const problem = headingProblem([...headings, ...Array<string>(width - headings.length).fill("")], rows.slice(1));
   // One row that is too long is usually an amount with a comma, not a missing heading.
   const long = kinds.every(Boolean) && headings.length === 3 ? rows.findIndex((r) => r.length > 3 && r.slice(3).some((c) => c !== "")) : -1;
   if (long > 0) return stop(`Winner ${long} has more than three columns. If an amount has a comma, write 1250.00 or put it in quotes.`);
@@ -143,11 +163,19 @@ export function parseWinnerList(input: string): ParsedList {
       return stop(`${place} has a secret key in it. Take it out of your list and don't share it: whoever has it controls that wallet.`);
     }
     const [label, usd, address] = [row[columns.label] ?? "", row[columns.usd] ?? "", row[columns.address] ?? ""];
+    // A quoted cell may hold a comma, never a new line: that is a stray quote eating winners.
+    if (row.some((c) => c.includes("\n"))) return stop(`${place} runs over more than one line. Look for a stray quote mark (") near "${label.split("\n")[0].slice(0, 30)}" and remove it.`);
     if (ADDRESS_LIKE.test(label)) return stop(`${place} has an address in the label column.`);
     // Team A,1,250 is one thousand two hundred and fifty split in two, not one dollar.
     if (/^[$\d.,\s]+$/.test(address)) return stop(`${place} has a number in the address column. If an amount has a comma, write 1250.00 or put it in quotes.`);
-    if (address === "" && (label === "" || TOTAL.test(label))) {
-      return stop(`${place} looks like a total, not a winner. Remove that line and add the list again. If it is a winner, add them by hand.`);
+    // Words where the amount goes: a second heading, so what follows may be in another currency.
+    if (usd !== "" && !/\d/.test(usd)) return stop(`${place} has "${usd}" where the amount goes. If a second list starts there, add one list at a time. Every amount must be a number in US dollars.`);
+    if (address === "") {
+      const byHand = "Remove that line and check the list again. If it is a winner, add them by hand.";
+      if (usd === "") return stop(`${place}, "${label}", has no amount and no address. ${byHand}`);
+      if (label === "" || TOTAL.test(label)) return stop(`${place} looks like a total, not a winner. ${byHand}`);
+      if (TITLE.test(label)) return stop(`${place}, "${label}", looks like a title, not a winner. ${byHand}`);
+      if (/^(19|20)\d\d$/.test(usd)) return stop(`${place}, "${label}": ${usd} looks like a year. If it is a title, remove the line. If the prize is ${usd} dollars, write ${usd}.00.`);
     }
     winners.push({ label, usd, address, mode: address === "" ? "claim" : "address" });
   }
@@ -209,3 +237,8 @@ export function winnerWarnings(winners: WinnerInput[]): WinnerIssues[] {
 }
 
 export const hasIssues = (issues: WinnerIssues | undefined): boolean => Boolean(issues && (issues.label || issues.usd || issues.address));
+
+/** Why Save can't start, or null. A list that is only previewed isn't in the run yet. */
+export function saveBlocker(importing: boolean, toFix: number): "importing" | "to-fix" | null {
+  return importing ? "importing" : toFix > 0 ? "to-fix" : null;
+}

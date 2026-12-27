@@ -195,6 +195,7 @@ input:disabled { opacity: 0.6; }
 @media (max-width: 600px) {
   .btn, .btn.small, input[type="text"], select { min-height: 44px; }
   .btn.link { min-height: 32px; }
+  .import .btn.link { min-height: 44px; }
   .topbar .btn { padding: 8px 12px; }
   .topbar { position: static; }
   .wide-only { display: none; }

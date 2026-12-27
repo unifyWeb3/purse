@@ -6,7 +6,7 @@ The one rule above the others: **money facts are never decorated or guessed.** A
 
 ## Built around two jobs
 
-**The organizer has one job in four steps:** list winners, check addresses, pay, share the receipt. Every page of a run shows those steps and which one is now. Each page answers one question before it lets the organizer go on:
+**The organizer has one job in four steps:** list winners, check addresses, pay, share the receipt. New run, Address check and Pay show those steps and which one is now. The receipt doesn't: most of its readers aren't the organizer. Each page answers one question before it lets the organizer go on:
 
 | Step | The question it answers | What stops them |
 | --- | --- | --- |
@@ -32,7 +32,7 @@ Text contrast is at least 4.5:1. Field borders and focus rings are at least 3:1.
 
 - One column up to 1180 px wide, with 16 px side margins. Claim and other single-task pages stop at 640 px.
 - Below 760 px, form rows stack. Below 600 px, winner tables become cards: nobody scrolls sideways to see an amount or a status.
-- Every page starts with a way back, the four steps when it is part of a run, one `h1`, then one line saying what the page is for.
+- Every page starts with a way back, the four steps on the organizer's three pages, one `h1`, then one line saying what the page is for.
 - The landing page puts its main action right under the promise, above prices and tables, also on a phone.
 - On phones the header scrolls away and is one row high.
 
@@ -57,7 +57,8 @@ Text contrast is at least 4.5:1. Field borders and focus rings are at least 3:1.
 - One primary button per screen, for the step that moves the money or the task forward. It names the action and the amount: "Pay 3 winners — $300.00".
 - Everything else is secondary. Text links are for going somewhere, not for doing something.
 - A disabled button always has a reason in words next to it.
-- Touch targets are at least 44 px on phones.
+- On phones, buttons and fields are at least 44 px high, text buttons at least 32 px.
+- While a list is being imported, its next step is the primary button and Save steps back.
 
 ## Status
 
@@ -115,4 +116,4 @@ The demo is not a separate design. It is the same four steps with a test organiz
 
 ## How it was checked
 
-44 views, at 1280 and 375 px: every screen with its loading, error, empty and success states, and the whole demo. Each has one `h1`, at most one primary button, no sideways scrolling, only the five text sizes, a label on every field and, on phones, controls at least 44 px high. Contrast was computed from the tokens: text 4.7:1 or better, field borders 3.6:1 or better. Not checked: a screen reader, and real phones other than those of the first outside winners.
+44 views, at 1280 and 375 px: every screen with its loading, error, empty and success states, and the whole demo. Each has one `h1`, at most one primary button, no sideways scrolling, only the five text sizes, a label on every field and, on phones, buttons and fields at least 44 px high. Contrast was computed from the tokens: text 4.7:1 or better, field borders 3.6:1 or better. Not checked: a screen reader, and real phones other than those of the first outside winners.

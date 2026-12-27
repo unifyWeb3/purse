@@ -16,6 +16,13 @@ export function ImportWinners({ open, onOpen, onAdd }: { open: boolean; onOpen: 
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<WinnerList | null>(null);
   const file = useRef<HTMLInputElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+  // Closing the box takes the focused button away, so go back to the one that opened it.
+  useEffect(() => {
+    if (wasOpen.current && !open) opener.current?.focus();
+    wasOpen.current = open;
+  }, [open]);
 
   function check(list: string) {
     const parsed = parseWinnerList(list);
@@ -38,13 +45,14 @@ export function ImportWinners({ open, onOpen, onAdd }: { open: boolean; onOpen: 
     check(content);
   }
 
-  if (!open) return <button type="button" className="btn" onClick={() => onOpen(true)}>Add winners from a spreadsheet</button>;
+  if (!open) return <button ref={opener} type="button" className="btn" onClick={() => onOpen(true)}>Add winners from a spreadsheet</button>;
   if (preview) {
     return (
       <Preview
         list={preview}
         error={error}
         onBack={() => { setPreview(null); setError(null); }}
+        onCancel={close}
         onConfirm={() => {
           const problem = onAdd(preview);
           setError(problem);
@@ -65,7 +73,7 @@ export function ImportWinners({ open, onOpen, onAdd }: { open: boolean; onOpen: 
         <span id="list-help" className="hint">The first line must be the heading: <strong>label, usd, address</strong>. Rename a Prize or Amount column to usd, with the amounts in US dollars. Delete other columns, titles and totals. Leave the address empty for a winner without a wallet: they get a claim link. At most {MAX_WINNERS} winners.</span>
       </div>
       <div className="row">
-        <button type="button" className="btn" onClick={() => check(text)}>Check this list</button>
+        <button type="button" className="btn primary" onClick={() => check(text)}>Check this list</button>
         <button type="button" className="btn" onClick={() => file.current?.click()}>Choose a CSV file</button>
         <input ref={file} type="file" accept=".csv,.tsv,.txt,text/csv" className="sr-only" tabIndex={-1} aria-label="CSV file" onChange={(e) => { void read(e.target.files?.[0]); e.target.value = ""; }} />
         <button type="button" className="btn link" onClick={() => downloadText("purse-winners.csv", LIST_TEMPLATE, "text/csv")}>Download a template</button>
@@ -76,7 +84,7 @@ export function ImportWinners({ open, onOpen, onAdd }: { open: boolean; onOpen: 
 }
 
 /** Every winner as Purse read them, with the amount it would pay. Nothing is added yet. */
-function Preview({ list, error, onBack, onConfirm }: { list: WinnerList; error: string | null; onBack: () => void; onConfirm: () => void }) {
+export function Preview({ list, error, onBack, onCancel, onConfirm }: { list: WinnerList; error: string | null; onBack: () => void; onCancel: () => void; onConfirm: () => void }) {
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => title.current?.focus(), []);
   const { winners, claims } = list;
@@ -123,8 +131,9 @@ function Preview({ list, error, onBack, onConfirm }: { list: WinnerList; error: 
       </div>
       {error ? <span className="err" role="alert">{error}</span> : null}
       <div className="row">
-        <button type="button" className="btn" onClick={onConfirm}>Add {winners.length === 1 ? "this winner" : `these ${winners.length} winners`}</button>
+        <button type="button" className="btn primary" onClick={onConfirm}>Add {winners.length === 1 ? "this winner" : `these ${winners.length} winners`}</button>
         <button type="button" className="btn" onClick={onBack}>Change the list</button>
+        <button type="button" className="btn link" onClick={onCancel}>Cancel</button>
         <span className="muted small">Nothing is saved yet. You can still edit every row.</span>
       </div>
     </div>
