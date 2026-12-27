@@ -4,6 +4,19 @@ How every Purse screen looks and behaves. The people, screens and copy are in [d
 
 The one rule above the others: **money facts are never decorated or guessed.** A number comes from the contract or the live price, or the screen says "unavailable".
 
+## Built around two jobs
+
+**The organizer has one job in four steps:** list winners, check addresses, pay, share the receipt. Every page of a run shows those steps and which one is now. Each page answers one question before it lets the organizer go on:
+
+| Step | The question it answers | What stops them |
+| --- | --- | --- |
+| 1 List winners | Is this exactly who I pay, and how much? | An imported list is previewed before it is added; mistakes sit on their row |
+| 2 Check addresses | Can each of them receive it? | Exchange addresses and missing accounts are blocked, with a fix next to them |
+| 3 Pay | What leaves my wallet, and who is left out? | A price outside the limits, too little XLM, or a claim link nobody saved |
+| 4 Share the receipt | Can anyone check it? | Nothing: the receipt is public and needs no wallet |
+
+**The winner has one job and one button:** claim the prize. The claim page opens with their dollars and their XLM. It has no organizer buttons, asks for no wallet, and says what happens to the money at every point.
+
 ## Tokens (`apps/web/src/styles.css`)
 
 | Kind | Values | Use |
@@ -19,7 +32,9 @@ Text contrast is at least 4.5:1. Field borders and focus rings are at least 3:1.
 
 - One column up to 1180 px wide, with 16 px side margins. Claim and other single-task pages stop at 640 px.
 - Below 760 px, form rows stack. Below 600 px, winner tables become cards: nobody scrolls sideways to see an amount or a status.
-- Every page starts with a way back, the title, then one line saying what the page is for.
+- Every page starts with a way back, the four steps when it is part of a run, one `h1`, then one line saying what the page is for.
+- The landing page puts its main action right under the promise, above prices and tables, also on a phone.
+- On phones the header scrolls away and is one row high.
 
 ## Tables
 
@@ -34,6 +49,7 @@ Text contrast is at least 4.5:1. Field borders and focus rings are at least 3:1.
 - A field is checked when you leave it, not while you type. The message sits under the field, says how to fix it, and is tied to it with `aria-describedby`.
 - The submit button stays enabled on long forms. Pressing it with mistakes shows how many there are and moves to the first one.
 - A list from a spreadsheet lands in the same editable rows as typed winners. First a preview shows every winner, amount and destination as they were read. No row or column is ever dropped silently: what isn't understood stops the import, and the message lists every change needed at once.
+- Save refuses while a list is previewed but not added, so nobody saves half of what they meant.
 - What was typed survives a reload of the tab. Claim links and keys do not: they are never stored.
 
 ## Buttons
@@ -80,7 +96,7 @@ A status is a coloured mark plus a word, never colour alone. The words are the s
 ## Keyboard and screen readers
 
 - Everything works with Tab, Enter and Space, with a visible 2 px focus ring.
-- A skip link leads to the main content, and each page has its own title.
+- A skip link leads to the main content. Each page has its own title and exactly one `h1`.
 - Groups of radio buttons have a legend. Tables have a name and column scopes.
 - Motion stops when the system asks for reduced motion.
 - Known gap: the wallet list comes from Stellar Wallets Kit and can't be reached with the keyboard.
@@ -89,8 +105,14 @@ A status is a coloured mark plus a word, never colour alone. The words are the s
 
 | Screen | Its one job | Primary action |
 | --- | --- | --- |
-| Landing | Show a real paid run and let anyone try one | Try a fresh demo run |
+| Landing | Say what Purse does, and let anyone try it at once | Try a fresh demo run |
 | New run | Turn a list of winners into a saved run | Save run |
 | Pay (after the address check) | Show exactly what leaves the wallet, then pay | Pay N winners — $ |
 | Receipt | Prove the rate and every payment | none; Copy link |
-| Claim | Get the prize to a winner with no wallet | Create a passkey & claim |
+| Claim | Get the prize to a winner with no wallet | Create a passkey & claim, then Send with passkey |
+
+The demo is not a separate design. It is the same four steps with a test organizer, so what a visitor learns there is what they use for their own list.
+
+## How it was checked
+
+44 views, at 1280 and 375 px: every screen with its loading, error, empty and success states, and the whole demo. Each has one `h1`, at most one primary button, no sideways scrolling, only the five text sizes, a label on every field and, on phones, controls at least 44 px high. Contrast was computed from the tokens: text 4.7:1 or better, field borders 3.6:1 or better. Not checked: a screen reader, and real phones other than those of the first outside winners.

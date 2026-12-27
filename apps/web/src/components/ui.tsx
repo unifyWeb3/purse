@@ -96,3 +96,22 @@ export function useTitle(title: string): void {
     document.title = `${title} · Purse`;
   }, [title]);
 }
+
+const RUN_STEPS = ["List winners", "Check addresses", "Pay", "Share the receipt"];
+
+/** Where the organizer is in the one job the pages share. `current` counts from 1. */
+export function RunSteps({ current }: { current: number }) {
+  return (
+    <ol className="run-steps" aria-label="Steps of a payout run">
+      {RUN_STEPS.map((name, i) => {
+        const at = i + 1 < current ? "done" : i + 1 === current ? "now" : "next";
+        return (
+          <li key={name} className={at} aria-current={at === "now" ? "step" : undefined}>
+            <span className="n" aria-hidden="true">{at === "done" ? "✓" : i + 1}</span>
+            <span>{name}{at === "done" ? <span className="sr-only"> (done)</span> : null}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}

@@ -67,7 +67,7 @@ export function Layout({ children }: { children: ReactNode }) {
           <span className="spacer" />
           {winner ? null : (
             <nav className="actions" aria-label="Main">
-              <TryDemoButton primary={false} label="Try the demo" />
+              {pathname === "/" ? null : <span className="wide-only"><TryDemoButton primary={false} label="Try the demo" /></span>}
               <Link to="/new" className="btn">New run</Link>
             </nav>
           )}

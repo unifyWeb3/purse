@@ -37,9 +37,9 @@ function PrizeHeader({ run, entry }: { run: Run; entry: Entry }) {
   return (
     <div className="stack">
       <p className="eyebrow">{entry.label} — your prize</p>
-      <p className="claim-amount num" aria-label="Prize amount">
+      <h1 className="claim-amount num">
         {formatUsdCents(entry.usdCents)} = {entry.stroops > 0n ? `${formatXlm(entry.stroops)} XLM` : <span className="muted">XLM amount unavailable</span>}
-      </p>
+      </h1>
       {proof ? (
         <p className="muted">at ${formatRate(proof.medianPrice)} per XLM — the rate on {formatUtcDate(proof.observedAt)} (midpoint of Reflector and RedStone)</p>
       ) : (

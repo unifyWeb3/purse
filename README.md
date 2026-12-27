@@ -75,12 +75,21 @@ Contract [`CD2ZDSQBMWYHIEFWEOZEMHX4MNHLJE3QTMRCBXQE5Q3PWKPGK72OZ73W`](https://st
 
 These are our own test runs. Runs below 1001 are on the [first contract](https://stellar.expert/explorer/testnet/contract/CAP3W4US6GHLZHCJBU3FP4GJMTKDCGARX7DJWLVEDXCIGMFJEMPNCI43), replaced on 26 December because it kept new runs in storage for only 7 days. Their links still work, and prizes held there can still be claimed; a claim from a run already in the archive is untested ([example](https://purse-lime.vercel.app/r/4)).
 
+## Tested by people
+
+All on Stellar Testnet, with test money, on 26 December 2026, on the [first contract](https://stellar.expert/explorer/testnet/contract/CAP3W4US6GHLZHCJBU3FP4GJMTKDCGARX7DJWLVEDXCIGMFJEMPNCI43).
+
+- **Winners, outside the project:** in [run 41](https://purse-lime.vercel.app/r/41), three invited people each opened their own link, made a passkey on their own phone and claimed $1.00 ([1](https://stellar.expert/explorer/testnet/tx/919fc315089e56369898a5be4685b6c4ad490c9779a90395ade24751ed2db1b7), [2](https://stellar.expert/explorer/testnet/tx/f4b0d3d1e32802c7b84bf56d295c497d7f0d3cdc7796ac26a0ccaea03d33f516), [3](https://stellar.expert/explorer/testnet/tx/79fa04c81bf71b2f1c2e8efcbddf13a1a034ccc757a5fee816c0122ca75f40d7)), within ten minutes of the payment. The fourth claim in that run is ours.
+- **Organizer: us.** The project's author made and paid [run 40](https://purse-lime.vercel.app/r/40) and run 41 from their own Varial wallet.
+
+These testers were invited. They are not customers, and no outside organizer has used Purse yet.
+
 ## Limits
 
 - Testnet only, no outside audit, and testnet is reset a few times a year. The contract admin can change the oracle limits, which every receipt records; it can't move funds, swap oracles or change the code.
 - The exchange block runs in the app and its server, not in the contract. It uses a dated StellarExpert list (2026-12-21), so it can miss addresses.
-- Paying your own run with a wallet (`/new`: Varial, Albedo, Hana or Rabet) is tested here with a simulated wallet, not yet with a real extension. The wallet list can't be used with the keyboard alone.
-- Our own passkey tests use a virtual authenticator. In a first test with outsiders on 26 December, four prizes were claimed ([run 41](https://purse-lime.vercel.app/r/41), on the first contract): three labelled as testers and one as the organizer. The organizer reports they used their own phones. Nobody outside the project has completed the organizer side yet.
+- Paying your own run with a wallet has been done with Varial, on the first contract and before lists could be imported. Albedo, Hana and Rabet are offered but not tested with a real extension. The wallet list can't be used with the keyboard alone.
+- Our own passkey tests use a virtual authenticator, and our wallet tests a simulated wallet. Real use so far is under [Tested by people](#tested-by-people). Nobody outside the project has run the organizer side yet.
 - A claim link works like cash: whoever opens it first can claim, and the organizer has seen it. No claim has been made more than a day after payment on testnet yet; contract tests cover 90 days. The shared demo runs are open to any visitor.
 - **Fixed in this version, present up to commit `52a1ef4`:** replacing a claim link in a second tab, then reloading the first and ticking "I've saved it", paid the prize to a link nobody had kept. The pay page now needs the current link in the same tab. `apps/web/src/lib/claimLinks.test.ts` covers it.
 

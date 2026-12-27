@@ -157,7 +157,7 @@ input[aria-invalid="true"] { border-color: var(--bad); }
   .cards-narrow, .cards-narrow tbody, .cards-narrow tr { display: block; }
   .cards-narrow tr { padding: 12px var(--s4); border-bottom: 1px solid var(--border); }
   .cards-narrow tr:last-child { border-bottom: none; }
-  .cards-narrow td { display: grid; grid-template-columns: 96px 1fr; gap: var(--s2); padding: 3px 0; border: none; text-align: left; }
+  .cards-narrow td { display: grid; grid-template-columns: 96px 1fr; align-items: baseline; gap: var(--s2); padding: 3px 0; border: none; text-align: left; }
   .cards-narrow td::before { content: attr(data-label); color: var(--muted); font-size: 12px; line-height: 21px; }
   .cards-narrow td > * { grid-column: 2; }
   .cards-narrow tr.has-sub { border-bottom: none; padding-bottom: 0; }
@@ -196,6 +196,17 @@ input:disabled { opacity: 0.6; }
   .btn, .btn.small, input[type="text"], select { min-height: 44px; }
   .btn.link { min-height: 32px; }
   .topbar .btn { padding: 8px 12px; }
+  .topbar { position: static; }
+  .wide-only { display: none; }
   .brand, .footer a { display: inline-flex; align-items: center; min-height: 44px; }
   a.back { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; }
 }
+
+/* The organizer's four steps. The number says where; the words stay readable at any width. */
+.run-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); font-size: 12px; line-height: 20px; color: var(--muted); }
+.run-steps li { display: inline-flex; align-items: center; gap: var(--s2); }
+.run-steps .n { width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--field); display: inline-flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
+.run-steps .now { color: var(--text); font-weight: 600; }
+.run-steps .now .n { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.run-steps .done .n { border-color: var(--ok); color: var(--ok); }
+@media (max-width: 600px) { .run-steps { display: grid; grid-template-columns: 1fr 1fr; } }

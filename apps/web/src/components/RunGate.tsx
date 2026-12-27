@@ -16,9 +16,12 @@ export function RunGate({ param, children }: { param: string | undefined; childr
   if (load.state === "undeployed") return <NotLive />;
   if (load.state === "error") {
     return (
+      <div className="stack">
+      <h1 className="big">This run can't be shown right now</h1>
       <Notice tone="bad" title="Could not load this run from testnet" action={<button type="button" className="btn" onClick={reload}>Retry</button>}>
         Stellar testnet didn't answer. Try again in a moment.
       </Notice>
+      </div>
     );
   }
   if (load.data === null) return <NoRun />;

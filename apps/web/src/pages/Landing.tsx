@@ -27,6 +27,13 @@ export default function Landing() {
       <section className="hero stack">
         <h1>Pay hackathon winners in XLM, at a rate anyone can check.</h1>
         <p>For organizers who promise prizes in dollars. Purse checks every address, converts at two live prices, pays everyone at once and publishes the receipt. Winners without a wallet claim from a link.</p>
+        {isDeploymentReady() ? (
+          <div className="row">
+            <TryDemoButton />
+            <Link to="/new" className="btn">Pay your own list</Link>
+            <span className="muted small">Testnet, so no real money. The demo needs no wallet.</span>
+          </div>
+        ) : null}
       </section>
 
       <section aria-labelledby="oracle-h" className="stack">
@@ -38,27 +45,25 @@ export default function Landing() {
         {!isDeploymentReady() ? (
           <div className="panel-body stack">
             <NotLive />
-            <div className="row"><TryDemoButton /><Link to="/new" className="btn">New run</Link></div>
+            <div className="row"><Link to="/new" className="btn">New run</Link></div>
           </div>
         ) : runId === null ? (
           <div className="panel-body stack">
             <h2 id="run-h">No runs yet</h2>
-            <p className="muted">No seeded demo run is listed for this deployment. Create a fresh demo run or build your own.</p>
-            <div className="row"><TryDemoButton /><Link to="/new" className="btn">New run</Link></div>
+            <p className="muted">No example run is listed for this deployment. Start one above.</p>
           </div>
         ) : load.state === "loading" ? (
           <div className="panel-body"><SkeletonRows rows={4} /></div>
         ) : load.state === "error" || load.state === "undeployed" ? (
           <div className="panel-body stack">
             <Notice tone="bad" title="Could not load the run from testnet" action={<button type="button" className="btn" onClick={reload}>Retry</button>}>
-              Nothing is shown as a placeholder. Try again in a moment.
+              Stellar testnet didn't answer. Try again in a moment.
             </Notice>
           </div>
         ) : load.data === null ? (
           <div className="panel-body stack">
             <h2 id="run-h">No run with this ID</h2>
             <p className="muted">The deployment lists demo run #{runId.toString()}, but the contract has no such run.</p>
-            <div className="row"><TryDemoButton /><Link to="/new" className="btn">New run</Link></div>
           </div>
         ) : (
           (() => {
@@ -84,17 +89,16 @@ export default function Landing() {
                   {state === "full" ? (
                     <>
                       <Link to={`/r/${run.id.toString()}`} className="btn">Open receipt</Link>
-                      <TryDemoButton />
-                      <span className="muted small">This run is already paid. A fresh demo run lets you do the address check and payment yourself.</span>
+                      <span className="muted small">This run is already paid. The receipt shows the rate and every payment.</span>
                     </>
                   ) : state === "part" ? (
                     <>
-                      <Link to={`/run/${run.id.toString()}/check`} className="btn primary">Check the {waiting} unpaid {waiting === 1 ? "winner" : "winners"}</Link>
+                      <Link to={`/run/${run.id.toString()}/check`} className="btn">Check the {waiting} unpaid {waiting === 1 ? "winner" : "winners"}</Link>
                       <Link to={`/r/${run.id.toString()}`} className="btn">Open receipt</Link>
                       <span className="muted small">Part paid: {run.receipts.length === 1 ? "one round" : `${run.receipts.length} rounds`} done. A blocked address can be fixed, then paid in a new round.</span>
                     </>
                   ) : (
-                    <Link to={`/run/${run.id.toString()}/check`} className="btn primary">Run address check</Link>
+                    <Link to={`/run/${run.id.toString()}/check`} className="btn">Run address check</Link>
                   )}
                 </div>
                 <div className="panel-body rule" aria-live="polite">

@@ -5,7 +5,7 @@ import type { Entry, Run } from "@purse/client";
 import { RunGate } from "../components/RunGate";
 import { MemoAttribution } from "../components/Memo";
 import { FixAddress } from "../components/FixAddress";
-import { Chip, Notice, TxLink, useTitle } from "../components/ui";
+import { Chip, Notice, RunSteps, TxLink, useTitle } from "../components/ui";
 import { BackLink } from "../components/ui";
 import { useChecks } from "../hooks/useChecks";
 import { claimLinkFor } from "../lib/claimLinks";
@@ -51,6 +51,7 @@ function CheckView({ run, reload }: { run: Run; reload: () => void }) {
         <span className="tag">{origin.label}</span>
       </div>
       <div className="stack">
+        <RunSteps current={2} />
         <h1 className="big">Address check</h1>
         <p className="muted">{run.name} · {pluralize(run.entries.length, "winner")} · {formatUsdCents(run.totalUsdCents)}</p>
       </div>

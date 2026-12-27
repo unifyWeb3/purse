@@ -5,7 +5,7 @@ import type { Run } from "@purse/client";
 import { RunGate } from "../components/RunGate";
 import { RateProofTable, RefusalPanel } from "../components/Oracle";
 import { NotLive } from "../components/Layout";
-import { BackLink, Chip, CopyButton, Notice, Skeleton, TxLink, useTitle } from "../components/ui";
+import { BackLink, Chip, CopyButton, Notice, RunSteps, Skeleton, TxLink, useTitle } from "../components/ui";
 import { ClaimLinkRow, CopyAllLinks } from "../components/ClaimLinkRow";
 import { canFundClaims } from "../lib/claimLinks";
 import { isDemoRun } from "../lib/demoRuns";
@@ -171,6 +171,7 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
     return (
       <div className="stack-lg">
         <div className="row between"><BackLink to={`/run/${id}/check`}>Address check</BackLink><span className="tag">{origin.label}</span></div>
+        <RunSteps current={4} />
         <h1 className="big">Pay run</h1>
         {alreadyPaid ? <AlreadyPaid /> : null}
         <Notice tone="ok" title={`Run paid — ${formatUsdCents(totals.usdCents)} converted · ${formatXlm(totals.stroops)} XLM${run.receipts.length > 1 ? ` in ${run.receipts.length} rounds` : ""}`}>
@@ -195,6 +196,7 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
     <div className="stack-lg">
       <div className="row between"><BackLink to={`/run/${id}/check`}>Address check</BackLink><span className="tag">{origin.label}</span></div>
       <div className="stack">
+        <RunSteps current={3} />
         <h1 className="big">Pay run</h1>
         <p className="muted">{run.name}</p>
       </div>
@@ -215,7 +217,7 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
 
       <section className="panel" aria-labelledby="s1">
         <div className="panel-head row between">
-          <h2 id="s1">Step 1 · Read the rate from two sources</h2>
+          <h2 id="s1">The rate, from two sources</h2>
           <button type="button" className="btn small" onClick={rate.refresh} disabled={rate.reading || paying}>{rate.reading ? "Reading…" : "Check prices again"}</button>
         </div>
         <div className="panel-body">
@@ -242,7 +244,7 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
       ) : null}
 
       <section className="panel" aria-labelledby="s2">
-        <div className="panel-head"><h2 id="s2">Step 2 · Convert and pay</h2></div>
+        <div className="panel-head"><h2 id="s2">Who gets paid</h2></div>
         <div className="table-wrap">
           <table aria-label="Payment preview" className="cards-narrow">
             <thead>

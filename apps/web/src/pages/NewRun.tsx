@@ -4,7 +4,7 @@ import { Keypair } from "@stellar/stellar-sdk";
 import type { NewEntry } from "@purse/client";
 import { claimPubkeyHexForSecret } from "../lib/claim";
 import { buildClaimLink, rememberClaimLink } from "../lib/claimLinks";
-import { BackLink, Notice, useTitle } from "../components/ui";
+import { BackLink, Notice, RunSteps, useTitle } from "../components/ui";
 import { NotLive } from "../components/Layout";
 import { useWallet } from "../hooks/useWallet";
 import { isDeploymentReady } from "../deployment";
@@ -64,6 +64,7 @@ export default function NewRunPage() {
   const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
   const [showAll, setShowAll] = useState(false);
   const [imported, setImported] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
   const importNote = useRef<HTMLParagraphElement>(null);
   // The import box closes, so the keyboard goes to what it did.
   useEffect(() => importNote.current?.focus(), [imported]);
@@ -123,6 +124,8 @@ export default function NewRunPage() {
 
   async function save() {
     setSaveError(null);
+    // A list that was only previewed isn't in the run yet, and that is easy to miss.
+    if (importing) return setSaveError({ message: "The list above hasn't been added yet. Add it, or cancel it, and then save." });
     setShowAll(true);
     if (toFix > 0) {
       // Wait for the messages to appear, then go to the first one.
@@ -206,6 +209,7 @@ export default function NewRunPage() {
     <div className="stack-lg">
       <div className="row between"><BackLink to="/">Runs</BackLink><span className="tag">testnet · your own run</span></div>
       <div className="stack">
+        <RunSteps current={1} />
         <h1 className="big">New payout run</h1>
         <p className="muted">List the winners and their prizes in dollars. They are paid in XLM at the price on the day you pay.</p>
       </div>
@@ -224,10 +228,10 @@ export default function NewRunPage() {
             <input id="run-name" type="text" value={name} maxLength={100} placeholder="Spring Hackathon prizes" aria-invalid={showAll && nameProblem ? true : undefined} aria-describedby="run-name-help" onChange={(e) => setName(e.target.value)} />
             <span id="run-name-help" className={showAll && nameProblem ? "err" : "hint"}>{showAll && nameProblem ? nameProblem : `${name.length}/100`}</span>
           </div>
-          <ImportWinners onAdd={addList} />
+          <ImportWinners open={importing} onOpen={setImporting} onAdd={addList} />
           {imported ? <p role="status" tabIndex={-1} ref={importNote}>{imported}</p> : null}
 
-          <div>
+          {importing && rows.every(untouched) ? null : <div>
             {rows.map((row, i) => (
               <div className="builder-row" key={row.key} role="group" aria-label={`Winner ${i + 1}`}>
                 <div className="field">
@@ -269,14 +273,14 @@ export default function NewRunPage() {
               <button type="button" className="btn" onClick={() => setRows((rs) => [...rs, blank()])} disabled={rows.length >= MAX_WINNERS}>+ Add winner</button>
               {rows.length >= MAX_WINNERS ? <span className="muted small">A run holds at most {MAX_WINNERS} winners.</span> : null}
             </div>
-          </div>
+          </div>}
 
-          <dl className="summary" aria-label="Summary">
+          {importing && rows.every(untouched) ? null : <dl className="summary" aria-label="Summary">
             <div><dt>Winners</dt><dd>{rows.length}{claims > 0 ? <span className="muted"> · {pluralize(claims, "claim link")}</span> : null}</dd></div>
             <div><dt>Prizes</dt><dd className="num">{formatUsdCents(total)}{uncounted > 0 && total > 0n ? <span className="muted"> · {uncounted} without a valid amount</span> : null}</dd></div>
             <div><dt>At today's price</dt><dd className="num">{estimate !== null ? `about ${formatXlmRounded(estimate)} XLM` : rate.load.state === "loading" ? "reading…" : "unavailable"}</dd></div>
             <div><dt>Your wallet can spend</dt><dd className="num">{wallet.address === null ? "not connected" : funds?.state === "loading" ? "reading…" : funds?.state === "missing" ? "0 XLM" : spendable !== null ? `${formatXlmRounded(spendable)} XLM` : "unavailable"}</dd></div>
-          </dl>
+          </dl>}
           <p className="muted small">Saving pays nobody. You check the addresses next, and the price is read again when you pay.</p>
 
           {wallet.address === null ? (

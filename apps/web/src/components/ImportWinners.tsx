@@ -11,8 +11,7 @@ type WinnerList = Extract<ParsedList, { ok: true }>;
  * each gets before anything is added. Then they join the same rows as typed winners, where
  * every problem is shown. The file is read here and sent nowhere.
  */
-export function ImportWinners({ onAdd }: { onAdd: (list: WinnerList) => string | null }) {
-  const [open, setOpen] = useState(false);
+export function ImportWinners({ open, onOpen, onAdd }: { open: boolean; onOpen: (open: boolean) => void; onAdd: (list: WinnerList) => string | null }) {
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<WinnerList | null>(null);
@@ -25,7 +24,7 @@ export function ImportWinners({ onAdd }: { onAdd: (list: WinnerList) => string |
   }
 
   function close() {
-    setOpen(false);
+    onOpen(false);
     setPreview(null);
     setError(null);
   }
@@ -39,7 +38,7 @@ export function ImportWinners({ onAdd }: { onAdd: (list: WinnerList) => string |
     check(content);
   }
 
-  if (!open) return <button type="button" className="btn" onClick={() => setOpen(true)}>Add winners from a spreadsheet</button>;
+  if (!open) return <button type="button" className="btn" onClick={() => onOpen(true)}>Add winners from a spreadsheet</button>;
   if (preview) {
     return (
       <Preview
@@ -98,7 +97,7 @@ function Preview({ list, error, onBack, onConfirm }: { list: WinnerList; error: 
       <div className="table-wrap">
         <table aria-label="Winners read from your list" className="cards-narrow">
           <thead>
-            <tr><th scope="col">Winner</th><th scope="col" className="num">USD</th><th scope="col">Where it goes</th><th scope="col">Check</th></tr>
+            <tr><th scope="col">Winner</th><th scope="col" className="num">USD</th><th scope="col">Where it goes</th><th scope="col">Status</th></tr>
           </thead>
           <tbody>
             {winners.map((w, i) => {
@@ -110,7 +109,7 @@ function Preview({ list, error, onBack, onConfirm }: { list: WinnerList; error: 
                   <td data-label="Winner">{w.label || <span className="muted">no label</span>}</td>
                   <td className="num" data-label="USD">{cents.ok ? formatUsdCents(cents.cents) : <span>&ldquo;{w.usd}&rdquo;</span>}</td>
                   <td data-label="Where it goes">{w.mode === "claim" ? "claim link" : <span className="mono" title={w.address}>{shortAddress(w.address)}</span>}</td>
-                  <td data-label="Check">
+                  <td data-label="Status">
                     <span>
                       {problem ? <Chip tone="bad">To fix</Chip> : w.mode === "claim" ? <Chip tone="accent">Claim link</Chip> : <Chip tone="ok">Complete</Chip>}
                       {problem ? <span className="err block">{problem}</span> : warning ? <span className="caution block">Check: {warning}</span> : null}
