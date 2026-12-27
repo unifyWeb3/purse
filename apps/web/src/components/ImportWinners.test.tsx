@@ -28,7 +28,7 @@ describe("the import preview", () => {
     const { all, rows } = preview(`label,usd,address\nTeam A,12;50,${G}\nTeam B,10,GABC\nTeam C,5,${G}`);
     expect(rows[0]).toMatch(/'12;50' .* To fix Enter an amount like 125.00/);
     expect(rows[1]).toMatch(/To fix This address has a mistake/);
-    expect(rows[2]).toMatch(/Complete Check: Same address as winner 1/);
-    expect(all).toMatch(/\$15\.00 in US dollars · 2 to fix after adding/);
+    expect(rows[2]).toMatch(/Look again Same address as winner 1/);
+    expect(all).toMatch(/\$15\.00 plus 1 amount that can't be read · 2 to fix after adding/);
   });
 });

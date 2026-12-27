@@ -1,146 +1,99 @@
-import { useState } from "react";
 import { Link } from "react-router-dom";
-import { demoRunId, deployment, isDeploymentReady } from "../deployment";
+import { demoRunId, deployment, isDeploymentReady, refusalRunId } from "../deployment";
 import { useRate, useRun } from "../hooks/data";
-import { OracleStrip } from "../components/Oracle";
+import { limitsSentence, LivePrices } from "../components/Oracle";
 import { NotLive, TryDemoButton } from "../components/Layout";
-import { RunTable } from "../components/RunTable";
-import { Notice, SkeletonRows, useTitle } from "../components/ui";
-import { formatBps, formatRate, formatUsdCents, formatXlm, quoteStroops } from "../lib/format";
-import { runOrigin } from "../lib/client";
-import { paymentState, pendingEntries } from "../lib/rounds";
-import { limitPercent } from "../lib/limits";
-import { localRunIds } from "../lib/txstore";
+import { RunSlip } from "../components/RunSlip";
+import { YourRuns } from "../components/YourRuns";
+import { SkeletonRows, useTitle } from "../components/ui";
 
 export default function Landing() {
   useTitle("Dollar-priced prizes, paid in XLM");
   const rate = useRate(60_000);
-  const runId = demoRunId();
-  const { load, reload } = useRun(isDeploymentReady() ? runId : null);
-  const [mine] = useState(localRunIds);
-  const [selected, setSelected] = useState<number | null>(null);
-
-  const median = rate.load.state === "ready" && rate.load.data.status === "fresh" ? rate.load.data.proof.medianPrice : null;
+  const refusal = refusalRunId();
 
   return (
     <div className="stack-lg">
-      <section className="hero stack">
-        <h1>Pay hackathon winners in XLM, at a rate anyone can check.</h1>
-        <p>For organizers who promise prizes in dollars. Purse checks every address, converts at two live prices, pays everyone at once and publishes the receipt. Winners without a wallet claim from a link.</p>
-        {isDeploymentReady() ? (
-          <div className="row">
-            <TryDemoButton />
-            <Link to="/new" className="btn">Pay your own list</Link>
-            <span className="muted small">Testnet, so no real money. The demo needs no wallet.</span>
-          </div>
-        ) : null}
-      </section>
-
-      <section aria-labelledby="oracle-h" className="stack">
-        <h2 id="oracle-h" className="eyebrow">XLM / USD right now</h2>
-        <OracleStrip load={rate.load} reading={rate.reading} onRefresh={rate.refresh} />
-      </section>
-
-      <section className="panel" aria-labelledby="run-h">
-        {!isDeploymentReady() ? (
-          <div className="panel-body stack">
-            <NotLive />
-            <div className="row"><Link to="/new" className="btn">New run</Link></div>
-          </div>
-        ) : runId === null ? (
-          <div className="panel-body stack">
-            <h2 id="run-h">No runs yet</h2>
-            <p className="muted">No example run is listed for this deployment. Start one above.</p>
-          </div>
-        ) : load.state === "loading" ? (
-          <div className="panel-body"><SkeletonRows rows={4} /></div>
-        ) : load.state === "error" || load.state === "undeployed" ? (
-          <div className="panel-body stack">
-            <Notice tone="bad" title="Could not load the run from testnet" action={<button type="button" className="btn" onClick={reload}>Retry</button>}>
-              Stellar testnet didn't answer. Try again in a moment.
-            </Notice>
-          </div>
-        ) : load.data === null ? (
-          <div className="panel-body stack">
-            <h2 id="run-h">No run with this ID</h2>
-            <p className="muted">The deployment lists demo run #{runId.toString()}, but the contract has no such run.</p>
-          </div>
-        ) : (
-          (() => {
-            const run = load.data;
-            const origin = runOrigin(run);
-            const state = paymentState(run);
-            const waiting = pendingEntries(run).length;
-            const sel = selected !== null ? run.entries[selected] : undefined;
-            return (
+      <section className="band">
+        <div className="hero">
+          <div className="hero-text stack">
+            <h1>Pay hackathon winners in XLM, at a rate anyone can check.</h1>
+            <p className="lead">For organizers who promise prizes in dollars. Purse checks every address, converts at two live prices, pays everyone at once and publishes the receipt. Winners without a wallet claim from a link.</p>
+            {isDeploymentReady() ? (
               <>
-                <div className="panel-head row between">
-                  <div>
-                    <h2 id="run-h">{run.name}</h2>
-                    <p className="muted">
-                      {origin.label} · {run.entries.length} winners · <strong className="num" style={{ color: "var(--text)" }}>{formatUsdCents(run.totalUsdCents)}</strong> total
-                      {run.refusals.length > 0 ? ` · ${run.refusals.length} refused ${run.refusals.length === 1 ? "attempt" : "attempts"}` : ""}
-                    </p>
-                  </div>
-                  <span className="muted small">{state === "full" ? "Paid" : state === "part" ? "Part paid" : "Not paid yet"}</span>
+                <div className="row">
+                  <TryDemoButton />
+                  <Link to="/new" className="btn on-band">Pay your own list</Link>
                 </div>
-                <RunTable run={run} selected={selected} onSelect={setSelected} />
-                <div className="panel-body row rule">
-                  {state === "full" ? (
-                    <>
-                      <Link to={`/r/${run.id.toString()}`} className="btn">Open receipt</Link>
-                      <span className="muted small">This run is already paid. The receipt shows the rate and every payment.</span>
-                    </>
-                  ) : state === "part" ? (
-                    <>
-                      <Link to={`/run/${run.id.toString()}/check`} className="btn">Check the {waiting} unpaid {waiting === 1 ? "winner" : "winners"}</Link>
-                      <Link to={`/r/${run.id.toString()}`} className="btn">Open receipt</Link>
-                      <span className="muted small">Part paid: {run.receipts.length === 1 ? "one round" : `${run.receipts.length} rounds`} done. A blocked address can be fixed, then paid in a new round.</span>
-                    </>
-                  ) : (
-                    <Link to={`/run/${run.id.toString()}/check`} className="btn">Run address check</Link>
-                  )}
-                </div>
-                <div className="panel-body rule" aria-live="polite">
-                  {sel ? (
-                    <p>
-                      Selected: <strong>{sel.label}</strong> — {formatUsdCents(sel.usdCents)}
-                      {sel.stroops > 0n ? (
-                        <> · recorded {formatXlm(sel.stroops)} XLM</>
-                      ) : median !== null ? (
-                        <> · at midpoint {formatRate(median)} → {formatXlm(quoteStroops(sel.usdCents, median))} XLM</>
-                      ) : (
-                        <> · XLM amount unavailable (live price unavailable)</>
-                      )}
-                    </p>
-                  ) : (
-                    <p className="muted">Select a winner to see their amount in XLM at the live midpoint price.</p>
-                  )}
-                  <p className="muted small">
-                    Any price older than its limit, or a gap over {limitPercent(deployment.limits.maxDivergenceBps)} between the two sources → nothing is paid.
-                    {deployment.refusalRunId != null ? <> <Link to={`/r/${deployment.refusalRunId}`}>See a payment the contract refused</Link>.</> : null}
-                    {rate.load.state === "ready" && rate.load.data.status === "fresh" ? ` Current gap ${formatBps(rate.load.data.proof.divergenceBps)}.` : ""}
-                  </p>
-                </div>
+                <p className="small">Stellar testnet, so no real money. The demo needs no wallet.</p>
               </>
-            );
-          })()
-        )}
+            ) : (
+              <NotLive />
+            )}
+          </div>
+          <ExampleReceipt />
+        </div>
       </section>
 
-      {mine.length > 0 ? (
-        <section className="panel" aria-labelledby="mine-h">
-          <div className="panel-head"><h2 id="mine-h">Runs you made in this browser</h2></div>
-          <div className="panel-body stack">
-            <div className="row">
-              {mine.slice(0, 10).map((id) => (
-                <span key={id} className="row nowrap"><Link to={`/r/${id}`}>Run #{id}</Link></span>
-              ))}
-            </div>
-            <p className="muted small">Only this browser remembers the list. Anyone can open a run by its number.</p>
-          </div>
-        </section>
-      ) : null}
+      <YourRuns />
+
+      <section className="section stack" aria-labelledby="how-h">
+        <h2 id="how-h" className="h2">How a payout works</h2>
+        <ol className="columns">
+          <li><h3>1. List winners</h3><p>Type them, or paste a spreadsheet with a name, a dollar amount and an address.</p></li>
+          <li><h3>2. Check addresses</h3><p>Exchange deposit addresses and accounts that don't exist are stopped before any money moves.</p></li>
+          <li><h3>3. Pay</h3><p>Your wallet signs once for up to 20 winners. Nobody in a run can be paid twice.</p></li>
+          <li><h3>4. Share the receipt</h3><p>Every amount, the rate behind it and every transaction, on a public page.</p></li>
+        </ol>
+      </section>
+
+      <section className="section panel" aria-labelledby="rate-h">
+        <div className="panel-head stack">
+          <h2 id="rate-h">If the price can't be trusted, nobody is paid</h2>
+          <p>
+            The contract reads two independent prices in the same transaction that pays. {limitsSentence(deployment.limits)} The refusal goes on record too.
+            {refusal !== null ? <> <Link to={`/r/${refusal}`}>See a payment the contract refused</Link>.</> : null}
+          </p>
+        </div>
+        <div className="panel-body"><LivePrices load={rate.load} reading={rate.reading} onRefresh={rate.refresh} /></div>
+      </section>
+
+      <section className="section stack" aria-labelledby="know-h">
+        <h2 id="know-h" className="h2">Before you use it</h2>
+        <dl className="columns">
+          <div><dt>What it costs</dt><dd>Purse takes nothing. Your wallet pays the network fee, usually under 1 XLM per payment.</dd></div>
+          <div><dt>Who holds the money</dt><dd>Your own wallet, until you pay. Only prizes for claim links wait in the contract: the winner's link takes them out, or you can after the deadline.</dd></div>
+          <div><dt>What is public</dt><dd>Everything in a run: names, amounts, addresses and times. Use nicknames.</dd></div>
+          <div><dt>What it isn't yet</dt><dd>Testnet only, and not audited by anyone outside the project.</dd></div>
+        </dl>
+      </section>
+    </div>
+  );
+}
+
+/** A real run read from the contract, not a picture of one. */
+function ExampleReceipt() {
+  const runId = demoRunId();
+  const { load, reload } = useRun(isDeploymentReady() ? runId : null);
+  if (!isDeploymentReady() || runId === null) return null;
+  if (load.state === "ready" && load.data) {
+    return (
+      <div className="stack">
+        <RunSlip run={load.data} />
+        <p className="small">A real test payment, read from the contract just now. <Link to={`/r/${runId}`}>Open this receipt</Link></p>
+      </div>
+    );
+  }
+  return (
+    <div className="slip">
+      {load.state === "loading" ? (
+        <SkeletonRows rows={8} />
+      ) : (
+        <div className="stack">
+          <p>The example receipt couldn't be read from testnet.</p>
+          <button type="button" className="btn" onClick={reload}>Retry</button>
+        </div>
+      )}
     </div>
   );
 }

@@ -12,7 +12,7 @@ export function ConservationLine({ run }: { run: Pick<Run, "receipts" | "entries
 
   if (c.state === "empty") {
     return (
-      <p className="conservation muted" data-state="empty">
+      <p className="conservation small muted" data-state="empty">
         Nothing funded yet — no XLM has moved into this run.
       </p>
     );
@@ -32,8 +32,8 @@ export function ConservationLine({ run }: { run: Pick<Run, "receipts" | "entries
   }
 
   return (
-    <p className="conservation" data-state="balanced">
-      <span aria-hidden="true" style={{ color: "var(--ok)", fontWeight: 700 }}>✓</span>{" "}
+    <p className="conservation small num" data-state="balanced">
+      <span aria-hidden="true">✓</span>{" "}
       <span>{conservationText(c)}</span>
       <span className="sr-only"> — adds up</span>
     </p>

@@ -1,16 +1,17 @@
-import { roundByEntry } from "../lib/rounds";
 import { useRef, useState } from "react";
-import { useLocation, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { contractForRun, type Entry, type Run } from "@purse/client";
 import { RunGate, NoRun } from "../components/RunGate";
-import { ContractLink, Notice, TxLink, useTitle } from "../components/ui";
+import { AccountLink, Chip, ContractLink, Notice, TxLink, useTitle } from "../components/ui";
 import { SendPrize } from "../components/SendPrize";
 import { deployment } from "../deployment";
 import { buildClaimArgs, claimSecretMatchesPubkey, parseClaimSecretFromHash, signClaimMessage } from "../lib/claim";
 import { browserSupportsPasskeys, classifyClaimError, CLAIM_ERROR_COPY, type ClaimErrorCopy } from "../lib/claimErrors";
 import { parseEntryIndexParam } from "../lib/client";
+import { receiptPath } from "../lib/explorer";
 import { formatRate, formatUsdCents, formatUtcDate, formatUtcDateTime, formatUtcDeadline, formatXlm } from "../lib/format";
 import { createPasskeyKit } from "../lib/passkeyKit";
+import { roundByEntry } from "../lib/rounds";
 import { useRunTxs } from "../hooks/useRunTxs";
 import { recordClaimTx } from "../lib/txstore";
 
@@ -25,30 +26,12 @@ function InvalidLink({ reason }: { reason?: string }) {
   return (
     <div className="claim-wrap stack">
       <h1 className="big">This claim link isn't valid</h1>
-      <p className="muted">{reason ?? "Ask the organizer to send the full link again — the part after # is needed to claim."}</p>
+      <p>{reason ?? "Ask the organizer to send the full link again. The part after # is needed to claim."}</p>
     </div>
   );
 }
 
-function PrizeHeader({ run, entry }: { run: Run; entry: Entry }) {
-  // The rate of the payment round that funded this prize (a run can be paid in several rounds).
-  const round = roundByEntry(run.receipts).get(entry.index);
-  const proof = round !== undefined ? run.receipts[round - 1].rate : null;
-  return (
-    <div className="stack">
-      <p className="eyebrow">{entry.label} — your prize</p>
-      <h1 className="claim-amount num">
-        {formatUsdCents(entry.usdCents)} = {entry.stroops > 0n ? `${formatXlm(entry.stroops)} XLM` : <span className="muted">XLM amount unavailable</span>}
-      </h1>
-      {proof ? (
-        <p className="muted">at ${formatRate(proof.medianPrice)} per XLM — the rate on {formatUtcDate(proof.observedAt)} (midpoint of Reflector and RedStone)</p>
-      ) : (
-        <p className="muted">The XLM amount is fixed when the organizer pays the run.</p>
-      )}
-    </div>
-  );
-}
-
+/** The prize, the sender and the state of the money, in the order a stranger asks about them. */
 function ClaimView({ run, entry, secret, reload }: { run: Run; entry: Entry; secret: string | null; reload: () => void }) {
   const [step, setStep] = useState<Step>("idle");
   const [error, setError] = useState<ClaimErrorCopy | null>(null);
@@ -59,6 +42,9 @@ function ClaimView({ run, entry, secret, reload }: { run: Run; entry: Entry; sec
   const txs = useRunTxs(run);
   const claimTx = done?.hash ?? txs.claims[String(entry.index)];
   const busy = step === "passkey" || step === "submitting";
+  // The rate of the payment round that funded this prize (a run can be paid in several rounds).
+  const round = roundByEntry(run.receipts).get(entry.index);
+  const proof = round !== undefined ? run.receipts[round - 1].rate : null;
 
   async function claim() {
     setError(null);
@@ -99,58 +85,84 @@ function ClaimView({ run, entry, secret, reload }: { run: Run; entry: Entry; sec
       reload();
     } catch (e) {
       setError(classifyClaimError(e, formatUtcDeadline(entry.deadline)));
-      reload(); // the claim may have gone through even though the answer was lost
+      // The claim may have gone through even though the answer was lost, so keep looking for a while.
+      for (const ms of [0, 5_000, 15_000, 30_000, 60_000]) window.setTimeout(reload, ms);
       setStep("idle");
     }
   }
 
   const account = done?.account ?? (entry.status === "claimed" ? entry.claimTo : null);
+  const claimed = entry.status === "claimed" || step === "done";
+  const open = entry.status === "held" && !expired && !claimed;
 
   return (
-    <div className="claim-wrap stack-lg">
-      <PrizeHeader run={run} entry={entry} />
+    <div className="claim">
+      <div className="band">
+        <div className="claim-wrap">
+          <p>{claimed ? "Your prize from" : "A prize from"}</p>
+          <p className="big"><strong>{run.name}</strong></p>
+        </div>
+      </div>
 
-      {entry.status === "pending" ? (
-        <Notice tone="warn" title="Not funded yet">The organizer hasn't paid this run yet, so there's nothing to claim. Check back soon.</Notice>
-      ) : entry.status === "claimed" || step === "done" ? (
-        <Notice tone="ok" title={`Claimed — ${formatXlm(entry.stroops)} XLM is in your smart account`}>
-          <span className="stack block">
-            {done || entry.claimTo ? <span className="block">Smart account: <ContractLink id={done?.account ?? entry.claimTo} /></span> : null}
-            {entry.claimedAt > 0 ? <span className="block">Claimed on {formatUtcDateTime(entry.claimedAt)}</span> : null}
-            {claimTx ? <span className="block">Transaction: <TxLink hash={claimTx} /></span> : null}
-            <span className="block">Keep this page's link: it brings you back here to send the prize.</span>
-          </span>
-        </Notice>
-      ) : entry.status === "reclaimed" ? (
-        <Notice tone="warn" title="Returned to the organizer">The claim deadline passed and the organizer reclaimed this prize.</Notice>
-      ) : expired ? (
-        <Notice tone="warn" title={`This claim expired on ${formatUtcDeadline(entry.deadline)}`}>The organizer can reclaim it.</Notice>
-      ) : entry.status === "held" ? (
-        <div className="stack">
-          <p><span className="chip accent">Waiting to be claimed</span> <span className="muted">deadline: {formatUtcDeadline(entry.deadline)}</span></p>
-          <div className="row">
-            <button type="button" className="btn primary" onClick={claim} disabled={busy}>
-              {step === "passkey" ? "Creating passkey…" : step === "submitting" ? "Submitting claim…" : error?.canRetry && handle.current?.contractId ? "Try again" : "Create a passkey & claim"}
-            </button>
-          </div>
-          <p className="muted small">No wallet or XLM needed. Fees are sponsored.</p>
-          <div className="steps small" aria-live="polite">
-            <span className={`chip ${step === "passkey" ? "accent busy" : step === "submitting" || handle.current?.contractId ? "ok" : "muted"}`}>Create passkey and smart account</span>
-            <span className={`chip ${step === "submitting" ? "accent busy" : "muted"}`}>Submit claim</span>
-          </div>
-          {error ? (
-            <Notice tone="bad" title={error.title}>
-              {error.message}
-              {error.canRetry && handle.current?.contractId ? " Your passkey is already made — retrying won't create another." : ""}
-            </Notice>
-          ) : null}
-          <p className="muted small">
-            A passkey is made on this device (Face ID, fingerprint or screen lock). Your prize goes to the smart account that passkey controls.
+      <section className="claim-wrap slip stack" aria-label="Your prize">
+        <div>
+          <p className="muted">For {entry.label}</p>
+          <h1 className="claim-amount num">{formatUsdCents(entry.usdCents)}</h1>
+          <p className="muted num">
+            {entry.stroops > 0n && proof
+              ? `${formatXlm(entry.stroops)} XLM, at $${formatRate(proof.medianPrice)} each on ${formatUtcDate(proof.observedAt)}. Test money on Stellar testnet, worth nothing outside it.`
+              : "The XLM amount is fixed when the organizer pays the run."}
           </p>
         </div>
-      ) : null}
 
-      {account ? <SendPrize account={account} kit={handle.current?.kit ?? null} /> : null}
+        {claimed ? (
+          <div className="stack">
+            <Chip tone="ok"><strong>Claimed{entry.claimedAt > 0 ? ` on ${formatUtcDateTime(entry.claimedAt)}` : ""}</strong></Chip>
+            <p>
+              The {formatXlm(entry.stroops)} XLM went to {account ? <>the account <ContractLink id={account} /></> : "an account"} that the winner's passkey opens.
+              {claimTx ? <> <TxLink hash={claimTx} label="See the transaction ↗" /></> : null}
+            </p>
+          </div>
+        ) : entry.status === "pending" ? (
+          <Notice tone="warn" title="Not funded yet">The organizer hasn't paid this run yet, so there's nothing to claim. Check back soon.</Notice>
+        ) : entry.status === "reclaimed" ? (
+          <Notice tone="warn" title="Returned to the organizer">The claim deadline passed and the organizer reclaimed this prize.</Notice>
+        ) : expired ? (
+          <Notice tone="warn" title={`This claim expired on ${formatUtcDeadline(entry.deadline)}`}>Only the organizer can take it back now. Ask them about it.</Notice>
+        ) : open ? (
+          <>
+            <Chip tone="accent">Waiting for you until {formatUtcDeadline(entry.deadline)}</Chip>
+            <button type="button" className="btn primary wide" onClick={claim} disabled={busy}>
+              {step === "passkey" ? "Creating your account…" : step === "submitting" ? "Claiming…" : error?.canRetry && handle.current?.contractId ? "Try again" : "Claim my prize"}
+            </button>
+            <p role="status" className={busy ? undefined : "sr-only"}>
+              {step === "passkey" ? "Step 1 of 2. Say yes when your device asks for your face, fingerprint or screen lock." : step === "submitting" ? "Step 2 of 2. Sending the prize to your account. You may be asked once more." : ""}
+            </p>
+            {error ? (
+              <Notice tone="bad" title={error.title}>
+                {error.message}
+                {error.canRetry && handle.current?.contractId ? " Your passkey is already made, so trying again won't create another." : ""}
+              </Notice>
+            ) : null}
+            {busy ? null : (
+              <p>Your device makes a passkey: it asks for your face, fingerprint or screen lock. That opens an account only you control, and the prize goes there. No wallet, no XLM and no fee.</p>
+            )}
+          </>
+        ) : null}
+      </section>
+
+      <div className="claim-wrap stack-lg claim-below">
+        {account ? <SendPrize account={account} kit={handle.current?.kit ?? null} /> : null}
+
+        <section className="stack small" aria-labelledby="who-h">
+          <h2 id="who-h" className="h3">Who is this from?</h2>
+          <p>
+            The Stellar account <AccountLink address={run.organizer} /> made this payout and named it. Its <Link to={receiptPath(run.id)} reloadDocument>public receipt</Link> lists every prize in it.
+            Anyone can give a payout any name, so if you weren't expecting this, ask the organizer first.
+          </p>
+          {open ? <p>Claiming never asks for money, a password or a recovery phrase. Whoever opens this link first can claim the prize, so don't share it.</p> : null}
+        </section>
+      </div>
     </div>
   );
 }

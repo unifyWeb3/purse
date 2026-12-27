@@ -12,6 +12,8 @@ import { settle } from "../lib/settle";
 import { CopyButton } from "./ui";
 
 const DAY = 86_400;
+/** With less time than this left, a new link also gets a new deadline. */
+export const SHORT_CLAIM_SECONDS = 2 * DAY;
 
 /**
  * One unpaid claim prize and its link. The link lives only in this tab, so after a reload
@@ -51,7 +53,7 @@ export function ClaimLinkRow({ run, entry, onReplaced }: { run: Run; entry: Entr
         runId: run.id,
         entryIndex: entry.index,
         destination: { kind: "claim", pubkeyHex: claimPubkeyHexForSecret(secret) },
-        deadline: entry.deadline > now + DAY ? entry.deadline : now + 7 * DAY,
+        deadline: entry.deadline > now + SHORT_CLAIM_SECONDS ? entry.deadline : now + 7 * DAY,
       });
       rememberClaimLink(run.id, entry.index, fresh);
       onReplaced();
@@ -74,7 +76,7 @@ export function ClaimLinkRow({ run, entry, onReplaced }: { run: Run; entry: Entr
   return (
     <div className="stack gap-top">
       <div className="row between">
-        <span>{entry.label} · {formatUsdCents(entry.usdCents)}</span>
+        <span>{entry.label}, {formatUsdCents(entry.usdCents)}</span>
         {link ? (
           <CopyButton text={link} label="Copy claim link" />
         ) : isDemoRun(run) ? (

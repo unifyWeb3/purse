@@ -1,12 +1,13 @@
 import { MAX_WINNERS_PER_ROUND } from "../constants";
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import type { Run } from "@purse/client";
+import type { Entry, Run } from "@purse/client";
 import { RunGate } from "../components/RunGate";
-import { RateProofTable, RefusalPanel } from "../components/Oracle";
+import { RateTable, RefusalPanel } from "../components/Oracle";
+import { RunSlip } from "../components/RunSlip";
 import { NotLive } from "../components/Layout";
-import { BackLink, Chip, CopyButton, Notice, RunSteps, Skeleton, TxLink, useTitle } from "../components/ui";
-import { ClaimLinkRow, CopyAllLinks } from "../components/ClaimLinkRow";
+import { BackLink, Chip, CopyButton, DestinationText, Notice, RunSteps, Skeleton, TxLink, useTitle } from "../components/ui";
+import { ClaimLinkRow, CopyAllLinks, SHORT_CLAIM_SECONDS } from "../components/ClaimLinkRow";
 import { canFundClaims } from "../lib/claimLinks";
 import { isDemoRun } from "../lib/demoRuns";
 import { useRate } from "../hooks/data";
@@ -21,10 +22,8 @@ import { settle } from "../lib/settle";
 import { addPending, pendingPayment, removePending } from "../lib/pending";
 import { GetTestXlm } from "../components/GetTestXlm";
 import { recordPayTx, recordRefusalTx } from "../lib/txstore";
-import { useRunTxs } from "../hooks/useRunTxs";
-import { formatCentsPlain, formatRate, formatUsdCents, formatXlm, formatXlmRounded, pluralize, quoteStroops } from "../lib/format";
-import { destinationText, entryStatus } from "../lib/entryView";
-import { entriesByRound, paymentState, pendingEntries, roundLabel, roundTx, totalsAcrossRounds } from "../lib/rounds";
+import { formatRate, formatUsdCents, formatUtcDeadline, formatXlmRounded, pluralize, quoteStroops } from "../lib/format";
+import { paymentState, pendingEntries } from "../lib/rounds";
 import { runOrigin } from "../lib/client";
 import { isReady } from "../lib/readiness";
 import { payBlocker, paySummary } from "../lib/paySummary";
@@ -65,6 +64,7 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
   const thisRound = sum.ready.slice(0, MAX_WINNERS_PER_ROUND);
   // Paying locks a claim prize until its deadline, and the link exists only in this tab.
   const claimsToFund = isDemoOrganizer ? [] : thisRound.filter((e) => e.destination.kind === "claim");
+  const endingSoon = claimsToFund.filter((e) => e.deadline < Date.now() / 1000 + SHORT_CLAIM_SECONDS);
   const summary = paySummary(sum.ready, [...sum.blocked, ...sum.errored], fresh?.medianPrice ?? null, run.receipts.length);
   const { funds, refresh: refreshFunds } = useWalletFunds(!done && !isDemoOrganizer && walletOk ? wallet.address : null);
   const spendable = funds?.state === "ready" ? funds.spendable : funds?.state === "missing" ? 0n : null;
@@ -115,6 +115,8 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
       } else if (end.kind === "links-replaced") {
         setLinksSaved(false);
         setError("A claim link was replaced in another tab, so this payment wasn't sent. Save the new link from that tab, or make a new one here.");
+      } else if (end.kind === "address-changed") {
+        setError("A winner's address was changed in another tab, so this payment wasn't sent. The list below is up to date now: look at it again, then pay.");
       } else {
         setError(end.message);
         setTopUp(end.topUp ?? false);
@@ -136,13 +138,15 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
   };
 
   async function walletPayment(address: string): Promise<PayResult> {
+    // The rate is read again while paying. Small moves are normal; more than 1% over the amount on screen isn't what was agreed to.
+    const shown = summary.stroops === null ? undefined : (summary.stroops * 101n) / 100n;
     return payRound(thisRound, {
       ...steps,
       pending: () => pendingPayment(run.id),
       remember: (tx) => addPending({ ...tx, kind: "pay", runId: run.id.toString(), entries: thisRound.map((e) => e.index) }),
       send: async (onSigned) => {
         const client = createSignedPurseClient(await createWalletSigner(address, onSigned));
-        const res = await client.payRun({ organizer: address, runId: run.id, entryIndices: thisRound.map((e) => e.index) });
+        const res = await client.payRun({ organizer: address, runId: run.id, entryIndices: thisRound.map((e) => e.index), maxStroops: shown });
         return { txHash: res.txHash, refused: res.outcome.status === "refused" };
       },
     });
@@ -163,83 +167,55 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [run.id]);
 
-  const txs = useRunTxs(run);
   const lastRefusal = run.refusals.length > 0 ? run.refusals[run.refusals.length - 1] : null;
+  const held = run.entries.filter((e) => e.status === "held");
 
   if (done) {
-    const totals = totalsAcrossRounds(run.receipts);
     return (
       <div className="stack-lg">
-        <div className="row between"><BackLink to={`/run/${id}/check`}>Address check</BackLink><span className="tag">{origin.label}</span></div>
+        <div className="row between"><BackLink to="/">Front page</BackLink><span className="muted small">{origin.label}</span></div>
         <RunSteps current={4} />
-        <h1 className="big">Pay run</h1>
-        {alreadyPaid ? <AlreadyPaid /> : null}
-        <Notice tone="ok" title={`Run paid — ${formatUsdCents(totals.usdCents)} converted · ${formatXlm(totals.stroops)} XLM${run.receipts.length > 1 ? ` in ${run.receipts.length} rounds` : ""}`}>
-          Converted at the midpoint of two live prices. {run.receipts.length > 1 ? "Each round's proof is below and recorded on-chain." : "The proof below is recorded on-chain."}
-        </Notice>
-        {run.receipts.map((receipt, i) => (
-          <section key={i} className="stack">
-            <h2 className="eyebrow">{roundLabel(i + 1)} · payment transaction {roundTx(txs, i + 1, run.receipts.length) ? <TxLink hash={roundTx(txs, i + 1, run.receipts.length)} /> : <span className="muted">{txs.source === "looking" ? "looking up…" : "link unavailable"}</span>}</h2>
-            <RateProofTable proof={receipt.rate} caption={`${roundLabel(i + 1)} rate proof`} />
-          </section>
-        ))}
-        <PayoutRows run={run} />
-        <div className="row">
-          <Link to={`/r/${id}`} className="btn primary">Open receipt</Link>
-          <CopyButton text={() => `${window.location.origin}/r/${id}`} label="Copy receipt link" />
+        <div className="stack">
+          <h1 className="big">Every winner is paid{held.length > 0 ? " or can claim" : ""}</h1>
+          {lastPaidTx ? <p>Your last payment is confirmed: <TxLink hash={lastPaidTx} />.</p> : null}
+          <div className="row">
+            <Link to={`/r/${id}`} className="btn primary">Open receipt</Link>
+            <CopyButton text={() => `${window.location.origin}/r/${id}`} label="Copy receipt link" small={false} />
+          </div>
         </div>
+        {alreadyPaid ? <AlreadyPaid /> : null}
+        {held.length > 0 ? <HeldPrizes run={run} held={held} /> : null}
+        <div className="claim-wrap"><RunSlip run={run} /></div>
       </div>
     );
   }
 
   return (
     <div className="stack-lg">
-      <div className="row between"><BackLink to={`/run/${id}/check`}>Address check</BackLink><span className="tag">{origin.label}</span></div>
+      <div className="row between"><BackLink to={`/run/${id}/check`}>Address check</BackLink><span className="muted small">{origin.label}</span></div>
       <div className="stack">
         <RunSteps current={3} />
-        <h1 className="big">Pay run</h1>
-        <p className="muted">{run.name}</p>
+        <div>
+          <h1 className="big">Pay the winners</h1>
+          <p className="muted">{run.name}</p>
+        </div>
       </div>
 
       {alreadyPaid ? <AlreadyPaid /> : null}
       {state === "part" ? (
-        <Notice tone="accent" title={`Part paid — ${pluralize(run.receipts.length, "round")} done, ${pluralize(waiting.length, "winner")} still waiting`} action={<Link to={`/r/${id}`} className="btn">Open receipt</Link>}>
-          {lastPaidTx ? <>The round you just paid: <TxLink hash={lastPaidTx} />. </> : null}
-          Winners already paid are not shown here and are not paid twice.
-          {run.entries.filter((e) => e.status === "held").map((e) => (
-            <span key={e.index} className="row gap-top">
-              <span>{formatUsdCents(e.usdCents)} is waiting for {e.label}, who has no wallet.</span>
-              <ClaimLinkActions runId={run.id} entry={e} />
-            </span>
-          ))}
+        <Notice tone={lastPaidTx ? "ok" : "accent"} title={`${lastPaidTx ? "Payment confirmed" : "Part paid"}. ${pluralize(waiting.length, "winner")} still to be paid.`} action={<Link to={`/r/${id}`} className="btn">Open receipt</Link>}>
+          {lastPaidTx ? <><TxLink hash={lastPaidTx} label="See the transaction ↗" />. </> : null}
+          Winners who were paid aren't in the list below, and can't be paid twice.
         </Notice>
       ) : null}
 
-      <section className="panel" aria-labelledby="s1">
-        <div className="panel-head row between">
-          <h2 id="s1">The rate, from two sources</h2>
-          <button type="button" className="btn small" onClick={rate.refresh} disabled={rate.reading || paying}>{rate.reading ? "Reading…" : "Check prices again"}</button>
-        </div>
-        <div className="panel-body">
-          {rate.load.state === "loading" ? (
-            <div className="stack" role="status"><Skeleton height={20} /><Skeleton height={20} /></div>
-          ) : rate.load.state === "undeployed" ? (
-            <NotLive />
-          ) : rate.load.state === "error" || !quote ? (
-            <Notice tone="bad" title="Could not read the prices">You can't pay until both can be read. Check again in a moment.</Notice>
-          ) : quote.status === "fresh" ? (
-            <RateProofTable proof={quote.proof} caption="Live rate proof" />
-          ) : (
-            <RefusalPanel live refusal={quote.refusal} onRetry={rate.refresh} retrying={rate.reading} />
-          )}
-        </div>
-      </section>
+      {held.length > 0 ? <HeldPrizes run={run} held={held} /> : null}
 
       {lastRefusal && (state === "none" || lastRefusalTx) ? (
         <section className="stack">
-          <h2 className="eyebrow">Last attempt on-chain</h2>
+          <h2 className="h2">Last attempt</h2>
           <RefusalPanel refusal={lastRefusal} />
-          {lastRefusalTx ? <p className="small">Refusal transaction: <TxLink hash={lastRefusalTx} /></p> : null}
+          {lastRefusalTx ? <p className="small">The refusal on the network: <TxLink hash={lastRefusalTx} /></p> : null}
         </section>
       ) : null}
 
@@ -248,7 +224,7 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
         <div className="table-wrap">
           <table aria-label="Payment preview" className="cards-narrow">
             <thead>
-              <tr><th scope="col">Winner</th><th scope="col" className="num">USD</th><th scope="col" className="num">XLM</th><th scope="col">Status</th></tr>
+              <tr><th scope="col">Winner</th><th scope="col" className="num">USD</th><th scope="col" className="num">XLM, about</th><th scope="col">Where it goes</th><th scope="col">Status</th></tr>
             </thead>
             <tbody>
               {waiting.map((e) => {
@@ -256,9 +232,10 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
                 const ready = isReady(r);
                 return (
                   <tr key={e.index}>
-                    <td data-label="Winner"><div>{e.label}<div className="mono muted small">{destinationText(e)}</div></div></td>
-                    <td className="num" data-label="USD">{formatCentsPlain(e.usdCents)}</td>
-                    <td className="num" data-label="XLM">{ready && fresh ? formatXlm(quoteStroops(e.usdCents, fresh.medianPrice)) : <span className="muted">{!ready ? "—" : rate.load.state === "loading" ? "reading…" : "unavailable"}</span>}</td>
+                    <td data-label="Winner" className="lead-cell">{e.label}</td>
+                    <td className="num usd" data-label="USD">{formatUsdCents(e.usdCents)}</td>
+                    <td className="num" data-label="XLM, about">{ready && fresh ? formatXlmRounded(quoteStroops(e.usdCents, fresh.medianPrice)) : <span className="muted">{!ready ? "—" : rate.load.state === "loading" ? "reading…" : "unavailable"}</span>}</td>
+                    <td data-label="Where it goes"><DestinationText entry={e} /></td>
                     <td data-label="Status">
                       {!r || r.status === "checking" ? <Chip tone="muted" busy>Checking…</Chip> : ready ? (e.destination.kind === "claim" ? <Chip tone="accent">Claim link</Chip> : <Chip tone="ok">Ready</Chip>) : r.status === "blocked" ? <Chip tone="bad">Not paid (blocked)</Chip> : <Chip tone="warn">Could not check — not paid</Chip>}
                     </td>
@@ -269,19 +246,20 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
           </table>
         </div>
         <div className="panel-body stack rule">
-          {summary.winners > 0 ? <dl className="summary" aria-label="Payment summary">
-            <div><dt>{summary.rounds > 1 ? `Payment ${summary.round} of ${summary.rounds}` : "Pays"}</dt><dd>{pluralize(summary.winners, "winner")}{summary.claims > 0 ? <span className="muted"> · {summary.claims} held for a claim link</span> : null}</dd></div>
-            <div><dt>Prizes</dt><dd className="num">{formatUsdCents(summary.cents)}</dd></div>
-            <div><dt>Leaves the wallet</dt><dd className="num">{summary.stroops !== null ? <>about {formatXlmRounded(summary.stroops)} XLM <span className="muted">+ network fee</span></> : rate.load.state === "loading" ? "reading…" : "unavailable"}</dd></div>
-            {isDemoOrganizer ? null : <div><dt>Your wallet can spend</dt><dd className="num">{funds === null ? (wallet.address === null ? "not connected" : "another wallet is connected") : funds.state === "loading" ? "reading…" : spendable !== null ? `${formatXlmRounded(spendable)} XLM` : "unavailable"}</dd></div>}
+          {summary.winners > 0 ? <dl className="figures summary" aria-label="Payment summary">
+            {summary.rounds > 1 ? <div><dt>This payment</dt><dd>{summary.round} of {summary.rounds}</dd></div> : null}
+            {summary.winners > summary.claims ? <div><dt>Paid to wallets</dt><dd>{formatUsdCents(summary.cents - summary.claimCents)} <span className="meta block">{pluralize(summary.winners - summary.claims, "winner")}</span></dd></div> : null}
+            {summary.claims > 0 ? <div><dt>Held for claim links</dt><dd>{formatUsdCents(summary.claimCents)} <span className="meta block">{pluralize(summary.claims, "winner")}</span></dd></div> : null}
+            <div><dt>Leaves {isDemoOrganizer ? "the demo wallet" : "your wallet"}</dt><dd>{summary.stroops !== null ? <>about {formatXlmRounded(summary.stroops)} XLM <span className="meta block">plus the network fee, usually under 1 XLM</span></> : <span className="muted">{rate.load.state === "loading" ? "reading…" : "unavailable"}</span>}</dd></div>
+            {isDemoOrganizer ? null : <div><dt>Your wallet can spend</dt><dd>{spendable !== null ? `${formatXlmRounded(spendable)} XLM` : <span className="muted">{funds === null ? (wallet.address === null ? "no wallet connected" : "another wallet is connected") : funds.state === "loading" ? "reading…" : "unavailable"}</span>}</dd></div>}
           </dl> : null}
-          {summary.leftOut.length > 0 ? (
+          {summary.winners > 0 && summary.leftOut.length > 0 ? (
             <p>
               <strong>Left out: {pluralize(summary.leftOut.length, "winner")}, {formatUsdCents(summary.leftOut.reduce((a, e) => a + e.cents, 0n))}</strong> ({summary.leftOut.slice(0, 5).map((e) => e.label).join(", ")}{summary.leftOut.length > 5 ? ` and ${summary.leftOut.length - 5} more` : ""}). They stay unpaid. <Link to={`/run/${id}/check`}>Fix their addresses</Link> and pay them in a later round.
             </p>
           ) : null}
-          {summary.later > 0 ? <p className="muted small">Winners are paid {MAX_WINNERS_PER_ROUND} at a time. The other {summary.later} come right after this payment, and nobody is paid twice.</p> : null}
-          {fresh ? <p className="muted small">At the midpoint, {formatRate(fresh.medianPrice)} XLM/USD. The rate read when the payment is confirmed decides the exact amounts. Your wallet shows the network fee, usually under 1 XLM.</p> : null}
+          {summary.later > 0 ? <p className="muted">Winners are paid {MAX_WINNERS_PER_ROUND} at a time. The other {summary.later} come right after this payment, and nobody is paid twice.</p> : null}
+          {summary.winners > 0 || sum.checking.length > 0 ? <LiveRate rate={rate} paying={paying} /> : null}
           {!isDemoOrganizer ? (
             wallet.address === null ? (
               <Notice tone="accent" title="Connect the organizer wallet to pay" action={<button type="button" className="btn" onClick={() => void wallet.connect()} disabled={wallet.busy}>{wallet.busy ? "Connecting…" : "Connect wallet"}</button>}>
@@ -298,6 +276,9 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
                 <ClaimLinkRow key={e.index} run={run} entry={e} onReplaced={() => { setLinksSaved(false); reload(); }} />
               ))}
               <CopyAllLinks run={run} entries={claimsToFund} />
+              {endingSoon.length > 0 ? (
+                <p className="gap-top">{endingSoon.map((e) => `${e.label} would have only until ${formatUtcDeadline(e.deadline)} to claim`).join(". ")}. A new link gives them 7 days.</p>
+              ) : null}
               <label className="check gap-top">
                 <input type="checkbox" checked={linksSaved && linksHere} disabled={!linksHere} onChange={(ev) => setLinksSaved(ev.target.checked)} />
                 <span>I've saved {claimsToFund.length === 1 ? "it" : "them"}. Without the link, the prize stays locked until its deadline.</span>
@@ -339,37 +320,47 @@ function AlreadyPaid() {
   );
 }
 
-function PayoutRows({ run }: { run: Run }) {
-  const txs = useRunTxs(run);
-  const total = run.receipts.length;
+/** The rate this payment would use, in one line, with the proof one click away. */
+function LiveRate({ rate, paying }: { rate: ReturnType<typeof useRate>; paying: boolean }) {
+  const { load } = rate;
+  if (load.state === "loading") return <div role="status" aria-label="Reading the two prices"><Skeleton height={24} /></div>;
+  if (load.state === "undeployed") return <NotLive />;
+  if (load.state === "error") {
+    return <Notice tone="warn" title="Could not read the prices" action={<button type="button" className="btn small" onClick={rate.refresh} disabled={rate.reading}>{rate.reading ? "Reading…" : "Check prices again"}</button>}>You can't pay until both can be read.</Notice>;
+  }
+  if (load.data.status === "refused") return <RefusalPanel live refusal={load.data.refusal} onRetry={rate.refresh} retrying={rate.reading} />;
+  const { proof } = load.data;
   return (
-    <div className="panel table-wrap">
-      <table aria-label="Payouts" className="cards-narrow">
-        <thead>
-          <tr><th scope="col">Winner</th><th scope="col" className="num">USD</th><th scope="col" className="num">XLM</th><th scope="col">Status</th><th scope="col">Transaction</th><th scope="col">Round</th></tr>
-        </thead>
-        <tbody>
-          {entriesByRound(run).map(({ entry: e, round }) => {
-            const st = entryStatus(e, true);
-            const tx = round !== null ? roundTx(txs, round, total) : undefined;
-            return (
-              <tr key={e.index}>
-                <td data-label="Winner">{e.label}</td>
-                <td className="num" data-label="USD">{formatCentsPlain(e.usdCents)}</td>
-                <td className="num" data-label="XLM">{e.stroops > 0n ? formatXlm(e.stroops) : <span className="muted">not paid</span>}</td>
-                <td data-label="Status"><Chip tone={st.tone}>{st.label}</Chip></td>
-                <td data-label="Transaction">
-                  {e.status === "paid" ? <TxLink hash={tx} looking={txs.source === "looking"} /> : null}
-                  {e.status === "held" ? <ClaimLinkActions runId={run.id} entry={e} /> : null}
-                  {e.status === "pending" ? <span className="muted">—</span> : null}
-                </td>
-                <td data-label="Round" className="nowrap">{round !== null ? roundLabel(round) : <span className="muted">—</span>}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+    <div>
+      <p>
+        1 XLM is ${formatRate(proof.medianPrice)}, the midpoint of two live prices. The contract reads them again when you pay, and that rate decides the exact amounts.{" "}
+        <button type="button" className="btn link" onClick={rate.refresh} disabled={rate.reading || paying}>{rate.reading ? "Reading…" : "Check prices again"}</button>
+      </p>
+      <details>
+        <summary>Both prices, their age and the limits</summary>
+        <RateTable rows={[{ proof }]} label="Live prices" />
+      </details>
     </div>
+  );
+}
+
+/** Prizes that are paid but still need the organizer to pass the link on. */
+function HeldPrizes({ run, held }: { run: Run; held: Entry[] }) {
+  return (
+    <section className="panel" aria-labelledby="held-h">
+      <div className="panel-head">
+        <h2 id="held-h">{held.length === 1 ? "One prize is waiting for its winner" : `${held.length} prizes are waiting for their winners`}</h2>
+        <p className="muted">Send each winner their own link. Whoever opens it first can claim the prize.</p>
+      </div>
+      <ul className="plain-list">
+        {held.map((e) => (
+          <li key={e.index} className="panel-body rule row between">
+            <span>{e.label}, {formatUsdCents(e.usdCents)}</span>
+            <ClaimLinkActions run={run} entry={e} />
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

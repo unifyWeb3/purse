@@ -90,6 +90,7 @@ export function Preview({ list, error, onBack, onCancel, onConfirm }: { list: Wi
   const { winners, claims } = list;
   const amounts = winners.map((w) => parseUsdToCents(w.usd));
   const total = amounts.reduce((sum, a) => (a.ok ? sum + a.cents : sum), 0n);
+  const unread = amounts.filter((a) => !a.ok).length;
   const issues = winners.map(winnerErrors);
   const warnings = winnerWarnings(winners);
   const wrong = issues.filter(hasIssues).length;
@@ -98,7 +99,7 @@ export function Preview({ list, error, onBack, onCancel, onConfirm }: { list: Wi
       <div>
         <h2 id="preview-h" tabIndex={-1} ref={title}>Is this your list?</h2>
         <p className="muted">
-          {pluralize(winners.length, "winner")} · <strong className="num">{formatUsdCents(total)}</strong> in US dollars{claims > 0 ? ` · ${pluralize(claims, "claim link")}` : ""}
+          {pluralize(winners.length, "winner")} · <strong className="num">{formatUsdCents(total)}</strong>{unread > 0 ? ` plus ${pluralize(unread, "amount")} that can't be read` : " in US dollars"}{claims > 0 ? ` · ${pluralize(claims, "claim link")}` : ""}
           {wrong > 0 ? <span className="err-text"> · {wrong} to fix after adding</span> : null}
         </p>
       </div>
@@ -114,13 +115,13 @@ export function Preview({ list, error, onBack, onCancel, onConfirm }: { list: Wi
               const warning = [warnings[i].label, warnings[i].usd, warnings[i].address].filter(Boolean).join(". ");
               return (
                 <tr key={i}>
-                  <td data-label="Winner">{w.label || <span className="muted">no label</span>}</td>
-                  <td className="num" data-label="USD">{cents.ok ? formatUsdCents(cents.cents) : <span>&ldquo;{w.usd}&rdquo;</span>}</td>
+                  <td data-label="Winner" className="lead-cell">{w.label || <span className="muted">no label</span>}</td>
+                  <td className="num usd" data-label="USD">{cents.ok ? formatUsdCents(cents.cents) : <span>&ldquo;{w.usd}&rdquo;</span>}</td>
                   <td data-label="Where it goes">{w.mode === "claim" ? "claim link" : <span className="mono" title={w.address}>{shortAddress(w.address)}</span>}</td>
                   <td data-label="Status">
                     <span>
-                      {problem ? <Chip tone="bad">To fix</Chip> : w.mode === "claim" ? <Chip tone="accent">Claim link</Chip> : <Chip tone="ok">Complete</Chip>}
-                      {problem ? <span className="err block">{problem}</span> : warning ? <span className="caution block">Check: {warning}</span> : null}
+                      {problem ? <Chip tone="bad">To fix</Chip> : warning ? <Chip tone="warn">Look again</Chip> : w.mode === "claim" ? <Chip tone="accent">Claim link</Chip> : <Chip tone="ok">Complete</Chip>}
+                      {problem ? <span className="err block">{problem}</span> : warning ? <span className="caution block">{warning}</span> : null}
                     </span>
                   </td>
                 </tr>

@@ -1,28 +1,32 @@
 import { useNavigate } from "react-router-dom";
-import type { Entry } from "@purse/client";
+import type { Entry, Run } from "@purse/client";
 import { claimLinkFor } from "../lib/claimLinks";
+import { isDemoRun } from "../lib/demoRuns";
 import { CopyButton } from "./ui";
 
 /**
- * The winner's side of a held prize. The link is a bearer secret kept in this
- * tab's memory, so it is opened by a click handler and never written to the page.
+ * What the organizer can do with a prize that waits for its winner: copy the link and send it.
+ * In the demo a visitor can also step into the winner's shoes. The link is a bearer secret kept
+ * in this tab's memory, so it is opened by a click handler and never written to the page.
  */
-export function ClaimLinkActions({ runId, entry }: { runId: bigint; entry: Entry }) {
+export function ClaimLinkActions({ run, entry }: { run: Run; entry: Entry }) {
   const navigate = useNavigate();
-  const link = claimLinkFor(runId, entry);
+  const link = claimLinkFor(run.id, entry);
   if (!link) return <span className="muted small">Only the winner's claim link opens this prize.</span>;
   return (
     <span className="row">
-      <button
-        type="button"
-        className="btn small"
-        onClick={() => {
-          const url = new URL(link);
-          navigate(url.pathname + url.hash);
-        }}
-      >
-        Claim as {entry.label}
-      </button>
+      {isDemoRun(run) ? (
+        <button
+          type="button"
+          className="btn small"
+          onClick={() => {
+            const url = new URL(link);
+            navigate(url.pathname + url.hash);
+          }}
+        >
+          Claim as {entry.label}
+        </button>
+      ) : null}
       <CopyButton text={link} label="Copy claim link" />
     </span>
   );

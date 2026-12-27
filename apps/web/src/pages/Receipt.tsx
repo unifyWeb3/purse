@@ -1,21 +1,23 @@
 import { Link, useParams } from "react-router-dom";
 import { contractForRun, type Entry, type Run } from "@purse/client";
 import { RunGate } from "../components/RunGate";
-import { RateProofTable } from "../components/Oracle";
+import { RateTable } from "../components/Oracle";
 import { ConservationLine } from "../components/Conservation";
 import { ReclaimButton } from "../components/Reclaim";
-import { BackLink, Chip, ContractLink, CopyButton, TxLink, useTitle } from "../components/ui";
+import { AccountLink, Chip, ContractLink, CopyButton, DestinationText, TxLink, useTitle } from "../components/ui";
 import { absoluteAppUrl } from "../lib/claimLinks";
-import { accountExplorerUrl, contractExplorerUrl, receiptPath } from "../lib/explorer";
-import { formatCentsPlain, formatRate, formatUsdCents, formatUtcDate, formatUtcDeadline, formatUtcDateTime, formatXlm, pluralize, shortAddress } from "../lib/format";
-import { destinationText, entryStatus } from "../lib/entryView";
-import { entriesByRound, paymentState, pendingEntries, roundLabel, roundTx, totalsAcrossRounds } from "../lib/rounds";
+import { contractExplorerUrl, receiptPath } from "../lib/explorer";
+import { formatUsdCents, formatUtcDate, formatUtcDeadline, formatUtcDateTime, formatXlm, pluralize, shortAddress } from "../lib/format";
+import { entryStatus, runStatus } from "../lib/entryView";
+import { entriesByRound, entryTx, paymentState, pendingEntries, roundLabel, roundTx, totalsAcrossRounds } from "../lib/rounds";
 import { isMemoRequiredAddress } from "../lib/blocklist";
 import { muxedString } from "../lib/address";
 import { runOrigin } from "../lib/client";
 import { describeRefusal } from "../lib/refusal";
 import { useRunTxs } from "../hooks/useRunTxs";
-import { refusalTxHashes, type RunTxs } from "../lib/runTxs";
+import { refusalTxHashes } from "../lib/runTxs";
+import { receiptCsv } from "../lib/receiptCsv";
+import { downloadText } from "../lib/download";
 import { deployedContractId, deployment, isRecordedRun, isRefusalExample } from "../deployment";
 import { limitDuration } from "../lib/limits";
 import { LinkSource } from "../components/LinkSource";
@@ -25,120 +27,76 @@ import { usdByOutcome } from "../lib/conservation";
 
 function Received({ entry }: { entry: Entry }) {
   const d = entry.destination;
-  if (d.kind === "wallet") {
-    const url = accountExplorerUrl(d.address);
-    return url ? <a className="mono" href={url} target="_blank" rel="noreferrer noopener" title={d.address}>{shortAddress(d.address)}</a> : <span className="mono">{shortAddress(d.address)}</span>;
-  }
+  if (d.kind === "wallet") return <AccountLink address={d.address} />;
   if (d.kind === "muxed") {
     const m = muxedString(d);
     return <span className="mono" title={m ?? d.address}>{shortAddress(m ?? d.address)} <span className="muted">→ {shortAddress(d.address)}</span></span>;
   }
-  if (entry.status === "claimed" && entry.claimTo) {
-    return <span>claimed to <ContractLink id={entry.claimTo} /></span>;
-  }
+  if (entry.status === "claimed" && entry.claimTo) return <span>claimed to <ContractLink id={entry.claimTo} /></span>;
   if (entry.status === "reclaimed") return <span className="muted">returned to the organizer</span>;
-  if (entry.status === "held") return <span>claim link — unclaimed, until {formatUtcDeadline(entry.deadline)}</span>;
+  if (entry.status === "held") return <span>claim link, open until {formatUtcDeadline(entry.deadline)}</span>;
   return <span className="muted">claim link (not funded)</span>;
-}
-
-function entryTx(entry: Entry, txs: RunTxs, round: number | null, totalRounds: number): string | undefined {
-  if (entry.status === "claimed") return txs.claims[String(entry.index)];
-  if (entry.status === "reclaimed") return txs.reclaims[String(entry.index)];
-  if ((entry.status === "paid" || entry.status === "held") && round !== null) return roundTx(txs, round, totalRounds);
-  return undefined;
 }
 
 function Receipt({ run, reload }: { run: Run; reload: () => void }) {
   useTitle(`Receipt ${run.id}: ${run.name}`);
   const state = paymentState(run);
-  const origin = runOrigin(run);
   const txs = useRunTxs(run);
   const receipts = run.receipts;
   const rounds = receipts.length;
-  const link = absoluteAppUrl(receiptPath(run.id));
   const refusalTxs = refusalTxHashes(run.id, txs, rounds > 0);
   const now = Math.floor(Date.now() / 1000);
   const waiting = pendingEntries(run);
-  const winnersPaid = run.entries.length - waiting.length;
   const contract = contractForRun(run.id).contractId;
   const contractUrl = contractExplorerUrl(contract);
   const totals = totalsAcrossRounds(receipts);
   const usd = usdByOutcome(run.entries);
-  const refusedOnPurpose = isRefusalExample(run.id);
-
-  const status =
-    state === "full"
-      ? { tone: "ok" as const, text: "Paid" }
-      : state === "part"
-        ? { tone: "warn" as const, text: "Part paid" }
-        : run.refusals.length > 0
-          ? { tone: "bad" as const, text: "Refused — nothing paid" }
-          : { tone: "muted" as const, text: "Not paid yet" };
+  const unpaidCents = waiting.reduce((sum, e) => sum + e.usdCents, 0n);
+  const status = runStatus(run);
+  const groups = (
+    [
+      ["Received by winners", usd.paid],
+      ["Waiting to be claimed", usd.held],
+      ["Returned to the organizer", usd.returned],
+      ["Not paid yet", unpaidCents],
+    ] as const
+  ).filter(([, cents]) => cents > 0n);
 
   return (
     <div className="stack-lg">
-      <div className="row between">
-        <BackLink to="/">Runs</BackLink>
-        <div className="row">
-          <span className="tag">Receipt #{run.id.toString()}</span>
-          <CopyButton text={link} />
+      <section className="slip stack" aria-labelledby="receipt-h">
+        <div className="slip-top muted">
+          <span>Receipt {run.id.toString()}</span>
+          <span>{runOrigin(run).isDemo ? "Demo run on testnet" : "Testnet"}</span>
         </div>
-      </div>
-
-      <section className="stack">
-        <h1 className="big">{run.name}</h1>
-        <p className="muted">
-          {rounds > 0 ? `${rounds === 1 ? "Paid" : `Paid in ${rounds} rounds, last on`} ${formatUtcDate(receipts[rounds - 1].rate.observedAt)} · ` : ""}{origin.label} · <Chip tone={status.tone}>{status.text}</Chip>
-          {rounds > 0 ? ` · ${winnersPaid} of ${run.entries.length} winners` : ""}
-        </p>
-        {rounds > 0 ? (
-          <p>
-            <strong className="num">{formatUsdCents(totals.usdCents)}</strong> converted · <strong className="num">{formatXlm(totals.stroops)} XLM</strong>
-            {rounds === 1 ? <> · midpoint <span className="num">{formatRate(receipts[0].rate.medianPrice)}</span> XLM/USD</> : <> · {rounds} rounds, each at its own price</>}
-            <span className="muted"> · {formatUsdCents(usd.paid)} paid out{usd.held > 0n ? `, ${formatUsdCents(usd.held)} held for claim links` : ""}{usd.returned > 0n ? `, ${formatUsdCents(usd.returned)} returned` : ""}</span>
-          </p>
-        ) : (
-          <p className="muted">Run total {formatUsdCents(run.totalUsdCents)}.</p>
-        )}
-        <ConservationLine run={run} />
-        {refusedOnPurpose ? (
+        <div>
+          <h1 id="receipt-h" className="big">{run.name}</h1>
           <p className="muted">
+            {rounds > 0 ? `Paid ${rounds === 1 ? "on" : `in ${rounds} rounds, the last on`} ${formatUtcDate(receipts[rounds - 1].rate.observedAt)}` : "Saved"} by <AccountLink address={run.organizer} />
+          </p>
+        </div>
+        <Chip tone={status.tone}>{status.label}</Chip>
+
+        {/* One group is just the total again, so the split shows only when there is one. */}
+        {groups.length > 1 ? (
+          <dl className="figures">
+            {groups.map(([label, cents]) => <div key={label}><dt>{label}</dt><dd>{formatUsdCents(cents)}</dd></div>)}
+          </dl>
+        ) : null}
+
+        {isRefusalExample(run.id) ? (
+          <p>
             A test on purpose: the RedStone age limit was set to 1 second to show the contract refusing. The normal limit is {limitDuration(deployment.limits.redstoneMaxAgeSec)}, and it was restored right after.
           </p>
         ) : state !== "full" ? (
-          <p className="muted">
-            {state === "part" ? `${waiting.length} ${waiting.length === 1 ? "winner is" : "winners are"} still waiting. ` : ""}
+          <p className="no-print">
+            {state === "part" ? `${pluralize(waiting.length, "winner")} still to be paid. ` : ""}
             <Link to={`/run/${run.id.toString()}/check`}>{state === "part" ? "Fix addresses and pay the rest" : "Check addresses and pay"}</Link>
           </p>
         ) : null}
-      </section>
 
-      <section className="stack" aria-labelledby="proof-h">
-        <h2 id="proof-h" className="eyebrow">Rate proof <span className="small">(recorded on-chain with each payment round)</span></h2>
-        {rounds === 0 ? (
-          <div className="panel"><div className="panel-body"><p className="muted">No rate proof yet: nothing has been paid on this run.</p></div></div>
-        ) : (
-          receipts.map((receipt, i) => {
-            const tx = roundTx(txs, i + 1, rounds);
-            return (
-              <div key={i} className="panel" data-round={i + 1}>
-                <div className="panel-head row between">
-                  <h3>{roundLabel(i + 1)} <span className="muted small">· {pluralize(receipt.payouts.length, "winner")} · {formatUsdCents(receipt.paidUsdCents)} → {formatXlm(receipt.paidStroops)} XLM · {formatUtcDateTime(receipt.rate.observedAt)}</span></h3>
-                  <span className="small">{tx ? <>payment transaction <TxLink hash={tx} /></> : <span className="muted">{txs.source === "looking" ? "looking up the payment transaction…" : "payment transaction link unavailable"}</span>}</span>
-                </div>
-                <div className="panel-body">
-                  <RateProofTable proof={receipt.rate} caption={`${roundLabel(i + 1)} rate proof`} />
-                </div>
-              </div>
-            );
-          })
-        )}
-      </section>
-
-      <section className="panel" aria-labelledby="pay-h">
-        <div className="panel-head"><h2 id="pay-h">Payouts</h2></div>
         <div className="table-wrap">
-          <table aria-label="Payouts" className="cards-narrow">
+          <table aria-label="Winners" className="cards-narrow">
             <thead>
               <tr>
                 <th scope="col">Winner</th>
@@ -147,31 +105,29 @@ function Receipt({ run, reload }: { run: Run; reload: () => void }) {
                 <th scope="col">Where it went</th>
                 <th scope="col">Status</th>
                 <th scope="col">Transaction</th>
-                <th scope="col">Round</th>
               </tr>
             </thead>
             <tbody>
               {entriesByRound(run).map(({ entry: e, round }) => {
                 const st = entryStatus(e, rounds > 0);
-                const hasXlm = e.stroops > 0n;
                 const memoBlocked = e.status === "pending" && e.destination.kind !== "claim" && isMemoRequiredAddress(e.destination.address);
                 const fix = txs.fixes[String(e.index)];
                 const tx = entryTx(e, txs, round, rounds);
                 const expired = e.status === "held" && e.destination.kind === "claim" && now > e.deadline;
                 return (
                   <tr key={e.index}>
-                    <td data-label="Winner">{e.label}</td>
-                    <td className="num" data-label="USD">{formatCentsPlain(e.usdCents)}</td>
-                    <td className="num" data-label="XLM">{hasXlm ? formatXlm(e.stroops) : <span className="muted">not paid</span>}</td>
+                    <td data-label="Winner" className="lead-cell">{e.label}</td>
+                    <td className="num usd" data-label="USD">{formatUsdCents(e.usdCents)}</td>
+                    <td className="num" data-label="XLM">{e.stroops > 0n ? formatXlm(e.stroops) : <span className="muted">not paid</span>}</td>
                     <td data-label="Where it went">
                       {e.status === "pending" ? (
-                        <span className="muted">{memoBlocked ? "exchange address, no memo possible" : destinationText(e)}</span>
+                        <><DestinationText entry={e} />{memoBlocked ? <span className="small muted block">can't carry the memo it needs</span> : null}</>
                       ) : (
                         <Received entry={e} />
                       )}
                       {fix ? (
                         <div className="small muted">
-                          {e.destination.kind === "claim" ? "The organizer made a new claim link" : fix.wasListedAs ? `Was blocked: ${fix.wasListedAs} deposit address needs a memo. Address fixed` : "The organizer replaced this address"} before {round !== null ? roundLabel(round).toLowerCase() : "payment"} · <TxLink hash={fix.tx} />
+                          {e.destination.kind === "claim" ? "The organizer made a new claim link" : fix.wasListedAs ? `Was blocked: ${fix.wasListedAs} deposit address needs a memo. Address fixed` : "The organizer replaced this address"} before {round !== null ? roundLabel(round).toLowerCase() : "payment"}, <TxLink hash={fix.tx} />
                         </div>
                       ) : null}
                     </td>
@@ -181,49 +137,82 @@ function Receipt({ run, reload }: { run: Run; reload: () => void }) {
                       {e.status === "claimed" ? <div className="small muted">{formatUtcDateTime(e.claimedAt)}</div> : null}
                     </td>
                     <td data-label="Transaction">
-                      {tx ? <TxLink hash={tx} /> : <span className="muted">—</span>}
-                      {e.status === "held" && !expired ? (
-                        <ClaimLinkActions runId={run.id} entry={e} />
-                      ) : null}
+                      {tx ? <TxLink hash={tx} /> : e.status !== "held" ? <span className="muted">—</span> : null}
+                      {round !== null && rounds > 1 ? <div className="small muted">{roundLabel(round)}</div> : null}
+                      {e.status === "held" && !expired ? <div className="no-print"><ClaimLinkActions run={run} entry={e} /></div> : null}
                       {expired && !isRecordedRun(run.id) ? <ReclaimButton run={run} entry={e} onDone={reload} /> : null}
                     </td>
-                    <td data-label="Round" className="nowrap">{round !== null ? roundLabel(round) : <span className="muted">—</span>}</td>
                   </tr>
                 );
               })}
             </tbody>
+            {rounds > 0 ? (
+              <tfoot>
+                <tr>
+                  <th scope="row">{state === "part" ? "Paid so far" : "Total"}</th>
+                  <td className="num">{formatUsdCents(totals.usdCents)}</td>
+                  <td className="num">{formatXlm(totals.stroops)}<span className="sr-only"> XLM</span></td>
+                  <td colSpan={3} />
+                </tr>
+              </tfoot>
+            ) : null}
           </table>
         </div>
-        {contractUrl ? (
-          <div className="panel-body small muted rule">
-            {rounds > 0 || run.refusals.length > 0 ? <LinkSource source={txs.source} hasLinks={txs.pays.length > 0 || txs.refusalTxs.length > 0 || txs.pay !== undefined} /> : null}
-            Every payment and refusal is also an event on the <a href={contractUrl} target="_blank" rel="noreferrer noopener">{contract === deployedContractId() ? "Purse contract" : "earlier Purse contract that holds this run"}</a>.
-          </div>
-        ) : null}
+        <ConservationLine run={run} />
+        {rounds > 0 || run.refusals.length > 0 ? <LinkSource source={txs.source} hasLinks={txs.pays.length > 0 || txs.refusalTxs.length > 0 || txs.pay !== undefined} /> : null}
       </section>
+
+      <div className="row no-print">
+        <CopyButton text={absoluteAppUrl(receiptPath(run.id))} label="Copy link to this receipt" small={false} />
+        <button type="button" className="btn" disabled={txs.source === "looking"} onClick={() => downloadText(`purse-receipt-${run.id}.csv`, receiptCsv(run, txs, deployment.network), "text/csv")}>
+          {txs.source === "looking" ? "Looking up transactions…" : "Download as CSV"}
+        </button>
+        <button type="button" className="btn" onClick={() => window.print()}>Print</button>
+      </div>
+
+      {rounds > 0 ? (
+        <section className="panel" aria-labelledby="proof-h">
+          <div className="panel-head">
+            <h2 id="proof-h">The rate, and where it came from</h2>
+            <p className="muted">{rounds === 1 ? "Recorded by the contract in the payment itself." : "Each round read the prices again. Recorded by the contract in the payment itself."}</p>
+          </div>
+          <div className="panel-body">
+            <RateTable
+              label="Rates recorded with each payment"
+              rows={receipts.map((r, i) => {
+                const tx = roundTx(txs, i + 1, rounds);
+                return {
+                  proof: r.rate,
+                  name: rounds > 1 ? roundLabel(i + 1) : formatUtcDateTime(r.rate.observedAt),
+                  detail: <>{rounds > 1 ? <>{formatUtcDateTime(r.rate.observedAt)}, </> : null}{formatUsdCents(r.paidUsdCents)} to {pluralize(r.payouts.length, "winner")}, {tx ? <TxLink hash={tx} label="payment ↗" /> : txs.source === "looking" ? "looking up the payment…" : "payment link unavailable"}</>,
+                };
+              })}
+            />
+          </div>
+        </section>
+      ) : null}
 
       <CheckReceipt run={run} />
 
-      <section className="panel" aria-labelledby="ref-h">
-        <div className="panel-head"><h2 id="ref-h">Refusal history</h2></div>
-        <div className="panel-body">
-          {run.refusals.length === 0 ? (
-            <p className="muted">No refused attempts for this receipt.</p>
-          ) : (
-            <ul className="stack plain-list">
-              {run.refusals.map((r, i) => (
-                <li key={i} className="row between start">
-                  <span>
-                    <strong>{formatUtcDateTime(r.observedAt)}</strong> — refused: {describeRefusal(r).summary}
-                    <span className="muted"> Nothing moved.</span>
-                  </span>
-                  {refusalTxs.length === run.refusals.length ? <TxLink hash={refusalTxs[i]} label="tx ↗" /> : null}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </section>
+      {run.refusals.length > 0 ? (
+        <section className="panel" aria-labelledby="ref-h">
+          <div className="panel-head"><h2 id="ref-h">Refused {run.refusals.length === 1 ? "attempt" : "attempts"}</h2></div>
+          <ul className="panel-body stack plain-list">
+            {run.refusals.map((r, i) => (
+              <li key={i}>
+                <strong>{formatUtcDateTime(r.observedAt)}</strong> {describeRefusal(r).summary} Nothing moved.{" "}
+                {refusalTxs.length === run.refusals.length ? <TxLink hash={refusalTxs[i]} /> : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {contractUrl ? (
+        <p className="small muted">
+          Every payment and refusal is also an event on the <a href={contractUrl} target="_blank" rel="noreferrer noopener">{contract === deployedContractId() ? "Purse contract" : "earlier Purse contract that holds this run"}</a>.
+        </p>
+      ) : null}
     </div>
   );
 }

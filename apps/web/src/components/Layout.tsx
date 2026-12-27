@@ -1,12 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { createDemoRun, DemoApiError } from "../lib/demoApi";
 import { rememberClaimLink } from "../lib/claimLinks";
 import { recordRunTx } from "../lib/txstore";
 import { deployment } from "../deployment";
-import { contractExplorerUrl } from "../lib/explorer";
 import { deployedContractId } from "../deployment";
-import { Notice } from "./ui";
+import { ContractLink, Notice } from "./ui";
 
 /** Creates a fresh unpaid demo run through /api/demo and opens its address check. */
 export function TryDemoButton({ primary = true, label = "Try a fresh demo run" }: { primary?: boolean; label?: string }) {
@@ -42,9 +41,18 @@ export function TryDemoButton({ primary = true, label = "Try a fresh demo run" }
   );
 }
 
-export function Layout({ children }: { children: ReactNode }) {
-  const contract = deployedContractId();
-  const url = contractExplorerUrl(contract);
+/** A coin purse with its clasp shut. */
+function PurseMark() {
+  return (
+    <svg viewBox="0 0 28 28" aria-hidden="true">
+      <path d="M3 12h22l-1.6 9.2A5 5 0 0 1 18.5 25h-9a5 5 0 0 1-4.9-3.8z" fill="var(--ink)" />
+      <path d="M3.8 12C4.6 7.6 8.8 5 14 5s9.4 2.6 10.2 7" fill="none" stroke="var(--ink)" strokeWidth="2.4" />
+      <circle cx="12.2" cy="4" r="2" fill="var(--ink)" /><circle cx="15.8" cy="4" r="2" fill="var(--ink)" />
+    </svg>
+  );
+}
+
+export function Layout() {
   const { pathname } = useLocation();
   const main = useRef<HTMLElement>(null);
   const first = useRef(true);
@@ -56,37 +64,33 @@ export function Layout({ children }: { children: ReactNode }) {
       main.current?.focus({ preventScroll: true });
     }
   }, [pathname]);
+  // The winner's page has one job, so it leaves out the organizer's navigation. It also has a
+  // stricter content policy (vercel.json), so leaving it loads the next page afresh.
   const winner = pathname.startsWith("/c/");
   return (
     <>
       <a className="skip" href="#main">Skip to content</a>
       <header className="topbar">
         <div className="wrap">
-          <Link to="/" className="brand">Purse</Link>
+          <Link to="/" className="brand" reloadDocument={winner}><PurseMark />Purse</Link>
           <span className="tag">{deployment.network}</span>
           <span className="spacer" />
           {winner ? null : (
             <nav className="actions" aria-label="Main">
-              {pathname === "/" ? null : <span className="wide-only"><TryDemoButton primary={false} label="Try the demo" /></span>}
-              <Link to="/new" className="btn">New run</Link>
+              {deployment.demoRunId ? <Link to={`/r/${deployment.demoRunId}`} className="wide-only">Example receipt</Link> : null}
+              <Link to="/new" className="btn on-band">New run</Link>
             </nav>
           )}
         </div>
       </header>
       <main id="main" ref={main} tabIndex={-1}>
-        <div className="wrap">{children}</div>
+        <div className="wrap"><Outlet /></div>
       </main>
       <footer className="footer">
         <div className="wrap">
-          <span>Testnet only · no real money · <a href="/licenses.txt">Licences</a></span>
-          <span>
-            Contract:{" "}
-            {contract && url ? (
-              <a href={url} target="_blank" rel="noreferrer noopener" className="mono">{contract}</a>
-            ) : (
-              <span>unavailable (not deployed yet)</span>
-            )}
-          </span>
+          <span>Stellar testnet only. No real money.</span>
+          <span>Contract <ContractLink id={deployedContractId()} /></span>
+          <a href="/licenses.txt">Licences</a>
         </div>
       </footer>
     </>

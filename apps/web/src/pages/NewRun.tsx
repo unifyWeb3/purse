@@ -202,16 +202,18 @@ export default function NewRunPage() {
   }, []);
 
   if (!isDeploymentReady()) {
-    return <div className="stack"><BackLink to="/">Runs</BackLink><h1 className="big">New payout run</h1><NotLive /></div>;
+    return <div className="stack"><BackLink to="/">Front page</BackLink><h1 className="big">New payout run</h1><NotLive /></div>;
   }
 
   return (
     <div className="stack-lg">
-      <div className="row between"><BackLink to="/">Runs</BackLink><span className="tag">testnet · your own run</span></div>
+      <BackLink to="/">Front page</BackLink>
       <div className="stack">
         <RunSteps current={1} />
-        <h1 className="big">New payout run</h1>
-        <p className="muted">List the winners and their prizes in dollars. They are paid in XLM at the price on the day you pay.</p>
+        <div>
+          <h1 className="big">New payout run</h1>
+          <p className="muted">List the winners and their prizes in dollars. They are paid in XLM at the price when you pay. Saving pays nobody.</p>
+        </div>
       </div>
 
       {savedEarlier !== null ? (
@@ -220,14 +222,20 @@ export default function NewRunPage() {
         </Notice>
       ) : null}
 
-      <section className="panel">
-        {/* Locked while saving: a change made now would not be in the run that was signed. */}
-        <fieldset className="plain panel-body stack" disabled={saving}>
-          <div className="field">
+      {/* Locked while saving: a change made now would not be in the run that was signed. */}
+      <fieldset className="plain stack-lg" disabled={saving}>
+        <section className="panel" aria-labelledby="name-h">
+          <div className="panel-head"><h2 id="name-h">What are the prizes for?</h2></div>
+          <div className="panel-body field">
             <label htmlFor="run-name">Run name</label>
             <input id="run-name" type="text" value={name} maxLength={100} placeholder="Spring Hackathon prizes" aria-invalid={showAll && nameProblem ? true : undefined} aria-describedby="run-name-help" onChange={(e) => setName(e.target.value)} />
-            <span id="run-name-help" className={showAll && nameProblem ? "err" : "hint"}>{showAll && nameProblem ? nameProblem : `${name.length}/100`}</span>
+            <span id="run-name-help" className={showAll && nameProblem ? "err" : "hint"}>{showAll && nameProblem ? nameProblem : "Winners see this name when they claim, and it is on the public receipt."}</span>
           </div>
+        </section>
+
+        <section className="panel" aria-labelledby="list-h">
+          <div className="panel-head"><h2 id="list-h">Winners</h2></div>
+          <div className="panel-body stack">
           <ImportWinners open={importing} onOpen={openImport} onAdd={addList} />
           {imported ? <p role="status" tabIndex={-1} ref={importNote}>{imported}</p> : null}
 
@@ -235,29 +243,29 @@ export default function NewRunPage() {
             {rows.map((row, i) => (
               <div className="builder-row" key={row.key} role="group" aria-label={`Winner ${i + 1}`}>
                 <div className="field">
-                  <label htmlFor={`l${row.key}`}>Winner label</label>
-                  <input id={`l${row.key}`} type="text" value={row.label} maxLength={200} placeholder={`Winner ${i + 1}`} aria-invalid={shown(row, i, "label") ? true : undefined} aria-describedby={`l${row.key}-m`} onBlur={() => leave(row.key, "label")} onChange={(e) => update(row.key, { label: e.target.value })} />
+                  <label className="top-label" htmlFor={`l${row.key}`}>Winner</label>
+                  <input id={`l${row.key}`} type="text" value={row.label} maxLength={200} placeholder="1st place, Team Baobab" aria-invalid={shown(row, i, "label") ? true : undefined} aria-describedby={`l${row.key}-m`} onBlur={() => leave(row.key, "label")} onChange={(e) => update(row.key, { label: e.target.value })} />
                   <FieldMessage id={`l${row.key}-m`} error={shown(row, i, "label")} warning={warnings[i].label} />
                 </div>
                 <div className="field">
-                  <label htmlFor={`u${row.key}`}>USD amount</label>
-                  <input id={`u${row.key}`} type="text" inputMode="decimal" value={row.usd} placeholder="400.00" aria-invalid={shown(row, i, "usd") ? true : undefined} aria-describedby={`u${row.key}-m`} onBlur={() => leave(row.key, "usd")} onChange={(e) => update(row.key, { usd: e.target.value })} />
+                  <label className="top-label" htmlFor={`u${row.key}`}>Prize in US dollars</label>
+                  <input id={`u${row.key}`} type="text" inputMode="decimal" value={row.usd} placeholder="e.g. 400.00" aria-invalid={shown(row, i, "usd") ? true : undefined} aria-describedby={`u${row.key}-m`} onBlur={() => leave(row.key, "usd")} onChange={(e) => update(row.key, { usd: e.target.value })} />
                   <FieldMessage id={`u${row.key}-m`} error={shown(row, i, "usd")} warning={warnings[i].usd} />
                 </div>
                 <fieldset className="field plain">
-                  <legend className="lbl">Destination</legend>
+                  <legend className="lbl top-label">Where it goes</legend>
                   <div className="radios">
-                    <label><input type="radio" name={`m${row.key}`} checked={row.mode === "address"} onChange={() => update(row.key, { mode: "address" })} /> address G… / M…</label>
-                    <label><input type="radio" name={`m${row.key}`} checked={row.mode === "claim"} onChange={() => update(row.key, { mode: "claim" })} /> no wallet yet → claim link</label>
+                    <label><input type="radio" name={`m${row.key}`} checked={row.mode === "address"} onChange={() => update(row.key, { mode: "address" })} /> A Stellar address</label>
+                    <label><input type="radio" name={`m${row.key}`} checked={row.mode === "claim"} onChange={() => update(row.key, { mode: "claim" })} /> No wallet: a claim link</label>
                   </div>
                   {row.mode === "address" ? (
                     <>
-                      <input type="text" aria-label={`Address for winner ${i + 1}`} value={row.address} placeholder="G…" autoComplete="off" spellCheck={false} aria-invalid={shown(row, i, "address") ? true : undefined} aria-describedby={`a${row.key}-m`} onBlur={() => leave(row.key, "address")} onChange={(e) => update(row.key, { address: e.target.value })} />
+                      <input type="text" aria-label={`Address for winner ${i + 1}`} value={row.address} placeholder="G… or M…" className="mono" autoComplete="off" spellCheck={false} aria-invalid={shown(row, i, "address") ? true : undefined} aria-describedby={`a${row.key}-m`} onBlur={() => leave(row.key, "address")} onChange={(e) => update(row.key, { address: e.target.value })} />
                       <FieldMessage id={`a${row.key}-m`} error={shown(row, i, "address")} warning={warnings[i].address} />
                     </>
                   ) : (
                     <div className="row">
-                      <label className="muted small" htmlFor={`d${row.key}`}>Claim within</label>
+                      <label htmlFor={`d${row.key}`} style={{ fontWeight: 400 }}>They can claim it for</label>
                       <select id={`d${row.key}`} style={{ width: "auto" }} value={row.days} onChange={(e) => update(row.key, { days: Number(e.target.value) })}>
                         {CLAIM_DAYS.map((d) => <option key={d} value={d}>{d} {d === 1 ? "day" : "days"}</option>)}
                       </select>
@@ -269,23 +277,27 @@ export default function NewRunPage() {
                 ) : null}
               </div>
             ))}
-            <div className="row">
-              <button type="button" className="btn" onClick={() => setRows((rs) => [...rs, blank()])} disabled={rows.length >= MAX_WINNERS}>+ Add winner</button>
+            <div className="row" style={{ marginTop: 16 }}>
+              <button type="button" className="btn" onClick={() => setRows((rs) => [...rs, blank()])} disabled={rows.length >= MAX_WINNERS}>Add a winner</button>
               {rows.length >= MAX_WINNERS ? <span className="muted small">A run holds at most {MAX_WINNERS} winners.</span> : null}
             </div>
           </div>}
 
-          {importing && rows.every(untouched) ? null : <dl className="summary" aria-label="Summary">
-            <div><dt>Winners</dt><dd>{rows.length}{claims > 0 ? <span className="muted"> · {pluralize(claims, "claim link")}</span> : null}</dd></div>
-            <div><dt>Prizes</dt><dd className="num">{formatUsdCents(total)}{uncounted > 0 && total > 0n ? <span className="muted"> · {uncounted} without a valid amount</span> : null}</dd></div>
-            <div><dt>At today's price</dt><dd className="num">{estimate !== null ? `about ${formatXlmRounded(estimate)} XLM` : rate.load.state === "loading" ? "reading…" : "unavailable"}</dd></div>
-            <div><dt>Your wallet can spend</dt><dd className="num">{wallet.address === null ? "not connected" : funds?.state === "loading" ? "reading…" : funds?.state === "missing" ? "0 XLM" : spendable !== null ? `${formatXlmRounded(spendable)} XLM` : "unavailable"}</dd></div>
-          </dl>}
-          <p className="muted small">Saving pays nobody. You check the addresses next, and the price is read again when you pay.</p>
+          </div>
+        </section>
 
+        <section className="panel" aria-labelledby="save-h">
+          <div className="panel-head"><h2 id="save-h">Save the run</h2></div>
+          <div className="panel-body stack">
+          {importing && rows.every(untouched) ? null : <dl className="figures summary" aria-label="Summary">
+            <div><dt>Winners</dt><dd>{rows.length}{claims > 0 ? <span className="meta block">{claims} by claim link</span> : null}</dd></div>
+            <div><dt>Prizes</dt><dd>{formatUsdCents(total)}{uncounted > 0 && total > 0n ? <span className="meta block">{uncounted} more without a valid amount</span> : null}</dd></div>
+            <div><dt>At the price right now</dt><dd>{total === 0n ? <span className="muted">no amounts yet</span> : estimate !== null ? `about ${formatXlmRounded(estimate)} XLM` : <span className="muted">{rate.load.state === "loading" ? "reading…" : "unavailable"}</span>}</dd></div>
+            <div><dt>Your wallet can spend</dt><dd>{funds?.state === "missing" ? "0 XLM" : spendable !== null ? `${formatXlmRounded(spendable)} XLM` : <span className="muted">{wallet.address === null ? "no wallet connected" : funds?.state === "loading" ? "reading…" : "unavailable"}</span>}</dd></div>
+          </dl>}
           {wallet.address === null ? (
             <Notice tone="accent" title="Connect a wallet to save" action={<button type="button" className="btn" onClick={() => void wallet.connect()} disabled={wallet.busy}>{wallet.busy ? "Connecting…" : "Connect wallet"}</button>}>
-              Saving writes the run to testnet and is signed by your wallet. Works with Varial (formerly Freighter), Albedo, Hana and Rabet. Set the wallet to Testnet first. No extension? Choose Albedo, it runs in the browser.
+              Your wallet signs the run. Varial (formerly Freighter), Albedo, Hana and Rabet work; set the wallet to Testnet first. No extension? Albedo runs in the browser.
             </Notice>
           ) : funds?.state === "missing" ? (
             <Notice tone="warn" title="This wallet isn't on testnet yet" action={<GetTestXlm address={wallet.address} onFunded={refreshFunds} />}>
@@ -297,7 +309,7 @@ export default function NewRunPage() {
             <p className="muted small">Organizer wallet: <span className="mono">{wallet.address}</span></p>
           )}
           {wallet.error ? <p className="err" role="alert">{wallet.error}</p> : null}
-          <p className="muted small">Everything in a run is public and can't be deleted: its name, labels, amounts, addresses, your wallet's address, and when each prize was paid or claimed. Use nicknames, not real names.</p>
+          <p>Everything in a run is public and can't be deleted: its name, labels, amounts, addresses, your wallet's address, and when each prize was paid or claimed. Use nicknames, not real names.</p>
           {waiting === "this" ? (
             <Notice tone="warn" title="Waiting for the network">
               Your wallet signed this run. Keep this page open until it's saved, usually a few seconds{claims > 0 ? ": the claim links exist only here" : ""}.
@@ -320,8 +332,9 @@ export default function NewRunPage() {
               <span className="muted small">Claim links are shown once on the next page. Copy them there.</span>
             ) : null}
           </div>
-        </fieldset>
-      </section>
+          </div>
+        </section>
+      </fieldset>
     </div>
   );
 }

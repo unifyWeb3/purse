@@ -5,15 +5,13 @@ import type { Entry, Run } from "@purse/client";
 import { RunGate } from "../components/RunGate";
 import { MemoAttribution } from "../components/Memo";
 import { FixAddress } from "../components/FixAddress";
-import { Chip, Notice, RunSteps, TxLink, useTitle } from "../components/ui";
-import { BackLink } from "../components/ui";
+import { BackLink, Chip, DestinationText, Notice, RunSteps, TxLink, useTitle } from "../components/ui";
 import { useChecks } from "../hooks/useChecks";
 import { claimLinkFor } from "../lib/claimLinks";
 import { isReady, type CheckResult } from "../lib/readiness";
-import { formatCentsPlain, formatUsdCents, pluralize } from "../lib/format";
-import { destinationSummary } from "../lib/address";
+import { formatUsdCents, pluralize } from "../lib/format";
 import { runOrigin } from "../lib/client";
-import { entryStatus, destinationText } from "../lib/entryView";
+import { entryStatus } from "../lib/entryView";
 import { paymentState, pendingEntries } from "../lib/rounds";
 
 function resultChip(r: CheckResult | undefined) {
@@ -23,13 +21,16 @@ function resultChip(r: CheckResult | undefined) {
   return <Chip tone="warn">Could not check</Chip>;
 }
 
+const cents = (entries: Entry[]) => entries.reduce((sum, e) => sum + e.usdCents, 0n);
+const names = (entries: Entry[]) => `${entries.slice(0, 5).map((e) => e.label).join(", ")}${entries.length > 5 ? ` and ${entries.length - 5} more` : ""}`;
+
 export function readySummary(run: Run, results: Record<number, CheckResult>) {
   const pending = pendingEntries(run);
   const ready = pending.filter((e) => isReady(results[e.index]));
   const blocked = pending.filter((e) => results[e.index]?.status === "blocked");
   const errored = pending.filter((e) => results[e.index]?.status === "error");
   const checking = pending.filter((e) => !results[e.index] || results[e.index].status === "checking");
-  const readyCents = ready.reduce((sum, e) => sum + e.usdCents, 0n);
+  const readyCents = cents(ready);
   return { pending, ready, blocked, errored, checking, readyCents };
 }
 
@@ -47,22 +48,24 @@ function CheckView({ run, reload }: { run: Run; reload: () => void }) {
   return (
     <div className="stack-lg">
       <div className="row between">
-        <BackLink to="/">Runs</BackLink>
-        <span className="tag">{origin.label}</span>
+        <BackLink to="/">Front page</BackLink>
+        <span className="muted small">{origin.label}</span>
       </div>
       <div className="stack">
         <RunSteps current={2} />
-        <h1 className="big">Address check</h1>
-        <p className="muted">{run.name} · {pluralize(run.entries.length, "winner")} · {formatUsdCents(run.totalUsdCents)}</p>
+        <div>
+          <h1 className="big">Check the addresses</h1>
+          <p className="muted">{run.name}. {pluralize(run.entries.length, "winner")}, {formatUsdCents(run.totalUsdCents)}. Nothing is paid on this page.</p>
+        </div>
       </div>
 
       {state === "full" ? (
-        <Notice tone="accent" title="Every winner on this run has been processed" action={<Link to={`/r/${id}`} className="btn">Open receipt</Link>}>
-          There is nothing left to check or pay.
+        <Notice tone="accent" title="Nobody on this run is waiting to be paid" action={<Link to={`/r/${id}`} className="btn">Open receipt</Link>}>
+          Every prize is paid, or waiting for its winner to claim it.
         </Notice>
       ) : null}
       {state === "part" ? (
-        <Notice tone="accent" title={`Part paid — ${pluralize(run.receipts.length, "round")} done, ${sum.pending.length} still waiting`} action={<Link to={`/r/${id}`} className="btn">Open receipt</Link>}>
+        <Notice tone="accent" title={`Part paid: ${pluralize(run.receipts.length, "round")} done, ${pluralize(sum.pending.length, "winner")} still to be paid`} action={<Link to={`/r/${id}`} className="btn">Open receipt</Link>}>
           Winners that were already paid are not touched. Fix a blocked address below, then pay the ones still waiting in a new round.
         </Notice>
       ) : null}
@@ -72,10 +75,33 @@ function CheckView({ run, reload }: { run: Run; reload: () => void }) {
         </Notice>
       ) : null}
 
+      {sum.pending.length > 0 ? (
+        <section className="panel" aria-label="Result of the check">
+          <div className="panel-body row between" aria-live="polite">
+            <div>
+              {sum.checking.length > 0 ? (
+                <p>Checking {pluralize(sum.pending.length, "address", "addresses")} on testnet…</p>
+              ) : (
+                <>
+                  <p><strong>{sum.ready.length > 0 ? `${pluralize(sum.ready.length, "winner")} can be paid, ${formatUsdCents(sum.readyCents)}.` : "Nobody can be paid yet."}</strong></p>
+                  {sum.blocked.length > 0 ? <p>{sum.blocked.length} blocked, {formatUsdCents(cents(sum.blocked))}: {names(sum.blocked)}. Fix the address below, now or after paying the others.</p> : null}
+                  {sum.errored.length > 0 ? <p>{sum.errored.length} could not be checked, {formatUsdCents(cents(sum.errored))}, and won't be paid: {names(sum.errored)}. Check again.</p> : null}
+                </>
+              )}
+            </div>
+            {sum.ready.length > 0 && sum.checking.length === 0 ? (
+              <Link to={`/run/${id}/pay`} className="btn primary">
+                Pay {sum.ready.length} {sum.ready.length === 1 ? "winner" : "winners"} — {formatUsdCents(sum.readyCents)}
+              </Link>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
+
       <section className="panel" aria-labelledby="chk-h">
         <div className="panel-head row between">
-          <h2 id="chk-h">Who can be paid</h2>
-          <button type="button" className="btn small" onClick={() => recheck()} disabled={running || sum.pending.length === 0}>{running ? "Checking…" : "Re-run check"}</button>
+          <h2 id="chk-h">Winners</h2>
+          <button type="button" className="btn small" onClick={() => recheck()} disabled={running || sum.pending.length === 0}>{running ? "Checking…" : "Check again"}</button>
         </div>
         <div className="table-wrap">
           <table aria-label="Address check results" className="cards-narrow">
@@ -106,9 +132,11 @@ function CheckView({ run, reload }: { run: Run; reload: () => void }) {
 
       {claimEntries.length > 0 ? (
         <section className="panel" aria-labelledby="claim-h">
-          <div className="panel-head"><h2 id="claim-h">Claim links</h2></div>
+          <div className="panel-head">
+            <h2 id="claim-h">Claim links</h2>
+            <p className="muted">Anyone with a link can claim that prize. {claimEntries.some((e) => claimLinkFor(run.id, e)) ? "The links exist only in this browser tab, so save them before you close or reload it." : ""}</p>
+          </div>
           <div className="panel-body stack">
-            <p className="muted small">Anyone with this link can claim the prize. It exists only in this browser tab, so save it before you close or reload the page.</p>
             {claimEntries.map((e) => (
               <ClaimLinkRow key={e.index} run={run} entry={e} onReplaced={reload} />
             ))}
@@ -117,23 +145,6 @@ function CheckView({ run, reload }: { run: Run; reload: () => void }) {
         </section>
       ) : null}
 
-      {sum.pending.length > 0 ? (
-        <section className="row between" aria-live="polite">
-          <p>
-            {sum.checking.length > 0 ? "Checking…" : `${sum.ready.length} ready · ${sum.blocked.length} blocked`}
-            {sum.errored.length > 0 ? ` · ${sum.errored.length} could not be checked (not counted as ready)` : ""}
-          </p>
-          {sum.ready.length > 0 && sum.checking.length === 0 ? (
-            <Link to={`/run/${id}/pay`} className="btn primary">
-              Pay {sum.ready.length} {sum.ready.length === 1 ? "winner" : "winners"} — {formatUsdCents(sum.readyCents)}
-            </Link>
-          ) : (
-            <button type="button" className="btn primary" disabled>
-              {sum.checking.length > 0 ? "Checking…" : "No winners ready to pay"}
-            </button>
-          )}
-        </section>
-      ) : null}
     </div>
   );
 }
@@ -144,9 +155,9 @@ function FragmentRows({ run, entry, result, onRetry, onFixed }: { run: Run; entr
   return (
     <>
       <tr className="has-sub">
-        <td data-label="Winner">{entry.label}</td>
-        <td className="num" data-label="USD">{formatCentsPlain(entry.usdCents)}</td>
-        <td data-label="Where it goes"><span className="mono" title={destinationSummary(entry.destination)}>{destinationText(entry)}</span></td>
+        <td data-label="Winner" className="lead-cell">{entry.label}</td>
+        <td className="num usd" data-label="USD">{formatUsdCents(entry.usdCents)}</td>
+        <td data-label="Where it goes"><DestinationText entry={entry} /></td>
         <td data-label="Status">{done ? <Chip tone="muted">{`Already ${entryStatus(entry, true).label.toLowerCase()}`}</Chip> : resultChip(result)}</td>
       </tr>
       <tr className="sub">

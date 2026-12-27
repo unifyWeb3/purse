@@ -24,22 +24,26 @@ export function CheckReceipt({ run }: { run: Run }) {
       </div>
       <div className="panel-body stack">
         <p role="status">
-          <strong style={{ color: failed === 0 ? "var(--ok)" : "var(--bad)" }}>
+          <strong className={failed === 0 ? undefined : "err-text"}>
             {failed === 0 ? `All ${checks.length} checks pass.` : `${failed} of ${checks.length} checks fail.`}
           </strong>{" "}
           {altered
             ? `This copy gives ${firstWinner} 1 XLM too much. Only this page changed it; the contract's record is untouched.`
             : "Your browser just recomputed every number from what the contract stored."}
         </p>
-        <ul className="checks">
-          {checks.map((c) => (
-            <li key={c.label} style={c.ok ? undefined : { color: "var(--bad)" }}>
-              <span aria-hidden="true">{c.ok ? "✓" : "✗"}</span> <span className="sr-only">{c.ok ? "Pass: " : "Fail: "}</span>
-              {c.label}
-            </li>
-          ))}
-        </ul>
-        <p className="muted small">This checks the arithmetic and the limits. It can't tell you whether the price sources themselves were right.</p>
+        {/* Opened by hand, or by itself when something is wrong. */}
+        <details key={String(altered)} open={failed > 0}>
+          <summary>What was checked</summary>
+          <ul className="checks">
+            {checks.map((c) => (
+              <li key={c.label} className={c.ok ? undefined : "err-text"}>
+                <span aria-hidden="true">{c.ok ? "✓" : "✗"}</span>
+                <span><span className="sr-only">{c.ok ? "Pass: " : "Fail: "}</span>{c.label}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+        <p className="muted small">This proves the arithmetic and the limits. It can't tell you whether the price sources themselves were right.</p>
       </div>
     </section>
   );

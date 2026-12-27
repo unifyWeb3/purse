@@ -17,10 +17,10 @@ export function RunGate({ param, children }: { param: string | undefined; childr
   if (load.state === "error") {
     return (
       <div className="stack">
-      <h1 className="big">This run can't be shown right now</h1>
-      <Notice tone="bad" title="Could not load this run from testnet" action={<button type="button" className="btn" onClick={reload}>Retry</button>}>
-        Stellar testnet didn't answer. Try again in a moment.
-      </Notice>
+        <h1 className="big">Run {runId.toString()} can't be shown right now</h1>
+        <Notice tone="warn" title="Stellar testnet didn't answer" action={<button type="button" className="btn primary" onClick={reload}>Try again</button>}>
+          This says nothing about whether anyone was paid. The run is stored on the network and is unchanged.
+        </Notice>
       </div>
     );
   }
@@ -31,8 +31,8 @@ export function RunGate({ param, children }: { param: string | undefined; childr
 export function NoRun() {
   return (
     <div className="stack">
-      <h1 className="big">No run with this ID</h1>
-      <p className="muted">Check the link, or start from the <Link to="/">runs page</Link>.</p>
+      <h1 className="big">No run with this number</h1>
+      <p className="muted">Check the link, or start from the <Link to="/">front page</Link>.</p>
     </div>
   );
 }
