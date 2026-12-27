@@ -175,7 +175,7 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
   const partPaid = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (lastPaidTx) (done ? paidHeading : partPaid).current?.focus();
-  }, [done, lastPaidTx]);
+  }, [state, done, lastPaidTx]); // the result appears once the run has been read again
 
   if (done) {
     return (
