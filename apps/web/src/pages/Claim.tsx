@@ -26,7 +26,7 @@ function InvalidLink({ reason }: { reason?: string }) {
   return (
     <div className="claim-wrap stack">
       <h1 className="big">This claim link isn't valid</h1>
-      <p>{reason ?? "Ask the organizer to send the full link again. The part after # is needed to claim."}</p>
+      <p>{reason ?? "The part after # is missing or damaged, and it is needed to claim."} Ask the organizer to send you the full link again.</p>
     </div>
   );
 }
@@ -184,12 +184,12 @@ function ClaimPage() {
   const index = parseEntryIndexParam(entryIndex);
   const secret = parseClaimSecretFromHash(location.hash);
 
-  if (index === null) return <InvalidLink reason="This link doesn't point to a prize. Check that you have all of it." />;
+  if (index === null) return <InvalidLink reason="It doesn't point to a prize." />;
   return (
     <RunGate param={runId}>
       {(run, reload) => {
         const entry = run.entries[index];
-        if (!entry || entry.destination.kind !== "claim") return <InvalidLink reason="This link doesn't point to a claimable prize." />;
+        if (!entry || entry.destination.kind !== "claim") return <InvalidLink reason="It doesn't point to a prize that can be claimed." />;
         // Once claimed, the key in the link is spent, so the page works without it.
         if (entry.status === "claimed") return <ClaimView run={run} entry={entry} secret={null} reload={reload} />;
         if (!secret.ok) return <InvalidLink />;

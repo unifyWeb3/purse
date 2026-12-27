@@ -72,7 +72,7 @@ export function ContractLink({ id, label }: { id: string | null | undefined; lab
   if (!id) return <span className="muted">unavailable</span>;
   const text = label ?? shortAddress(id, 5, 4);
   return url ? (
-    <a className="mono" href={url} target="_blank" rel="noreferrer noopener" title={id}>
+    <a className="mono nowrap" href={url} target="_blank" rel="noreferrer noopener" title={id}>
       {text}
     </a>
   ) : (
@@ -82,7 +82,7 @@ export function ContractLink({ id, label }: { id: string | null | undefined; lab
 
 export function AccountLink({ address }: { address: string }) {
   const url = accountExplorerUrl(address);
-  return url ? <a className="mono" href={url} target="_blank" rel="noreferrer noopener" title={address}>{shortAddress(address)}</a> : <span className="mono">{shortAddress(address)}</span>;
+  return url ? <a className="mono nowrap" href={url} target="_blank" rel="noreferrer noopener" title={address}>{shortAddress(address)}</a> : <span className="mono">{shortAddress(address)}</span>;
 }
 
 export function CopyButton({ text, label = "Copy link", small = true }: { text: string | (() => string); label?: string; small?: boolean }) {
@@ -120,7 +120,7 @@ export function BackLink({ to, children }: { to: string; children: ReactNode }) 
 export function DestinationText({ entry }: { entry: Pick<Entry, "destination"> }) {
   if (entry.destination.kind === "claim") return <span>claim link</span>;
   const listed = isMemoRequiredAddress(entry.destination.address);
-  return <span>{listed ? "exchange address " : ""}<span className="mono" title={destinationSummary(entry.destination)}>{destinationText(entry)}</span></span>;
+  return <span>{listed ? "exchange address " : ""}<span className="mono nowrap" title={destinationSummary(entry.destination)}>{destinationText(entry)}</span></span>;
 }
 
 /** The page's title in the browser tab, history and screen readers. */

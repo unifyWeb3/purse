@@ -87,7 +87,7 @@ If a payment would take more than 1% above the amount on screen, it isn't sent t
 - One primary button per screen, for the step that moves the money or the task forward. It names the action and the amount: "Pay 3 winners — $100.00".
 - Everything else is secondary. Text links go somewhere; text buttons are for small side actions such as Cancel.
 - A disabled button always has a reason in words next to it.
-- On phones, everything that can be pressed is at least 44 px high.
+- On phones, everything that can be pressed is at least 44 px high, except a link inside a sentence.
 
 ## Status
 

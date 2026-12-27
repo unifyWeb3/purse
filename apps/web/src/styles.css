@@ -117,6 +117,7 @@ p.caution { font-size: 16px; line-height: 24px; }
 .btn:disabled, .btn.primary:disabled { background: #e1e4de; border-color: #e1e4de; color: var(--muted); cursor: not-allowed; }
 .btn.link { background: none; border: none; padding: 0; min-height: 32px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .btn.link:hover:not(:disabled) { background: none; box-shadow: none; text-decoration-thickness: 2px; }
+p > .btn.link { display: inline; min-height: 0; line-height: inherit; }
 .btn.on-band { background: transparent; }
 .btn.on-band:hover:not(:disabled) { background: #ffffff40; }
 
@@ -270,7 +271,7 @@ details > summary + * { margin-top: var(--s3); }
   .big { font-size: 24px; line-height: 30px; }
   .section { margin-top: var(--s7) !important; }
   .btn, .btn.small { min-height: 44px; }
-  .btn.link, details > summary, .footer a, .back { min-height: 44px; }
+  .btn.link:not(p > *), details > summary, .footer a, .back { min-height: 44px; }
   .footer a { display: inline-flex; align-items: center; }
   .radios label { min-height: 44px; }
   .wide-only { display: none; }

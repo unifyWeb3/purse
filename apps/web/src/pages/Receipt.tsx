@@ -30,7 +30,7 @@ function Received({ entry }: { entry: Entry }) {
   if (d.kind === "wallet") return <AccountLink address={d.address} />;
   if (d.kind === "muxed") {
     const m = muxedString(d);
-    return <span className="mono" title={m ?? d.address}>{shortAddress(m ?? d.address)} <span className="muted">→ {shortAddress(d.address)}</span></span>;
+    return <span className="mono" title={m ?? d.address}><span className="nowrap">{shortAddress(m ?? d.address)}</span> <span className="muted nowrap">→ {shortAddress(d.address)}</span></span>;
   }
   if (entry.status === "claimed" && entry.claimTo) return <span>claimed to <ContractLink id={entry.claimTo} /></span>;
   if (entry.status === "reclaimed") return <span className="muted">returned to the organizer</span>;

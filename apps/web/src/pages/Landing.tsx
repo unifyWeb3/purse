@@ -5,7 +5,7 @@ import { limitsSentence, LivePrices } from "../components/Oracle";
 import { NotLive, TryDemoButton } from "../components/Layout";
 import { RunSlip } from "../components/RunSlip";
 import { YourRuns } from "../components/YourRuns";
-import { SkeletonRows, useTitle } from "../components/ui";
+import { Notice, SkeletonRows, useTitle } from "../components/ui";
 
 export default function Landing() {
   useTitle("Dollar-priced prizes, paid in XLM");
@@ -84,16 +84,10 @@ function ExampleReceipt() {
       </div>
     );
   }
+  if (load.state === "loading") return <div className="slip"><SkeletonRows rows={12} /></div>;
   return (
-    <div className="slip">
-      {load.state === "loading" ? (
-        <SkeletonRows rows={8} />
-      ) : (
-        <div className="stack">
-          <p>The example receipt couldn't be read from testnet.</p>
-          <button type="button" className="btn" onClick={reload}>Retry</button>
-        </div>
-      )}
-    </div>
+    <Notice tone="warn" title="The example receipt couldn't be read" action={<button type="button" className="btn" onClick={reload}>Try again</button>}>
+      Stellar testnet didn't answer.
+    </Notice>
   );
 }
