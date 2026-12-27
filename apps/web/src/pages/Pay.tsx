@@ -1,5 +1,5 @@
 import { MAX_WINNERS_PER_ROUND } from "../constants";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import type { Entry, Run } from "@purse/client";
 import { RunGate } from "../components/RunGate";
@@ -15,7 +15,9 @@ import { useWallet } from "../hooks/useWallet";
 import { createSignedPurseClient, getPurseClient, isDeploymentUnavailable } from "../lib/client";
 import { DemoApiError, payDemoRun } from "../lib/demoApi";
 import { ClaimLinkActions } from "../components/ClaimLinkActions";
-import { createWalletSigner, describeWalletError } from "../lib/wallet";
+import { createWalletSigner, describeSendProblem, type WalletSigner } from "../lib/wallet";
+import { waitForEffect } from "../lib/settle";
+import { GetTestXlm } from "../components/GetTestXlm";
 import { recordPayTx, recordRefusalTx } from "../lib/txstore";
 import { useRunTxs } from "../hooks/useRunTxs";
 import { formatCentsPlain, formatRate, formatUsdCents, formatXlm, pluralize, quoteStroops } from "../lib/format";
@@ -38,6 +40,13 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
   const sum = readySummary(run, results);
 
   const [paying, setPaying] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [unfunded, setUnfunded] = useState(false);
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => { gone.current = true; };
+  }, []);
   const [error, setError] = useState<string | null>(null);
   const [lastRefusalTx, setLastRefusalTx] = useState<string | null>(null);
   const [linksSaved, setLinksSaved] = useState(false);
@@ -57,6 +66,8 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
   async function pay() {
     setPaying(true);
     setError(null);
+    setUnfunded(false);
+    let signer: WalletSigner | null = null;
     const indices = thisRound.map((e) => e.index);
     try {
       let txHash: string;
@@ -74,7 +85,8 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
           reload();
           return;
         }
-        const client = createSignedPurseClient(await createWalletSigner(address));
+        signer = await createWalletSigner(address);
+        const client = createSignedPurseClient(signer);
         const res = await client.payRun({ organizer: address, runId: run.id, entryIndices: indices });
         txHash = res.txHash;
         refused = res.outcome.status === "refused";
@@ -85,6 +97,7 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
       } else {
         recordPayTx(run.id, txHash);
         setLastPaidTx(txHash);
+        setLinksSaved(false); // the next round has its own links to save
       }
       reload();
       rate.refresh();
@@ -92,9 +105,31 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
     } catch (e) {
       if (e instanceof DemoApiError) setError(e.message);
       else if (isDeploymentUnavailable(e)) setError("Purse isn't live on testnet yet.");
-      else setError(describeWalletError(e, "sign"));
+      else {
+        const problem = describeSendProblem(e, signer?.signed ?? false, "paid");
+        if (problem.kind !== "unknown") {
+          setError(problem.message);
+          setUnfunded(problem.kind === "no-account");
+          return;
+        }
+        setConfirming(true);
+        const settled = await waitForEffect(
+          async () => {
+            const latest = await getPurseClient().getRun(run.id);
+            if (!latest) return null;
+            if (indices.every((i) => latest.entries[i]?.status !== "pending")) return "paid";
+            return latest.refusals.length > run.refusals.length ? "refused" : null;
+          },
+          { stop: () => gone.current },
+        );
+        if (gone.current) return;
+        if (settled === null) setError("The network never accepted this payment, so nothing was paid. You can pay again.");
+        setLinksSaved(false);
+        reload();
+      }
     } finally {
       setPaying(false);
+      setConfirming(false);
     }
   }
 
@@ -228,7 +263,12 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
               </label>
             </Notice>
           ) : null}
-          {error ? <Notice tone="bad" title="Payment didn't go through">{error}</Notice> : null}
+          {confirming ? (
+            <Notice tone="warn" title="Checking whether the payment went through">
+              The network was slow to answer. Keep this page open: it shows the result as soon as it's certain, at most 6 minutes from now. No winner can be paid twice in a run.
+            </Notice>
+          ) : null}
+          {error ? <Notice tone="bad" title="Payment didn't go through" action={unfunded && wallet.address ? <GetTestXlm address={wallet.address} onFunded={() => { setError(null); setUnfunded(false); }} /> : undefined}>{error}</Notice> : null}
           <div className="row between" aria-live="polite">
             <p>
               {sum.checking.length > 0 ? "Checking addresses…" : `${pluralize(sum.ready.length, "winner")} ready · ${sum.blocked.length} blocked${sum.errored.length ? ` · ${sum.errored.length} not checked` : ""}`}
@@ -239,7 +279,7 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
               </Link>
             ) : (
             <button type="button" className="btn primary" disabled={!canPay} onClick={pay}>
-              {paying ? "Waiting for confirmation…" : sum.checking.length > 0 ? "Checking addresses…" : `Pay ${thisRound.length} ${thisRound.length === 1 ? "winner" : "winners"} — ${formatUsdCents(thisRoundCents)}`}
+              {confirming ? "Checking…" : paying ? "Waiting for confirmation…" : sum.checking.length > 0 ? "Checking addresses…" : `Pay ${thisRound.length} ${thisRound.length === 1 ? "winner" : "winners"} — ${formatUsdCents(thisRoundCents)}`}
             </button>
             )}
           </div>

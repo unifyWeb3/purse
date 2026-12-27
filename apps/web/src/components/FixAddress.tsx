@@ -8,7 +8,7 @@ import { parseAddressInput } from "../lib/address";
 import { createSignedPurseClient, isDeploymentUnavailable } from "../lib/client";
 import { DemoApiError, fixDemoAddress } from "../lib/demoApi";
 import { checkDestination } from "../lib/readiness";
-import { createWalletSigner, describeWalletError } from "../lib/wallet";
+import { createWalletSigner, describeSendProblem, problemText, type WalletSigner } from "../lib/wallet";
 
 /**
  * Inline "Fix address" control for a Blocked (or could-not-check) winner.
@@ -34,6 +34,7 @@ export function FixAddress({ run, entry, onFixed }: { run: Run; entry: Entry; on
       return;
     }
     setBusy("checking");
+    let signer: WalletSigner | null = null;
     try {
       const check = await checkDestination(
         { destination: parsed.destination, label: entry.label, deadline: 0 },
@@ -62,7 +63,8 @@ export function FixAddress({ run, entry, onFixed }: { run: Run; entry: Entry; on
           setError("Connect the wallet that created this run to change an address.");
           return;
         }
-        const client = createSignedPurseClient(await createWalletSigner(address));
+        signer = await createWalletSigner(address);
+        const client = createSignedPurseClient(signer);
         txHash = (await client.setDestination({ organizer: address, runId: run.id, entryIndex: entry.index, destination: parsed.destination })).txHash;
       }
       setOpen(false);
@@ -72,7 +74,7 @@ export function FixAddress({ run, entry, onFixed }: { run: Run; entry: Entry; on
     } catch (e) {
       if (e instanceof DemoApiError) setError(e.message);
       else if (isDeploymentUnavailable(e)) setError("Purse isn't live on testnet yet.");
-      else setError(describeWalletError(e, "sign").replace("nothing was paid", "nothing was changed"));
+      else setError(problemText(describeSendProblem(e, signer?.signed ?? false, "changed")));
     } finally {
       setBusy(null);
     }

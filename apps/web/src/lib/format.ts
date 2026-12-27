@@ -45,7 +45,12 @@ export type ParseUsdResult =
  * two decimals, greater than zero, no invented rounding.
  */
 export function parseUsdToCents(input: string): ParseUsdResult {
-  const cleaned = input.trim().replace(/[$,\s]/g, "");
+  const typed = input.trim().replace(/^(-?)\$\s*/, "$1");
+  // "12,50" means 12.50 in much of the world, so a comma is only read as a thousands mark.
+  if (typed.includes(",") && !/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(typed)) {
+    return { ok: false, error: "Use a dot for cents, like 1,250.00" };
+  }
+  const cleaned = typed.replace(/,/g, "");
   if (cleaned === "") {
     return { ok: false, error: "Enter an amount greater than $0.00" };
   }

@@ -7,7 +7,7 @@ import { claimPubkeyHexForSecret } from "../lib/claim";
 import { createSignedPurseClient } from "../lib/client";
 import { isDemoRun } from "../lib/demoRuns";
 import { formatUsdCents } from "../lib/format";
-import { createWalletSigner, describeWalletError } from "../lib/wallet";
+import { createWalletSigner, describeSendProblem, problemText, type WalletSigner } from "../lib/wallet";
 import { CopyButton } from "./ui";
 
 const DAY = 86_400;
@@ -35,12 +35,16 @@ export function ClaimLinkRow({ run, entry, onReplaced }: { run: Run; entry: Entr
   async function replace() {
     setBusy(true);
     setError(null);
+    let signer: WalletSigner | null = null;
+    let fresh: string | null = null;
     try {
       const address = wallet.address ?? (await wallet.connect());
       if (address !== run.organizer) return setError("Connect the wallet that created this run.");
       const secret = Keypair.random().secret();
       const now = Math.floor(Date.now() / 1000);
-      const client = createSignedPurseClient(await createWalletSigner(address));
+      signer = await createWalletSigner(address);
+      const client = createSignedPurseClient(signer);
+      fresh = buildClaimLink(run.id, entry.index, secret);
       await client.setDestination({
         organizer: address,
         runId: run.id,
@@ -48,10 +52,13 @@ export function ClaimLinkRow({ run, entry, onReplaced }: { run: Run; entry: Entr
         destination: { kind: "claim", pubkeyHex: claimPubkeyHexForSecret(secret) },
         deadline: entry.deadline > now + DAY ? entry.deadline : now + 7 * DAY,
       });
-      rememberClaimLink(run.id, entry.index, buildClaimLink(run.id, entry.index, secret));
+      rememberClaimLink(run.id, entry.index, fresh);
       onReplaced();
     } catch (e) {
-      setError(describeWalletError(e, "sign").replace("nothing was paid", "nothing was changed"));
+      const problem = describeSendProblem(e, signer?.signed ?? false, "changed");
+      // Keep the new link in case it did go through: it shows up here once the contract has its key.
+      if (problem.kind === "unknown" && fresh) rememberClaimLink(run.id, entry.index, fresh);
+      setError(problemText(problem));
     } finally {
       setBusy(false);
     }

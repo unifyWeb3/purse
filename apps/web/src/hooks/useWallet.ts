@@ -22,7 +22,7 @@ export async function connect(): Promise<string | null> {
     address = res.address;
     return address;
   } catch (e) {
-    error = describeWalletError(e, "connect");
+    error = describeWalletError(e);
     return null;
   } finally {
     busy = false;

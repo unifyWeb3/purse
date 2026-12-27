@@ -65,6 +65,11 @@ describe("USD input parsing", () => {
       expect(parseUsdToCents(bad).ok).toBe(false);
     }
   });
+  it("never reads a decimal comma as a thousands mark", () => {
+    for (const bad of ["12,50", "1,2", "1.250,00", "1,25", "12,5000", ",500", "1 250"]) expect(parseUsdToCents(bad).ok, bad).toBe(false);
+    expect(parseUsdToCents("1,250")).toEqual({ ok: true, cents: 125_000n });
+    expect(parseUsdToCents("$ 1,234,567.89")).toEqual({ ok: true, cents: 123_456_789n });
+  });
 });
 
 describe("USD cents → stroops (bigint, floor)", () => {

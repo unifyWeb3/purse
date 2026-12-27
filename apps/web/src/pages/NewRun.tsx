@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Keypair } from "@stellar/stellar-sdk";
 import type { NewEntry } from "@purse/client";
@@ -9,9 +9,11 @@ import { NotLive } from "../components/Layout";
 import { useWallet } from "../hooks/useWallet";
 import { isDeploymentReady } from "../deployment";
 import { parseAddressInput } from "../lib/address";
-import { createSignedPurseClient } from "../lib/client";
+import { createSignedPurseClient, getPurseClient } from "../lib/client";
 import { formatUsdCents, parseUsdToCents, pluralize } from "../lib/format";
-import { createWalletSigner, describeWalletError } from "../lib/wallet";
+import { createWalletSigner, describeSendProblem, type SendProblem, type WalletSigner } from "../lib/wallet";
+import { findCreatedRun, waitForEffect } from "../lib/settle";
+import { GetTestXlm } from "../components/GetTestXlm";
 import { recordRunTx } from "../lib/txstore";
 
 interface Row {
@@ -75,7 +77,13 @@ export default function NewRunPage() {
   const [errors, setErrors] = useState<Record<number, RowErrors>>({});
   const [nameError, setNameError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [saveError, setSaveError] = useState<Pick<SendProblem, "message"> & { kind?: SendProblem["kind"] } | null>(null);
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => { gone.current = true; };
+  }, []);
 
   const liveTotal = rows.reduce((sum, r) => {
     const p = parseUsdToCents(r.usd);
@@ -97,21 +105,43 @@ export default function NewRunPage() {
     if (nameProblem || Object.keys(v.errors).length > 0 || v.entries.length === 0) return;
 
     setSaving(true);
+    let signer: WalletSigner | null = null;
+    const open = (runId: bigint) => {
+      v.secrets.forEach((secret, index) => rememberClaimLink(runId, index, buildClaimLink(runId, index, secret)));
+      navigate(`/run/${runId.toString()}/check`);
+    };
     try {
       const address = wallet.address ?? (await wallet.connect());
       if (!address) {
-        setSaveError("Connect a wallet to save the run — it signs and pays the network fee.");
+        setSaveError({ message: "Connect a wallet to save the run. It signs and pays the network fee." });
         return;
       }
-      const client = createSignedPurseClient(await createWalletSigner(address));
-      const { runId, txHash } = await client.createRun({ organizer: address, name: trimmed, entries: v.entries });
-      recordRunTx(runId, txHash);
-      v.secrets.forEach((secret, index) => rememberClaimLink(runId, index, buildClaimLink(runId, index, secret)));
-      navigate(`/run/${runId.toString()}/check`);
-    } catch (e) {
-      setSaveError(describeWalletError(e, "sign").replace("paid", "saved"));
+      const reader = getPurseClient();
+      let from: bigint;
+      try {
+        from = (await reader.getConfig()).nextRunId;
+      } catch {
+        setSaveError({ message: "Can't reach Stellar testnet right now, so nothing was saved. Try again in a moment." });
+        return;
+      }
+      try {
+        signer = await createWalletSigner(address);
+        const { runId, txHash } = await createSignedPurseClient(signer).createRun({ organizer: address, name: trimmed, entries: v.entries });
+        recordRunTx(runId, txHash);
+        open(runId);
+      } catch (e) {
+        const problem = describeSendProblem(e, signer?.signed ?? false, "saved");
+        if (problem.kind !== "unknown") return setSaveError(problem);
+        // It may still go through. Saving again could make the same run twice, so find out first.
+        setConfirming(true);
+        const runId = await waitForEffect(() => findCreatedRun(reader, from, address, trimmed, v.entries), { stop: () => gone.current });
+        if (gone.current) return;
+        if (runId !== null) open(runId);
+        else setSaveError({ message: "The network never accepted this run, so nothing was saved. You can save it again." });
+      }
     } finally {
       setSaving(false);
+      setConfirming(false);
     }
   }
 
@@ -194,9 +224,18 @@ export default function NewRunPage() {
             <p className="muted small">Organizer wallet: <span className="mono">{wallet.address}</span></p>
           )}
           {wallet.error ? <p className="err" role="alert">{wallet.error}</p> : null}
-          {saveError ? <Notice tone="bad" title="Run not saved">{saveError}</Notice> : null}
+          {confirming ? (
+            <Notice tone="warn" title="Checking whether the run was saved">
+              The network was slow to answer. Keep this page open: it opens the run as soon as it appears, or tells you it's safe to save again. This takes at most 6 minutes.
+            </Notice>
+          ) : null}
+          {saveError ? (
+            <Notice tone="bad" title="Run not saved" action={saveError.kind === "no-account" && wallet.address ? <GetTestXlm address={wallet.address} onFunded={() => setSaveError(null)} /> : undefined}>
+              {saveError.message}
+            </Notice>
+          ) : null}
           <div className="row">
-            <button type="button" className="btn primary" onClick={save} disabled={saving}>{saving ? "Saving…" : "Save run"}</button>
+            <button type="button" className="btn primary" onClick={save} disabled={saving}>{confirming ? "Checking…" : saving ? "Saving…" : "Save run"}</button>
             <span className="muted small">Claim links are shown once on the next page — copy them there.</span>
           </div>
         </div>

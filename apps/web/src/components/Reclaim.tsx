@@ -3,7 +3,7 @@ import type { Entry, Run } from "@purse/client";
 import { isDemoRun } from "../lib/demoRuns";
 import { createSignedPurseClient } from "../lib/client";
 import { DemoApiError, reclaimDemoRun } from "../lib/demoApi";
-import { createWalletSigner, describeWalletError } from "../lib/wallet";
+import { createWalletSigner, describeSendProblem, problemText, type WalletSigner } from "../lib/wallet";
 import { recordReclaimTx } from "../lib/txstore";
 import { useWallet } from "../hooks/useWallet";
 
@@ -17,6 +17,7 @@ export function ReclaimButton({ run, entry, onDone }: { run: Run; entry: Entry; 
   async function reclaim() {
     setBusy(true);
     setError(null);
+    let signer: WalletSigner | null = null;
     try {
       if (isDemo) {
         const res = await reclaimDemoRun(run.id, entry.index);
@@ -29,13 +30,14 @@ export function ReclaimButton({ run, entry, onDone }: { run: Run; entry: Entry; 
           setBusy(false);
           return;
         }
-        const client = createSignedPurseClient(await createWalletSigner(address));
+        signer = await createWalletSigner(address);
+        const client = createSignedPurseClient(signer);
         const res = await client.reclaim({ organizer: address, runId: run.id, entryIndex: entry.index });
         recordReclaimTx(run.id, entry.index, res.txHash);
       }
       onDone();
     } catch (e) {
-      setError(e instanceof DemoApiError ? e.message : e instanceof Error && e.message === "connect" ? "Wallet connection was cancelled." : describeWalletError(e, "sign").replace("nothing was paid", "nothing was reclaimed"));
+      setError(e instanceof DemoApiError ? e.message : e instanceof Error && e.message === "connect" ? "Wallet connection was cancelled." : problemText(describeSendProblem(e, signer?.signed ?? false, "changed")));
     } finally {
       setBusy(false);
     }
