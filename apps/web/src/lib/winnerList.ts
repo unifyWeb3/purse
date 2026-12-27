@@ -72,6 +72,12 @@ function headingProblem(headings: string[], rows: string[][]): string | null {
   if (labels.length > 0) steps.push(`${rename(labels, "label")}. Labels are public, so use nicknames.`);
   if (amounts.length > 0) steps.push(`${rename(amounts, "usd")}, but only if the amounts are in US dollars. If they are in XLM or anything else, convert them first.`);
   if (address.length > 0) steps.push(`${rename(address, "address")}.`);
+  // An address column by name may be empty while the addresses sit in another one.
+  const misplaced = unknown.filter((c) => c.holdsAddresses).map((c) => c.name);
+  if (misplaced.length > 0) {
+    unknown = unknown.filter((c) => !c.holdsAddresses);
+    steps.push(`There are Stellar addresses in ${quote(misplaced)}. Keep only the column with the winners' addresses and name it address.`);
+  }
   if (unknown.length > 0) steps.push(`Delete these columns: ${quote(unknown.map((c) => c.name))}. First make sure none of them says the amounts are in another currency.`);
   for (const k of COLUMNS) {
     const same = headings.filter((_, i) => kinds[i] === k);
@@ -168,14 +174,15 @@ export function parseWinnerList(input: string): ParsedList {
     if (ADDRESS_LIKE.test(label)) return stop(`${place} has an address in the label column.`);
     // Team A,1,250 is one thousand two hundred and fifty split in two, not one dollar.
     if (/^[$\d.,\s]+$/.test(address)) return stop(`${place} has a number in the address column. If an amount has a comma, write 1250.00 or put it in quotes.`);
-    // Words where the amount goes: a second heading, so what follows may be in another currency.
-    if (usd !== "" && !/\d/.test(usd)) return stop(`${place} has "${usd}" where the amount goes. If a second list starts there, add one list at a time. Every amount must be a number in US dollars.`);
+    // Words or another currency's sign where the amount goes: "50 XLM", or a second heading.
+    // Marking the row would invite someone to strip the word and pay 50 dollars.
+    if (/[^\d\s$.,;:'()+-]/.test(usd)) return stop(`${place} has "${usd}" where the amount goes. Every amount must be only a number, in US dollars: convert it first if it is in anything else. If a second list starts there, add one list at a time.`);
     if (address === "") {
-      const byHand = "Remove that line and check the list again. If it is a winner, add them by hand.";
+      const byHand = "If that line says the amounts are not in US dollars, convert them first. Then remove it and check the list again. If it is a winner, change the label or add them by hand.";
       if (usd === "") return stop(`${place}, "${label}", has no amount and no address. ${byHand}`);
       if (label === "" || TOTAL.test(label)) return stop(`${place} looks like a total, not a winner. ${byHand}`);
       if (TITLE.test(label)) return stop(`${place}, "${label}", looks like a title, not a winner. ${byHand}`);
-      if (/^(19|20)\d\d$/.test(usd)) return stop(`${place}, "${label}": ${usd} looks like a year. If it is a title, remove the line. If the prize is ${usd} dollars, write ${usd}.00.`);
+      if (/^(19|20)\d\d$/.test(usd)) return stop(`${place}, "${label}": ${usd} looks like a year. If it is a title, make sure all amounts are in US dollars and remove the line. If the prize is ${usd} dollars, write ${usd}.00.`);
     }
     winners.push({ label, usd, address, mode: address === "" ? "claim" : "address" });
   }

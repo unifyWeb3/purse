@@ -32,7 +32,7 @@ Text contrast is at least 4.5:1. Field borders and focus rings are at least 3:1.
 
 - One column up to 1180 px wide, with 16 px side margins. Claim and other single-task pages stop at 640 px.
 - Below 760 px, form rows stack. Below 600 px, winner tables become cards: nobody scrolls sideways to see an amount or a status.
-- Every page starts with a way back, the four steps on the organizer's three pages, one `h1`, then one line saying what the page is for.
+- Pages start with a way back (except the landing page and the winner's claim page, where there is nothing to go back to), the four steps on the organizer's three pages, one `h1`, then one line saying what the page is for.
 - The landing page puts its main action right under the promise, above prices and tables, also on a phone.
 - On phones the header scrolls away and is one row high.
 
@@ -55,14 +55,14 @@ Text contrast is at least 4.5:1. Field borders and focus rings are at least 3:1.
 ## Buttons
 
 - One primary button per screen, for the step that moves the money or the task forward. It names the action and the amount: "Pay 3 winners — $300.00".
-- Everything else is secondary. Text links are for going somewhere, not for doing something.
+- Everything else is secondary. Text links go somewhere; text buttons are for small side actions such as Cancel.
 - A disabled button always has a reason in words next to it.
 - On phones, buttons and fields are at least 44 px high, text buttons at least 32 px.
 - While a list is being imported, its next step is the primary button and Save steps back.
 
 ## Status
 
-A status is a coloured mark plus a word, never colour alone. The words are the same everywhere:
+A status is a coloured mark plus a word, never colour alone. The words mean the same everywhere. The pay page adds what follows from them, as in "Not paid (blocked)":
 
 | Word | Meaning | Tone |
 | --- | --- | --- |

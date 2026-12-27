@@ -82,16 +82,20 @@ describe("parseWinnerList", () => {
     }
     expect(error(`Full name,Prize,Stellar wallet address\nA,50,${G}`)).toBe('The list needs exactly three columns: label, usd and address. Rename "Full name" to label. Labels are public, so use nicknames. Rename "Prize" to usd, but only if the amounts are in US dollars. If they are in XLM or anything else, convert them first. Rename "Stellar wallet address" to address.');
     expect(error(`Name,USD,Wallet A,Wallet B\nA,50,${G},${G}`)).toContain('Rename the right one of "Wallet A", "Wallet B" to address and delete the rest.');
+    // The column with the right name is empty and the addresses sit in another one.
+    const blank = error(`Name,USD,Wallet,Your Stellar address\nA,50,,${G}`);
+    expect(blank).toContain('There are Stellar addresses in "Your Stellar address". Keep only the column with the winners\' addresses and name it address.');
+    expect(blank).not.toMatch(/Delete/);
     expect(error("Name,USD,Email address\nA,50,a@b.c")).toMatch(/Delete these columns: "Email address".*Add an address column/);
   });
 
   // Regression: a second list below the first, in XLM, showed 433 XLM as $433.00.
   it("stops where a second list starts", () => {
-    for (const h of ["Team,Amount (XLM),Wallet", "label,usd,address", "Nom,Montant,Adresse"]) expect(error(`${HEAD}A,50,${G}\n${h}\nB,433,${G}`), h).toMatch(/Winner 2 has ".+" where the amount goes. If a second list starts there/);
+    for (const h of ["Team,Amount (XLM),Wallet", "label,usd,address", "Nom,Montant,Adresse"]) expect(error(`${HEAD}A,50,${G}\n${h}\nB,433,${G}`), h).toMatch(/Winner 2 has ".+" where the amount goes.*If a second list starts there, add one list at a time/);
   });
 
   it("never takes a title below the heading for a winner either", () => {
-    for (const t of ["Payout in XLM,2026", "Payout in XLM,2026,", "Prizes,500", "Winners in NGN,1000"]) expect(error(`${HEAD}${t}\nA,50,${G}`), t).toMatch(/Winner 1, ".+", looks like a title/);
+    for (const t of ["Payout in XLM,2026", "Payout in XLM,2026,", "Prizes,500", "Winners in NGN,1000"]) expect(error(`${HEAD}${t}\nA,50,${G}`), t).toMatch(/Winner 1, ".+", looks like a title.*not in US dollars, convert them first/);
     expect(error(`${HEAD}Spring Hackathon,2026\nA,50,`)).toMatch(/2026 looks like a year.*write 2026.00/);
     expect(error(`${HEAD}Second place\nA,50,`)).toMatch(/has no amount and no address/);
     expect(winners(`${HEAD}Team A,2026.00\nTeam B,2026,${G}`)).toHaveLength(2);
@@ -123,10 +127,11 @@ describe("parseWinnerList", () => {
     expect(error(`${HEAD}Team A,1,250`)).toMatch(/number in the address column/);
     expect(error(`${HEAD}Team A,1,250,`)).toMatch(/number in the address column/);
     expect(error(`${HEAD}${G},50,`)).toMatch(/address in the label column/);
-    // usd and address swapped, or a unit in the cell: imported as typed, refused on its row
-    const swapped = winners(`${HEAD}A,${G},50 XLM`);
-    expect(winnerErrors(swapped[0])).toMatchObject({ usd: expect.any(String), address: expect.any(String) });
-    expect(winnerErrors(winners(`${HEAD}A,50 XLM,${G}`)[0]).usd).toBeDefined();
+    expect(error(`${HEAD}A,${G},50`)).toMatch(/number in the address column/);
+    expect(error(`${HEAD}A,${G},`)).toMatch(/where the amount goes/);
+    for (const usd of ["50 XLM", "XLM 50", "€50", "50 USDC", "₦500", "A$50", "50%", "fifty", "Prize 2026 (XLM)"]) {
+      expect(error(`${HEAD}A,${usd},${G}`), usd).toContain(`has "${usd}" where the amount goes. Every amount must be only a number, in US dollars: convert it first`);
+    }
     expect(winners("usd,label,address\n50,2026,")).toEqual([winner({ label: "2026", usd: "50", mode: "claim", address: "" })]);
   });
 
@@ -159,13 +164,13 @@ describe("parseWinnerList", () => {
   });
 
   it("accepts nothing without a complete heading, and leaves nothing out of what it accepts", () => {
-    // 20,000 random grids of headings, amounts, currencies, titles, addresses and blanks.
+    // 40,000 random grids of headings, amounts, currencies, titles, addresses and blanks.
     const kinds: Record<string, "label" | "usd" | "address"> = { label: "label", Team: "label", usd: "usd", "Prize (USD)": "usd", address: "address", Wallet: "address" };
     const cells = ["", "", "A", "50", "2026", "250", "1,250", "XLM", "NGN", "$20", "50 EUR", "Payout in XLM", G, G.slice(0, 40), "Amount", "Currency", "Asset", "Total", "%", ...Object.keys(kinds)];
     let seed = 7;
     const pick = (n: number) => (seed = (seed * 48_271) % 2_147_483_647) % n;
     let accepted = 0;
-    for (let round = 0; round < 20_000; round++) {
+    for (let round = 0; round < 40_000; round++) {
       const width = 1 + pick(5);
       const grid = Array.from({ length: 1 + pick(4) }, () => Array.from({ length: width }, () => cells[pick(cells.length)]));
       if (pick(2) === 0) grid.unshift(["label", "usd", "address"]);

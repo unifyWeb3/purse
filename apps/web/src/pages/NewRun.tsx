@@ -110,20 +110,14 @@ export default function NewRunPage() {
     setSaveError(null); // "not added yet" stops being true once it is added or cancelled
   }
 
-  function addList({ winners, claims: claimCount }: { winners: WinnerInput[]; claims: number }): string | null {
+  function addList({ winners }: { winners: WinnerInput[] }): string | null {
     const kept = rows.filter((r) => !untouched(r));
     if (kept.length + winners.length > MAX_WINNERS) return `That would make ${kept.length + winners.length} winners. A run holds at most ${MAX_WINNERS}.`;
     const added = winners.map((w): Row => ({ ...blank(), ...w }));
-    const wrong = added.filter((r) => hasIssues(winnerErrors(r))).length;
     setRows([...kept, ...added]);
     setLeft((s) => new Set([...s, ...added.flatMap((r) => [`${r.key}.label`, `${r.key}.usd`, `${r.key}.address`])]));
-    setImported(
-      [
-        `${pluralize(added.length, "winner")} added.`,
-        claimCount > 0 ? `${claimCount} ${claimCount === 1 ? "has" : "have"} no address and will get a claim link.` : "",
-        wrong > 0 ? `${wrong} ${wrong === 1 ? "needs" : "need"} fixing below.` : "",
-      ].filter(Boolean).join(" "),
-    );
+    // Only what stays true while the rows are edited; the rows and the summary say the rest.
+    setImported(`${pluralize(added.length, "winner")} added.`);
     return null;
   }
 
