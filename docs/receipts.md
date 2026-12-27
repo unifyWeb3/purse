@@ -43,7 +43,7 @@ Fees charged on testnet, in XLM, on 26 December 2026.
 | Pay, 20 winners | 0.045 | 0.926 |
 | First 180 days of code, paid once by the deployer | extended by hand, 50.2 | 48.2 |
 
-Since 27 December a save costs about 0.05 XLM more (0.501 to 0.506 for 4 winners, 4.97 for 50). Runs share one counter, so a save also names the next three run numbers and pays for room to pass over runs that others save while the wallet is open (`packages/client/src/runNumbers.ts`).
+Runs share one counter, so since 27 December a save also names the next three run numbers and pays for room to pass over runs that others save while the wallet is open (`packages/client/src/runNumbers.ts`). That adds about 0.01 XLM: 0.477 against 0.470 for the same four-winner run within the hour. The wallet shows a maximum 0.1 XLM higher, and what isn't used is refunded.
 
 So a four-winner run costs about 1 XLM in fees and a 40-winner run about 5.4. The first write of a day also tops up the code, about 0.29 XLM for each day missing and 2 at most. A claim made late also renews the run itself, so on day 90 it should cost about 2.6 XLM for a four-winner run and 4.8 for 40 winners (estimates). The largest claim the relayer has been tested with cost 2.07 XLM.
 
