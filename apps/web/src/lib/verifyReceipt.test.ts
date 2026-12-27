@@ -12,9 +12,8 @@ const rate = {
 const a = quoteStroops(5000n, rate.medianPrice);
 const b = quoteStroops(3000n, rate.medianPrice);
 
-function run(over: Partial<typeof rate> = {}, paidStroops = a + b): Pick<Run, "name" | "receipts" | "entries"> {
+function run(over: Partial<typeof rate> = {}, paidStroops = a + b): Pick<Run, "receipts" | "entries"> {
   return {
-    name: "Spring prizes",
     entries: [
       { index: 0, label: "Ada", usdCents: 5000n, stroops: a, status: "paid" },
       { index: 1, label: "Bo", usdCents: 3000n, stroops: b, status: "held" },
@@ -26,27 +25,27 @@ function run(over: Partial<typeof rate> = {}, paidStroops = a + b): Pick<Run, "n
         { entryIndex: 1, usdCents: 3000n, stroops: b, status: "held" },
       ],
     }],
-  } as unknown as Pick<Run, "name" | "receipts" | "entries">;
+  } as unknown as Pick<Run, "receipts" | "entries">;
 }
-const failing = (r: Pick<Run, "name" | "receipts" | "entries">) => verifyReceipt(r, oracles).filter((c) => !c.ok).map((c) => c.label);
+const failing = (r: Pick<Run, "receipts" | "entries">) => verifyReceipt(r, oracles).filter((c) => !c.ok).map((c) => c.label);
 
 describe("verifyReceipt", () => {
   it("passes a correct receipt", () => {
-    expect(verifyReceipt(run(), oracles)).toHaveLength(9);
+    expect(verifyReceipt(run(), oracles)).toHaveLength(8);
     expect(failing(run())).toEqual([]);
   });
 
-  // The security review of 27 December 2026 made such a run: held on the receipt, impossible to claim.
-  it("warns about a held prize in a run padded until a claim no longer fits", () => {
-    const padded = run();
-    padded.entries[0].label = "x".repeat(63_660);
-    expect(failing(padded)).toEqual(["nothing in the run is long enough to stop a prize from being claimed"]);
-    padded.entries[1].status = "claimed";
-    expect(failing(padded)).toEqual([]);
-    const fullest = run();
-    fullest.name = "€".repeat(100);
-    fullest.entries[0].label = "€".repeat(49 * 200);
-    expect(failing(fullest)).toEqual([]);
+  // The security review of 27 December 2026 made such runs, one with a long label and one with many
+  // short winners: held on the receipt, impossible to claim.
+  it("fails when the stored run has no room left for a waiting prize to be claimed", () => {
+    const label = "the stored run has room for every waiting prize to be claimed";
+    const at = (bytes: number) => verifyReceipt(run(), oracles, bytes).find((c) => c.label === label)?.ok;
+    expect(at(19_200)).toBe(true); // 50 winners
+    expect(at(65_536 - 140)).toBe(true);
+    expect(at(65_536 - 139)).toBe(false);
+    const claimed = run();
+    claimed.entries[1].status = "claimed";
+    expect(verifyReceipt(claimed, oracles, 65_536)).toHaveLength(8); // nothing left to claim
   });
 
   it("fails an altered amount, even by one stroop", () => {
@@ -76,6 +75,6 @@ describe("verifyReceipt", () => {
   });
 
   it("has nothing to check before a payment", () => {
-    expect(verifyReceipt({ name: "", receipts: [], entries: [] }, oracles)).toEqual([]);
+    expect(verifyReceipt({ receipts: [], entries: [] }, oracles)).toEqual([]);
   });
 });

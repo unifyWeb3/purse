@@ -7,22 +7,29 @@ export interface ReceiptCheck {
   ok: boolean;
 }
 
+/** A ledger entry's hard limit, what one claim adds to a run, and a little for the entry's own header. */
+const MAX_ENTRY_BYTES = 65_536;
+const CLAIM_BYTES = 40;
+const HEADER_BYTES = 100;
+
 /**
- * A run is one ledger entry of at most 65,536 bytes, and a claim adds a little to it. The contract
- * doesn't limit names, so an organizer who goes around the app could save one so long that a held
- * prize can never be claimed, only taken back. The app can't write more text than this: a name of
- * 100 characters and 50 labels of 200, at up to three bytes each.
+ * Can every held prize still be claimed? A run is one ledger entry, and the contract doesn't limit
+ * how much is in it. The app stays far below the limit, but an organizer who goes around it could
+ * fill a run until a claim no longer fits, and take the prize back after the deadline.
  */
-const MAX_TEXT_BYTES = (100 + 50 * 200) * 3;
-const textBytes = (run: Pick<Run, "name" | "entries">) => new TextEncoder().encode(run.name + run.entries.map((e) => e.label).join("")).length;
+export function hasRoomForClaims(run: Pick<Run, "entries">, storedBytes: number): boolean {
+  const held = run.entries.filter((e) => e.status === "held").length;
+  return held === 0 || storedBytes + HEADER_BYTES + held * CLAIM_BYTES <= MAX_ENTRY_BYTES;
+}
 
 /**
  * Recompute a run's receipt from the raw values the contract stored, using the
  * contract's own integer rules. This proves the record is internally right: the
  * amounts follow from the two prices, and both prices were inside the limits. It
- * does not prove the oracles themselves reported a fair price.
+ * does not prove the oracles themselves reported a fair price. `storedBytes` is the run's size on the
+ * network, once it is known.
  */
-export function verifyReceipt(run: Pick<Run, "name" | "receipts" | "entries">, oracles: { reflector: string; redstone: string }): ReceiptCheck[] {
+export function verifyReceipt(run: Pick<Run, "receipts" | "entries">, oracles: { reflector: string; redstone: string }, storedBytes?: number): ReceiptCheck[] {
   const checks: ReceiptCheck[] = [];
   run.receipts.forEach((receipt, i) => {
     const r = receipt.rate;
@@ -54,8 +61,8 @@ export function verifyReceipt(run: Pick<Run, "name" | "receipts" | "entries">, o
   if (run.receipts.length > 0) {
     checks.push({ label: "XLM sent = paid + held + returned", ok: computeConservation(run).state === "balanced" });
   }
-  if (run.entries.some((e) => e.status === "held")) {
-    checks.push({ label: "nothing in the run is long enough to stop a prize from being claimed", ok: textBytes(run) <= MAX_TEXT_BYTES });
+  if (storedBytes !== undefined && run.entries.some((e) => e.status === "held")) {
+    checks.push({ label: "the stored run has room for every waiting prize to be claimed", ok: hasRoomForClaims(run, storedBytes) });
   }
   return checks;
 }

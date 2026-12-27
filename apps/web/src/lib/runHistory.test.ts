@@ -1,7 +1,8 @@
+import { nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import { describe, expect, it } from "vitest";
 import type { Run } from "@purse/client";
 import fixture from "./fixtures/run4-history.json";
-import { fetchRunHistory } from "./runHistory";
+import { fetchRunHistory, firstDestinations } from "./runHistory";
 import { isComplete, mergeChainTxs, type RunTxs } from "./runTxs";
 
 const run = JSON.parse(JSON.stringify(fixture.run), (_key, value: unknown) =>
@@ -63,5 +64,23 @@ describe("finding a run's transactions without recent events", () => {
     const saved: RunTxs = { create: "old", pay: "old", pays: ["old1", "old2"], refusalTxs: [], claims: { "2": "old" }, reclaims: { "3": "kept" }, fixes: {} };
     const merged = mergeChainTxs(saved, { create: "new", pays: ["new1", "new2"], refusalTxs: [], claims: { "2": "new" }, reclaims: {}, fixes: {} });
     expect(merged).toMatchObject({ create: "new", pay: "new1", pays: ["new1", "new2"], claims: { "2": "new" }, reclaims: { "3": "kept" } });
+  });
+});
+
+describe("where the prizes were to go at first", () => {
+  const G = "GBS4CNWNIQ4T7NRRWPQ5HU7LJTVT2RINVZDHGUGAB6GLLNPV3QQKISZO";
+  const answer = (name: string) => {
+    const entry = (kind: string, value: xdr.ScVal) => xdr.ScVal.scvMap([new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("destination"), val: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol(kind), value]) })]);
+    const address = nativeToScVal(G, { type: "address" });
+    const args = [address, xdr.ScVal.scvSymbol(name), address, nativeToScVal("Spring prizes"), xdr.ScVal.scvVec([entry("Wallet", address), entry("Claim", xdr.ScVal.scvBytes(Buffer.alloc(32)))])];
+    return (async () => new Response(JSON.stringify({ _embedded: { records: [{ parameters: args.map((a) => ({ value: a.toXdr("base64") })) }] } }))) as unknown as typeof fetch;
+  };
+
+  it("reads the addresses from the transaction that saved the run, and none for a claim link", async () => {
+    expect(await firstDestinations("ab", answer("create_run"))).toEqual([G, null]);
+  });
+
+  it("reads nothing from any other transaction", async () => {
+    expect(await firstDestinations("ab", answer("pay_run"))).toEqual([]);
   });
 });

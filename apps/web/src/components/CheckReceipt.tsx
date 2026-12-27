@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Run } from "@purse/client";
 import { deployment } from "../deployment";
+import { useRunBytes } from "../hooks/useRunBytes";
 import { tamperedCopy, verifyReceipt } from "../lib/verifyReceipt";
 
 const ONE_XLM = 10_000_000n;
@@ -8,9 +9,10 @@ const ONE_XLM = 10_000_000n;
 /** Recomputes the receipt in the visitor's browser, and can show an altered copy failing. */
 export function CheckReceipt({ run }: { run: Run }) {
   const [altered, setAltered] = useState(false);
+  const bytes = useRunBytes(run);
   if (run.receipts.length === 0) return null;
 
-  const checks = verifyReceipt(altered ? tamperedCopy(run, ONE_XLM) : run, deployment);
+  const checks = verifyReceipt(altered ? tamperedCopy(run, ONE_XLM) : run, deployment, bytes);
   const failed = checks.filter((c) => !c.ok).length;
   const firstWinner = run.entries.find((e) => e.index === run.receipts[0].payouts[0]?.entryIndex)?.label ?? "the first winner";
 

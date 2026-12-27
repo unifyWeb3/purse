@@ -107,6 +107,22 @@ export async function fetchRunHistory(run: HistoryRun, fetchImpl: Fetch = fetch)
   return txs;
 }
 
+/**
+ * Where the prizes were to go when the run was saved, by position. The contract keeps only the
+ * current address, so this comes from the transaction that saved the run.
+ */
+export async function firstDestinations(createTx: string, fetchImpl: Fetch = fetch): Promise<(string | null)[]> {
+  const res = await fetchImpl(`${deployment.horizonUrl}/transactions/${createTx}/operations?limit=1`, { headers: { Accept: "application/json" } });
+  if (!res.ok) throw new Error(`Horizon answered ${res.status}`);
+  const [op] = ((await res.json()) as { _embedded: { records: Operation[] } })._embedded.records;
+  const values = op?.parameters?.map((p) => scValToNative(xdr.ScVal.fromXdr(p.value, "base64")) as unknown) ?? [];
+  if (values[1] !== "create_run" || !Array.isArray(values[4])) return [];
+  return values[4].map((entry: { destination?: unknown }) => {
+    const [kind, address] = Array.isArray(entry.destination) ? (entry.destination as unknown[]) : [];
+    return (kind === "Wallet" || kind === "Muxed") && typeof address === "string" ? address : null;
+  });
+}
+
 /** Decode a direct call to the Purse contract, or null for anything else. */
 function purseCall(op: Operation, contract: string | null): { name: string; runId?: bigint; entryIndex?: number } | null {
   if (op.type !== "invoke_host_function" || !op.transaction_successful || !op.parameters || op.parameters.length < 2) return null;

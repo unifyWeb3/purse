@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import type { Run } from "@purse/client";
 import { fetchRunTxs, type ChainRunTxs } from "../lib/runEvents";
-import { fetchRunHistory } from "../lib/runHistory";
+import { memoEntryFor } from "../lib/memoList";
+import { fetchRunHistory, firstDestinations } from "../lib/runHistory";
 import { getRunTxs, isComplete, mergeChainTxs, type RunTxs } from "../lib/runTxs";
 
 /**
@@ -40,7 +41,27 @@ export function useRunTxs(run: Run, wanted = true): RunTxs & { source: TxSource 
   }, [key, wanted]);
 
   const saved = getRunTxs(run.id);
-  if (found?.key !== key) return { ...saved, source: "looking" };
-  if (!found.result) return { ...saved, source: "saved" };
-  return { ...mergeChainTxs(saved, found.result.txs), source: found.result.source };
+  const looked = found?.key === key;
+  const txs = looked && found.result ? mergeChainTxs(saved, found.result.txs) : saved;
+  const listedAs = useReplacedExchanges(txs);
+  const fixes = Object.fromEntries(Object.entries(txs.fixes).map(([i, fix]) => [i, { ...fix, wasListedAs: fix.wasListedAs ?? listedAs[i] ?? null }]));
+  return { ...txs, fixes, source: !looked ? "looking" : found.result ? found.result.source : "saved" };
+}
+
+/** The exchange an address belonged to before the organizer replaced it, so that a receipt says why to everyone. */
+function useReplacedExchanges(txs: RunTxs): Record<string, string> {
+  const [names, setNames] = useState<Record<string, string>>({});
+  const create = Object.values(txs.fixes).some((f) => f.wasListedAs === null) ? txs.create : undefined;
+  useEffect(() => {
+    if (!create) return;
+    let live = true;
+    firstDestinations(create).then(
+      (addresses) => live && setNames(Object.fromEntries(addresses.flatMap((a, i) => (a && memoEntryFor(a)?.name ? [[String(i), memoEntryFor(a)!.name!]] : [])))),
+      () => undefined, // the receipt then says only that the address was replaced
+    );
+    return () => {
+      live = false;
+    };
+  }, [create]);
+  return names;
 }
