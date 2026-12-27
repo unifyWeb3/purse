@@ -11,10 +11,10 @@ A hackathon promises "$400, paid in XLM". Someone then picks a rate off a websit
 ## Try it in 2 minutes
 
 1. Open the [live app](https://purse-lime.vercel.app) and press **Try a fresh demo run**. Four winners, $120.00.
-2. **Address check.** One winner gave an exchange deposit address, so they are blocked. The other three are ready.
+2. **Address check.** One winner gave an exchange deposit address, so they are blocked. Two others are ready, and one has no wallet and gets a claim link.
 3. **Pay.** The contract reads two price oracles, converts at the midpoint and pays. Open the receipt.
-4. **Claim as Lagos student.** This winner has no wallet. A passkey creates one and claims the prize; fees are sponsored.
-5. Go back to **Address check**, fix the blocked address (any funded testnet `G…` account, for example `GD2HBHR36HRKPUOQG3WNB36XF52RX2W2J3PSDKGQNOEUG2NOQBCKLCHQ`), and pay that winner in round 2.
+4. **Claim as Lagos student.** This winner has no wallet. A passkey creates one and claims the prize; fees are sponsored. It takes about half a minute.
+5. Open the **public receipt** from the claim page, then **Fix addresses and pay the rest**. Press **Fix address**, use the sample wallet it offers, and pay that winner in round 2.
 
 No clicking: read [a run paid in two rounds](https://purse-lime.vercel.app/r/1001) and [a payment the contract refused](https://purse-lime.vercel.app/r/1002).
 
@@ -49,7 +49,7 @@ npm run demo     # one command: makes a throwaway testnet organizer, creates a r
 
 - **Two-oracle rate, enforced on-chain.** The rate isn't quoted first and used later: `pay_run` reads Reflector and RedStone in the same transaction as the payment. It refuses if Reflector is older than 15 minutes, RedStone is older than 6 hours, or they differ by more than 2%. A refusal pays nobody and is recorded.
 - **A receipt anyone can check.** Both prices, their ages, the limits, the midpoint and each winner's XLM are stored in the contract, with a line showing that funded = paid + held + returned.
-- **Nothing signed that you didn't see.** Just before your wallet opens, the client checks what the signature would approve: one call to Purse, and at most one transfer, of XLM, from you to Purse. An extra request, say from a price contract gone bad, stops it. So does an amount more than 1% above the one on screen.
+- **Nothing signed that you didn't see.** Just before your wallet opens, the client checks what the signature would approve: one call to Purse, at most one transfer, of XLM, from you to Purse, and a network fee under 15 XLM. An extra request, say from a price contract gone bad, stops it. So does an amount more than 1% above the one on screen.
 - **Check it yourself.** Every write keeps a run in storage for another 180 days. Its receipt links its transactions, and still finds them after the network's seven days of recent events are gone ([how, and what it costs](docs/receipts.md)). Its "Check this receipt" panel recomputes the numbers in your browser and shows an altered copy failing. It downloads as a spreadsheet, in exact units and without claim links, and it prints.
 - **Fix and pay later.** A blocked winner stays unpaid until the organizer fixes the address, then is paid in a new round at a fresh rate.
 - **Muxed addresses keep their ID.** Paying an `M…` address sends its ID in the transfer, so a service can tell whose money it is.
@@ -90,8 +90,9 @@ These testers were invited. They are not customers, and no outside organizer has
 - **Testnet only, no outside audit.** Testnet is reset a few times a year. The contract admin can change the oracle limits, which every receipt records; it can't move funds, swap oracles or change the code.
 - **What was tested with what.** Paying: one real wallet, Varial; Albedo, Hana and Rabet are offered but not tested with a real extension. Claiming: three outsiders' phones. Our own repeated tests use a simulated wallet and a virtual passkey device. No claim has been made more than a day after payment on testnet; contract tests cover 90 days.
 - **The exchange block** runs in the app and its server, not in the contract. It uses a dated StellarExpert list (2026-12-21), so it can miss addresses.
-- **A claim link works like cash:** whoever opens it first can claim, and the organizer has seen it. An organizer who goes around the app can also save names so long that a held prize no longer fits a claim, and take it back after the deadline. "Check this receipt" fails on such a run; the real fix needs a new contract.
-- **Two people saving a run in the same moment:** the second save fails and has to be repeated. Nothing is lost but a small fee.
+- **A claim link works like cash:** whoever opens it first can claim, and the organizer has seen it. An organizer who goes around the app can also fill a run until a claim no longer fits in it, and take the prize back after the deadline. The claim page and "Check this receipt" measure the stored run and say so; the real fix needs a new contract.
+- **Passkeys belong to the site's address.** A winner's account opens only at `purse-lime.vercel.app`, so real money needs a permanent address first. No phone has claimed since the claim page and the relayer rules changed on 27 December.
+- **Shared things on testnet.** Anyone can pay, fix or claim the shared demo runs. If four other people save a run while your wallet is open, yours fails and has to be repeated, for a small fee.
 - **Fixed in this version, present up to commit `52a1ef4`:** replacing a claim link in a second tab, then reloading the first and ticking "I've saved it", paid the prize to a link nobody had kept. The pay page now needs the current link in the same tab (`apps/web/src/lib/claimLinks.test.ts`).
 
 ## Layout
