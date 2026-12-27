@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TransactionFailedError } from "@purse/client";
+import { AmountMovedError, TransactionFailedError, UnexpectedAuthorizationError } from "@purse/client";
 import { describeSendProblem } from "./wallet";
 
 const kind = (message: string, signed: boolean) => describeSendProblem(new Error(message), signed, "run").kind;
@@ -25,6 +25,11 @@ describe("describeSendProblem", () => {
     expect(kind("HostError: balance is not sufficient to spend", false)).toBe("low-balance");
     expect(kind("fetch failed", false)).toBe("not-sent");
     expect(kind(pending, false)).toBe("not-sent");
+  });
+
+  it("says why Purse itself stopped a payment before the wallet opened", () => {
+    expect(describeSendProblem(new AmountMovedError(1n), false, "payment")).toMatchObject({ kind: "not-sent", message: expect.stringMatching(/price moved.*wasn't sent/) });
+    expect(describeSendProblem(new UnexpectedAuthorizationError("x"), false, "payment")).toMatchObject({ kind: "not-sent", message: expect.stringMatching(/stopped before your wallet saw it/) });
   });
 
   // Regression: paying a run that another tab had already paid said "nothing was paid".

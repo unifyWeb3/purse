@@ -66,6 +66,18 @@ describe("payRound", () => {
     expect(w.send).not.toHaveBeenCalled();
   });
 
+  it("does not pay an address that another tab changed after this page loaded", async () => {
+    const wallet = (address: string) => entry(0, { destination: { kind: "wallet", address } });
+    const muxed = (id: bigint) => entry(0, { destination: { kind: "muxed", address: "GA", id } });
+    const claim = entry(0, { destination: { kind: "claim", pubkeyHex: "aa" } });
+    for (const [shown, now] of [[wallet("GA"), wallet("GB")], [muxed(1n), muxed(2n)], [wallet("GA"), muxed(1n)], [wallet("GA"), claim]]) {
+      const w = world({ chain: [run(now)] });
+      expect(await payRound([shown], w)).toEqual({ kind: "address-changed" });
+      expect(w.send).not.toHaveBeenCalled();
+    }
+    expect(await payRound([muxed(1n)], world({ chain: [run(muxed(1n))] }))).toMatchObject({ kind: "paid" });
+  });
+
   // Regression, the judge's blocker: another payment had succeeded, and this said "nothing was paid".
   it.each([
     ["before signing", new Error("HostError: entry not pending"), false],

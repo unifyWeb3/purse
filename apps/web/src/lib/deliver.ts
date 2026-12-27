@@ -1,4 +1,4 @@
-import type { Entry, Run } from "@purse/client";
+import type { Destination, Entry, Run } from "@purse/client";
 import type { SignedTx } from "./pending";
 import type { Settled } from "./settle";
 import { describeSendProblem, type SendProblem } from "./wallet";
@@ -49,6 +49,7 @@ export type PayResult =
   /** Some of these winners are no longer waiting: this payment or an earlier one paid them. */
   | { kind: "already" }
   | { kind: "links-replaced" }
+  | { kind: "address-changed" }
   | { kind: "problem"; message: string; topUp?: boolean }
   /** The page was left while waiting. */
   | { kind: "left" };
@@ -106,6 +107,12 @@ export async function followPayment(tx: SignedTx, winners: number[], s: PaySteps
   }
 }
 
+function sameDestination(a: Destination, b: Destination): boolean {
+  if (a.kind === "claim") return b.kind === "claim" && a.pubkeyHex === b.pubkeyHex;
+  if (b.kind === "claim" || a.address !== b.address) return false;
+  return (a.kind === "muxed" ? a.id : null) === (b.kind === "muxed" ? b.id : null);
+}
+
 export async function payRound(
   entries: Entry[],
   s: PaySteps & {
@@ -122,12 +129,11 @@ export async function payRound(
   const run = await readNow(s);
   if (!run) return { kind: "problem", message: "Stellar testnet can't be reached, so this payment wasn't sent. Try again in a moment." };
   if (someDone(run, winners)) return { kind: "already" };
-  // Paying a replaced link would lock the prize behind a key nobody was given.
-  const replaced = entries.some((e) => {
-    const now = run.entries[e.index].destination;
-    return e.destination.kind === "claim" && (now.kind !== "claim" || now.pubkeyHex !== e.destination.pubkeyHex);
-  });
-  if (replaced) return { kind: "links-replaced" };
+  // Pay only what is on screen. Another tab may have changed a winner's address, and paying a
+  // replaced link would lock the prize behind a key nobody was given.
+  const changed = entries.filter((e) => !sameDestination(e.destination, run.entries[e.index].destination));
+  if (changed.some((e) => e.destination.kind === "claim")) return { kind: "links-replaced" };
+  if (changed.length > 0) return { kind: "address-changed" };
 
   const end = await deliver("payment", s.send, s.remember, s.forget, s.slowMs ?? SLOW_MS);
   if (end.kind === "answered") return { kind: end.value.refused ? "refused" : "paid", txHash: end.value.txHash };

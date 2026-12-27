@@ -1,5 +1,5 @@
 import { FeeBumpTransaction, TransactionBuilder } from "@stellar/stellar-sdk";
-import { wasNotApplied, type SignTransaction } from "@purse/client";
+import { AmountMovedError, UnexpectedAuthorizationError, wasNotApplied, type SignTransaction } from "@purse/client";
 import { bytesToHex } from "@purse/client/encoding";
 import type { SignedTx } from "./pending";
 
@@ -112,6 +112,12 @@ export function describeSendProblem(error: unknown, signed: boolean, what: "paym
     return wasNotApplied(error)
       ? { kind: "failed", message: `The network turned ${it} down, so it had no effect.${what === "payment" ? " A price may have moved while you were signing." : what === "run" ? " Someone else may have saved a run while you were signing, which takes the next number. Your list is fine." : ""} Try again.` }
       : { kind: "unknown", message: `The network hasn't confirmed ${it} yet, so it may still go through. Don't do it again.` };
+  }
+  if (error instanceof AmountMovedError) {
+    return { kind: "not-sent", message: `The price moved, so ${it} would take over 1% more XLM than the amount shown. It wasn't sent. Look at the new amount, then pay again.` };
+  }
+  if (error instanceof UnexpectedAuthorizationError) {
+    return { kind: "not-sent", message: `Something other than Purse tried to add its own request to ${it}, so it was stopped before your wallet saw it. Nothing was sent. Don't try again until the cause is known.` };
   }
   const text = rawErrorText(error).toLowerCase();
   if (/account not found/.test(text)) {

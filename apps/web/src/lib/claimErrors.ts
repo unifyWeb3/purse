@@ -17,12 +17,13 @@ export interface ClaimErrorCopy {
 export const CLAIM_ERROR_COPY = {
   unsupported:
     "This browser can't create a passkey. Open this link in Chrome, Safari, or Edge on a device with Face ID, fingerprint, or screen lock.",
-  cancelled: "Passkey creation was cancelled. Nothing was claimed — try again when you're ready.",
-  relayer: "Could not submit right now — nothing was spent. Try again.",
+  cancelled: "The passkey step was cancelled, so nothing was claimed. Try again when you're ready.",
+  relayer:
+    "The network hasn't confirmed the claim. If it went through, this page will show it in a moment. If not, try again: a prize can't be claimed twice, and trying costs you nothing.",
   expiredSuffix: "The organizer can reclaim it.",
   alreadyClaimed: "This prize has already been claimed.",
   invalidLink: "This claim link doesn't match this prize.",
-  unknown: "Could not claim right now — nothing was spent. Try again.",
+  unknown: "Something went wrong before the claim was confirmed. If it went through, this page will show it in a moment. If not, try again.",
 } as const;
 
 const WEB_AUTHN_NOT_SUPPORTED = 4003;
@@ -139,7 +140,7 @@ export function classifyClaimError(error: unknown, expiredDateText?: string): Cl
   ) {
     return {
       kind: "relayer",
-      title: "Could not submit right now",
+      title: "Not confirmed",
       message: CLAIM_ERROR_COPY.relayer,
       canRetry: true,
     };
@@ -147,7 +148,7 @@ export function classifyClaimError(error: unknown, expiredDateText?: string): Cl
 
   return {
     kind: "unknown",
-    title: "Could not claim right now",
+    title: "Not confirmed",
     message: CLAIM_ERROR_COPY.unknown,
     canRetry: true,
   };
