@@ -68,7 +68,7 @@ export function ImportWinners({ open, onOpen, onAdd }: { open: boolean; onOpen: 
     <div className="stack import" role="group" aria-label="Add winners from a spreadsheet">
       <div className="field">
         <label htmlFor="list">Paste your list</label>
-        <textarea id="list" rows={6} autoFocus value={text} spellCheck={false} placeholder={"label,usd,address\nTeam Baobab,400.00,G…\nTeam Harmattan,250.00,"} aria-invalid={error ? true : undefined} aria-describedby="list-error list-help" onChange={(e) => { setText(e.target.value); setError(null); }} />
+        <textarea id="list" rows={6} autoFocus value={text} spellCheck={false} placeholder={"label,usd,address\nTeam Baobab,400.00,G…\nTeam Harmattan,250.00,"} aria-invalid={error ? true : undefined} aria-describedby={error ? "list-error list-help" : "list-help"} onChange={(e) => { setText(e.target.value); setError(null); }} />
         {error ? <span id="list-error" className="err" role="alert">{error}</span> : null}
         <span id="list-help" className="hint">The first line must be the heading: <strong>label, usd, address</strong>. Rename a Prize or Amount column to usd, with the amounts in US dollars. Delete other columns, titles and totals. Leave the address empty for a winner without a wallet: they get a claim link. At most {MAX_WINNERS} winners.</span>
       </div>

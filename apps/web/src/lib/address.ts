@@ -7,7 +7,7 @@ export type ParsedAddress =
   | { ok: false; error: string };
 
 export const ADDRESS_INPUT_ERROR =
-  "Enter a Stellar address (starts with G or M), or choose 'no wallet yet'";
+  "Enter a Stellar address that starts with G or M, or choose a claim link";
 
 export function isValidWalletAddress(value: string): boolean {
   return typeof value === "string" && StrKey.isValidEd25519PublicKey(value.trim());

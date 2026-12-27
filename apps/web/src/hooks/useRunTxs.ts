@@ -20,20 +20,24 @@ export async function lookUpRunTxs(run: Run): Promise<{ source: "events" | "hist
   return recent && recent.pays.length > 0 ? { source: "events", txs: recent } : null;
 }
 
-/** Transaction links for a run: saved ones at once, then whatever the network confirms. */
-export function useRunTxs(run: Run): RunTxs & { source: TxSource } {
+/**
+ * Transaction links for a run: saved ones at once, then whatever the network confirms.
+ * `wanted` is false where there is nothing to link yet, which saves a phone several requests.
+ */
+export function useRunTxs(run: Run, wanted = true): RunTxs & { source: TxSource } {
   const [found, setFound] = useState<{ key: string; result: Awaited<ReturnType<typeof lookUpRunTxs>> } | null>(null);
   // Changes whenever the run moves on (a round, a refusal, a claim), so new links appear.
   const key = `${run.id}:${run.receipts.length}:${run.refusals.length}:${run.entries.map((e) => e.status).join()}`;
 
   useEffect(() => {
+    if (!wanted) return;
     let live = true;
     void lookUpRunTxs(run).then((result) => live && setFound({ key, result }));
     return () => {
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [key, wanted]);
 
   const saved = getRunTxs(run.id);
   if (found?.key !== key) return { ...saved, source: "looking" };

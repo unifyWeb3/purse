@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from "vitest/config";
 import react from "@vitejs/plugin-react";
+import fs from "node:fs";
 import { licenseNotices, packageDir } from "./licenses.mjs";
 
 /** Publish licence texts for everything in the site, and stop the build on a licence we can't ship. */
@@ -15,7 +16,9 @@ const siteLicenses: Plugin = {
         if (dir && module.renderedLength > 0) dirs.add(dir);
       }
     }
-    this.emitFile({ type: "asset", fileName: "licenses.txt", source: licenseNotices(dirs, "Third-party code included in this site.") });
+    const font = fs.readFileSync(new URL("./src/fonts/OFL.txt", import.meta.url), "utf8");
+    const notices = `${licenseNotices(dirs, "Third-party code included in this site.")}\nThe typeface, Public Sans:\n\n${font}`;
+    this.emitFile({ type: "asset", fileName: "licenses.txt", source: notices });
   },
 };
 

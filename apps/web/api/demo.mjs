@@ -48796,7 +48796,7 @@ function claimPubkeyHexForSecret(secret) {
 }
 
 // src/lib/address.ts
-var ADDRESS_INPUT_ERROR = "Enter a Stellar address (starts with G or M), or choose 'no wallet yet'";
+var ADDRESS_INPUT_ERROR = "Enter a Stellar address that starts with G or M, or choose a claim link";
 function isValidWalletAddress(value) {
   return typeof value === "string" && StrKey.isValidEd25519PublicKey(value.trim());
 }

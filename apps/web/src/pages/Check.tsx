@@ -77,8 +77,8 @@ function CheckView({ run, reload }: { run: Run; reload: () => void }) {
 
       {sum.pending.length > 0 ? (
         <section className="panel" aria-label="Result of the check">
-          <div className="panel-body row between" aria-live="polite">
-            <div>
+          <div className="panel-body row between">
+            <div role="status">
               {sum.checking.length > 0 ? (
                 <p>Checking {pluralize(sum.pending.length, "address", "addresses")} on testnet…</p>
               ) : (

@@ -13,21 +13,18 @@ import { createSignedPurseClient, getPurseClient } from "../lib/client";
 import { formatUsdCents, formatXlmRounded, parseUsdToCents, pluralize, quoteStroops } from "../lib/format";
 import { MAX_WINNERS, hasIssues, saveBlocker, winnerErrors, winnerWarnings, type WinnerInput, type WinnerIssues } from "../lib/winnerList";
 import { ImportWinners } from "../components/ImportWinners";
-import { FieldMessage } from "../components/FieldMessage";
+import { WinnerRow, type WinnerRowValue } from "../components/WinnerRow";
 import { useRate } from "../hooks/data";
 import { useWalletFunds } from "../hooks/useWalletFunds";
 import { createWalletSigner } from "../lib/wallet";
 import { followSave, saveRun, type SaveSteps } from "../lib/deliver";
-import { CLAIM_DAYS, readDraft, writeDraft } from "../lib/draft";
+import { readDraft, writeDraft } from "../lib/draft";
 import { settle } from "../lib/settle";
 import { addPending, pendingSave, removePending, type SignedTx } from "../lib/pending";
 import { GetTestXlm } from "../components/GetTestXlm";
 import { recordRunTx } from "../lib/txstore";
 
-interface Row extends WinnerInput {
-  key: number;
-  days: number;
-}
+type Row = WinnerRowValue;
 
 let nextKey = 1;
 const blank = (): Row => ({ key: nextKey++, label: "", usd: "", mode: "address", address: "", days: 7 });
@@ -88,7 +85,7 @@ export default function NewRunPage() {
   const warnings = winnerWarnings(rows);
   const nameProblem = !name.trim() ? "Give the run a name" : name.trim().length > 100 ? "Use at most 100 characters" : null;
   const toFix = errors.filter(hasIssues).length + (nameProblem ? 1 : 0);
-  const shown = (row: Row, i: number, field: keyof WinnerIssues) => (showAll || left.has(`${row.key}.${field}`) ? errors[i][field] : undefined);
+  const shown = (row: Row, i: number): WinnerIssues => (showAll ? errors[i] : Object.fromEntries(Object.entries(errors[i]).filter(([field]) => left.has(`${row.key}.${field}`))));
 
   const amounts = rows.map((r) => parseUsdToCents(r.usd));
   const total = amounts.reduce((sum, p) => (p.ok ? sum + p.cents : sum), 0n);
@@ -97,6 +94,9 @@ export default function NewRunPage() {
   const median = rate.load.state === "ready" && rate.load.data.status === "fresh" ? rate.load.data.proof.medianPrice : null;
   const estimate = median === null ? null : amounts.reduce((sum, p) => (p.ok ? sum + quoteStroops(p.cents, median) : sum), 0n);
   const spendable = funds?.state === "ready" ? funds.spendable : null;
+
+  // While the first list is being checked there is nothing else to edit or add up.
+  const onlyImporting = importing && rows.every(untouched);
 
   function update(key: number, patch: Partial<Row>) {
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -236,102 +236,86 @@ export default function NewRunPage() {
         <section className="panel" aria-labelledby="list-h">
           <div className="panel-head"><h2 id="list-h">Winners</h2></div>
           <div className="panel-body stack">
-          <ImportWinners open={importing} onOpen={openImport} onAdd={addList} />
-          {imported ? <p role="status" tabIndex={-1} ref={importNote}>{imported}</p> : null}
-
-          {importing && rows.every(untouched) ? null : <div>
-            {rows.map((row, i) => (
-              <div className="builder-row" key={row.key} role="group" aria-label={`Winner ${i + 1}`}>
-                <div className="field">
-                  <label className="top-label" htmlFor={`l${row.key}`}>Winner</label>
-                  <input id={`l${row.key}`} type="text" value={row.label} maxLength={200} placeholder="1st place, Team Baobab" aria-invalid={shown(row, i, "label") ? true : undefined} aria-describedby={`l${row.key}-m`} onBlur={() => leave(row.key, "label")} onChange={(e) => update(row.key, { label: e.target.value })} />
-                  <FieldMessage id={`l${row.key}-m`} error={shown(row, i, "label")} warning={warnings[i].label} />
+            <ImportWinners open={importing} onOpen={openImport} onAdd={addList} />
+            {imported ? <p role="status" tabIndex={-1} ref={importNote}>{imported}</p> : null}
+            {onlyImporting ? null : (
+              <>
+                <div>
+                  {rows.map((row, i) => (
+                    <WinnerRow
+                      key={row.key}
+                      number={i + 1}
+                      row={row}
+                      errors={shown(row, i)}
+                      warnings={warnings[i]}
+                      onChange={(patch) => update(row.key, patch)}
+                      onLeave={(field) => leave(row.key, field)}
+                      onRemove={rows.length > 1 ? () => setRows((rs) => rs.filter((r) => r.key !== row.key)) : null}
+                    />
+                  ))}
                 </div>
-                <div className="field">
-                  <label className="top-label" htmlFor={`u${row.key}`}>Prize in US dollars</label>
-                  <input id={`u${row.key}`} type="text" inputMode="decimal" value={row.usd} placeholder="e.g. 400.00" aria-invalid={shown(row, i, "usd") ? true : undefined} aria-describedby={`u${row.key}-m`} onBlur={() => leave(row.key, "usd")} onChange={(e) => update(row.key, { usd: e.target.value })} />
-                  <FieldMessage id={`u${row.key}-m`} error={shown(row, i, "usd")} warning={warnings[i].usd} />
+                <div className="row">
+                  <button type="button" className="btn" onClick={() => setRows((rs) => [...rs, blank()])} disabled={rows.length >= MAX_WINNERS}>Add a winner</button>
+                  {rows.length >= MAX_WINNERS ? <span className="muted small">A run holds at most {MAX_WINNERS} winners.</span> : null}
                 </div>
-                <fieldset className="field plain">
-                  <legend className="lbl top-label">Where it goes</legend>
-                  <div className="radios">
-                    <label><input type="radio" name={`m${row.key}`} checked={row.mode === "address"} onChange={() => update(row.key, { mode: "address" })} /> A Stellar address</label>
-                    <label><input type="radio" name={`m${row.key}`} checked={row.mode === "claim"} onChange={() => update(row.key, { mode: "claim" })} /> No wallet: a claim link</label>
-                  </div>
-                  {row.mode === "address" ? (
-                    <>
-                      <input type="text" aria-label={`Address for winner ${i + 1}`} value={row.address} placeholder="G… or M…" className="mono" autoComplete="off" spellCheck={false} aria-invalid={shown(row, i, "address") ? true : undefined} aria-describedby={`a${row.key}-m`} onBlur={() => leave(row.key, "address")} onChange={(e) => update(row.key, { address: e.target.value })} />
-                      <FieldMessage id={`a${row.key}-m`} error={shown(row, i, "address")} warning={warnings[i].address} />
-                    </>
-                  ) : (
-                    <div className="row">
-                      <label htmlFor={`d${row.key}`} style={{ fontWeight: 400 }}>They can claim it for</label>
-                      <select id={`d${row.key}`} style={{ width: "auto" }} value={row.days} onChange={(e) => update(row.key, { days: Number(e.target.value) })}>
-                        {CLAIM_DAYS.map((d) => <option key={d} value={d}>{d} {d === 1 ? "day" : "days"}</option>)}
-                      </select>
-                    </div>
-                  )}
-                </fieldset>
-                {rows.length > 1 ? (
-                  <button type="button" className="btn small remove" aria-label={`Remove winner ${i + 1}`} onClick={() => setRows((rs) => rs.filter((r) => r.key !== row.key))}>Remove</button>
-                ) : null}
-              </div>
-            ))}
-            <div className="row" style={{ marginTop: 16 }}>
-              <button type="button" className="btn" onClick={() => setRows((rs) => [...rs, blank()])} disabled={rows.length >= MAX_WINNERS}>Add a winner</button>
-              {rows.length >= MAX_WINNERS ? <span className="muted small">A run holds at most {MAX_WINNERS} winners.</span> : null}
-            </div>
-          </div>}
-
+              </>
+            )}
           </div>
         </section>
 
         <section className="panel" aria-labelledby="save-h">
           <div className="panel-head"><h2 id="save-h">Save the run</h2></div>
           <div className="panel-body stack">
-          {importing && rows.every(untouched) ? null : <dl className="figures summary" aria-label="Summary">
-            <div><dt>Winners</dt><dd>{rows.length}{claims > 0 ? <span className="meta block">{claims} by claim link</span> : null}</dd></div>
-            <div><dt>Prizes</dt><dd>{formatUsdCents(total)}{uncounted > 0 && total > 0n ? <span className="meta block">{uncounted} more without a valid amount</span> : null}</dd></div>
-            <div><dt>At the price right now</dt><dd>{total === 0n ? <span className="muted">no amounts yet</span> : estimate !== null ? `about ${formatXlmRounded(estimate)} XLM` : <span className="muted">{rate.load.state === "loading" ? "reading…" : "unavailable"}</span>}</dd></div>
-            <div><dt>Your wallet can spend</dt><dd>{funds?.state === "missing" ? "0 XLM" : spendable !== null ? `${formatXlmRounded(spendable)} XLM` : <span className="muted">{wallet.address === null ? "no wallet connected" : funds?.state === "loading" ? "reading…" : "unavailable"}</span>}</dd></div>
-          </dl>}
-          {wallet.address === null ? (
-            <Notice tone="accent" title="Connect a wallet to save" action={<button type="button" className="btn" onClick={() => void wallet.connect()} disabled={wallet.busy}>{wallet.busy ? "Connecting…" : "Connect wallet"}</button>}>
-              Your wallet signs the run. Varial (formerly Freighter), Albedo, Hana and Rabet work; set the wallet to Testnet first. No extension? Albedo runs in the browser.
-            </Notice>
-          ) : funds?.state === "missing" ? (
-            <Notice tone="warn" title="This wallet isn't on testnet yet" action={<GetTestXlm address={wallet.address} onFunded={refreshFunds} />}>
-              It needs test XLM to save and pay a run. It's free, and it isn't real money.
-            </Notice>
-          ) : spendable !== null && estimate !== null && spendable < estimate ? (
-            <Notice tone="warn" title="Not enough XLM to pay everyone yet" action={<GetTestXlm address={wallet.address} onFunded={refreshFunds} />}>You can save the run now and top up before you pay. The testnet faucet adds 10,000 test XLM at a time.</Notice>
-          ) : (
-            <p className="muted small">Organizer wallet: <span className="mono">{wallet.address}</span></p>
-          )}
-          {wallet.error ? <p className="err" role="alert">{wallet.error}</p> : null}
-          <p>Everything in a run is public and can't be deleted: its name, labels, amounts, addresses, your wallet's address, and when each prize was paid or claimed. Use nicknames, not real names.</p>
-          {waiting === "this" ? (
-            <Notice tone="warn" title="Waiting for the network">
-              Your wallet signed this run. Keep this page open until it's saved, usually a few seconds{claims > 0 ? ": the claim links exist only here" : ""}.
-            </Notice>
-          ) : waiting === "earlier" ? (
-            <Notice tone="warn" title="Checking a run you already signed">
-              You signed a run before this page was reloaded, or in another tab. The form is locked until it's certain whether that run was saved, so it can't be saved twice.
-            </Notice>
-          ) : null}
-          {saveError ? (
-            <Notice tone="bad" title="Run not saved" action={saveError.topUp && wallet.address ? <GetTestXlm address={wallet.address} onFunded={() => { setSaveError(null); refreshFunds(); }} /> : undefined}>
-              {saveError.message}
-            </Notice>
-          ) : null}
-          <div className="row">
-            <button type="button" className={importing ? "btn" : "btn primary"} onClick={() => void save()} disabled={saving}>{saving ? "Saving…" : "Save run"}</button>
-            {showAll && toFix > 0 ? (
-              <span className="err" role="alert">{pluralize(toFix, "thing")} to fix above before saving.</span>
-            ) : claims > 0 ? (
-              <span className="muted small">Claim links are shown once on the next page. Copy them there.</span>
+            {onlyImporting ? null : (
+              <dl className="figures summary" aria-label="Summary">
+                <div><dt>Winners</dt><dd>{rows.length}{claims > 0 ? <span className="meta block">{claims} by claim link</span> : null}</dd></div>
+                <div><dt>Prizes</dt><dd>{formatUsdCents(total)}{uncounted > 0 && total > 0n ? <span className="meta block">{uncounted} more without a valid amount</span> : null}</dd></div>
+                <div><dt>At the price right now</dt><dd>{total === 0n ? <span className="muted">no amounts yet</span> : estimate !== null ? `about ${formatXlmRounded(estimate)} XLM` : <span className="muted">{rate.load.state === "loading" ? "reading…" : "unavailable"}</span>}</dd></div>
+                <div><dt>Your wallet can spend</dt><dd>{funds?.state === "missing" ? "0 XLM" : spendable !== null ? `${formatXlmRounded(spendable)} XLM` : <span className="muted">{wallet.address === null ? "no wallet connected" : funds?.state === "loading" ? "reading…" : "unavailable"}</span>}</dd></div>
+              </dl>
+            )}
+
+            {wallet.address === null ? (
+              <Notice tone="accent" title="Connect a wallet to save" action={<button type="button" className="btn" onClick={() => void wallet.connect()} disabled={wallet.busy}>{wallet.busy ? "Connecting…" : "Connect wallet"}</button>}>
+                Your wallet signs the run. Varial (formerly Freighter), Albedo, Hana and Rabet work; set the wallet to Testnet first. No extension? Albedo runs in the browser.
+              </Notice>
+            ) : funds?.state === "missing" ? (
+              <Notice tone="warn" title="This wallet isn't on testnet yet" action={<GetTestXlm address={wallet.address} onFunded={refreshFunds} />}>
+                It needs test XLM to save and pay a run. It's free, and it isn't real money.
+              </Notice>
+            ) : spendable !== null && estimate !== null && spendable < estimate ? (
+              <Notice tone="warn" title="Not enough XLM to pay everyone yet" action={<GetTestXlm address={wallet.address} onFunded={refreshFunds} />}>
+                You can save the run now and top up before you pay. The testnet faucet adds 10,000 test XLM at a time.
+              </Notice>
+            ) : (
+              <p className="muted small">Organizer wallet: <span className="mono">{wallet.address}</span></p>
+            )}
+            {wallet.error ? <p className="err" role="alert">{wallet.error}</p> : null}
+
+            <p>Everything in a run is public and can't be deleted: its name, labels, amounts, addresses, your wallet's address, and when each prize was paid or claimed. Use nicknames, not real names.</p>
+
+            {waiting === "this" ? (
+              <Notice tone="warn" title="Waiting for the network">
+                Your wallet signed this run. Keep this page open until it's saved, usually a few seconds{claims > 0 ? ": the claim links exist only here" : ""}.
+              </Notice>
+            ) : waiting === "earlier" ? (
+              <Notice tone="warn" title="Checking a run you already signed">
+                You signed a run before this page was reloaded, or in another tab. The form is locked until it's certain whether that run was saved, so it can't be saved twice.
+              </Notice>
             ) : null}
-          </div>
+            {saveError ? (
+              <Notice tone="bad" title="Run not saved" action={saveError.topUp && wallet.address ? <GetTestXlm address={wallet.address} onFunded={() => { setSaveError(null); refreshFunds(); }} /> : undefined}>
+                {saveError.message}
+              </Notice>
+            ) : null}
+            <div className="row">
+              <button type="button" className={importing ? "btn" : "btn primary"} onClick={() => void save()} disabled={saving}>{saving ? "Saving…" : "Save run"}</button>
+              {showAll && toFix > 0 ? (
+                <span className="err" role="alert">{pluralize(toFix, "thing")} to fix above before saving.</span>
+              ) : claims > 0 ? (
+                <span className="muted small">Claim links are shown once, on the next page. Copy them there.</span>
+              ) : null}
+            </div>
           </div>
         </section>
       </fieldset>

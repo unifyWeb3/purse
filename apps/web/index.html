@@ -8,10 +8,15 @@
     <meta name="description" content="Purse pays dollar-priced prizes in XLM and publishes a rate receipt anyone can check. Stellar testnet." />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="preload" href="/src/fonts/public-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preconnect" href="https://soroban-testnet.stellar.org" crossorigin />
     <title>Purse — dollar-priced prizes, paid in XLM</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- Shown until the app has loaded, in the app's own styles, so a phone paints at once. -->
+      <header class="topbar"><div class="wrap"><span class="brand"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M3 12h22l-1.6 9.2A5 5 0 0 1 18.5 25h-9a5 5 0 0 1-4.9-3.8z" fill="#1b1d18" /><path d="M3.8 12C4.6 7.6 8.8 5 14 5s9.4 2.6 10.2 7" fill="none" stroke="#1b1d18" stroke-width="2.4" /><circle cx="12.2" cy="4" r="2" fill="#1b1d18" /><circle cx="15.8" cy="4" r="2" fill="#1b1d18" /></svg>Purse</span></div></header>
+      <main><div class="wrap"><p>Loading…</p><noscript>Purse needs JavaScript to read the network.</noscript></div></main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

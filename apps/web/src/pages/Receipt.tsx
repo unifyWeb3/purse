@@ -38,7 +38,7 @@ function Received({ entry }: { entry: Entry }) {
   return <span className="muted">claim link (not funded)</span>;
 }
 
-function Receipt({ run, reload }: { run: Run; reload: () => void }) {
+export function Receipt({ run, reload }: { run: Run; reload: () => void }) {
   useTitle(`Receipt ${run.id}: ${run.name}`);
   const state = paymentState(run);
   const txs = useRunTxs(run);

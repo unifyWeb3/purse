@@ -7,11 +7,12 @@ import { formatXlm } from "../lib/format";
 import { createPasskeyKit } from "../lib/passkeyKit";
 import { checkDestination } from "../lib/readiness";
 import { stroopsToKitAmount, xlmBalance } from "../lib/xlmBalance";
-import { CopyButton, Notice, TxLink } from "./ui";
+import { CopyButton, Notice, Skeleton, TxLink } from "./ui";
 
 /** Lets a winner send their XLM on from the passkey account. Same address check as payouts; fees are sponsored. */
 export function SendPrize({ account, kit: openKit }: { account: string; kit: SmartAccountKit | null }) {
-  const [balance, setBalance] = useState<bigint | null>(null);
+  // undefined while it is being read, null when it could not be
+  const [balance, setBalance] = useState<bigint | null | undefined>(undefined);
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -27,7 +28,7 @@ export function SendPrize({ account, kit: openKit }: { account: string; kit: Sma
     const parsed = parseAddressInput(value);
     if (!parsed.ok || parsed.destination.kind !== "wallet") return setError("Enter a Stellar address that starts with G.");
     if (!browserSupportsPasskeys()) return setError(CLAIM_ERROR_COPY.unsupported);
-    if (balance === null || balance <= 0n) return;
+    if (!balance || balance <= 0n) return;
     setBusy(true);
     try {
       const check = await checkDestination({ destination: parsed.destination, label: "", deadline: 0 }, { horizonUrl: deployment.horizonUrl });
@@ -64,6 +65,7 @@ export function SendPrize({ account, kit: openKit }: { account: string; kit: Sma
       </Notice>
     );
   }
+  if (balance === undefined) return <Skeleton height={190} />;
   if (balance === null) return null;
   if (balance === 0n) return <p className="muted">This account is empty: the prize has been sent on.</p>;
 

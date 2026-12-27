@@ -5,7 +5,9 @@ import { rememberClaimLink } from "../lib/claimLinks";
 import { recordRunTx } from "../lib/txstore";
 import { deployment } from "../deployment";
 import { deployedContractId } from "../deployment";
+import { PageBoundary } from "./PageBoundary";
 import { ContractLink, Notice } from "./ui";
+import { WalletDialog } from "./WalletDialog";
 
 /** Creates a fresh unpaid demo run through /api/demo and opens its address check. */
 export function TryDemoButton({ primary = true, label = "Try a fresh demo run" }: { primary?: boolean; label?: string }) {
@@ -84,7 +86,7 @@ export function Layout() {
         </div>
       </header>
       <main id="main" ref={main} tabIndex={-1}>
-        <div className="wrap"><Outlet /></div>
+        <div className="wrap"><PageBoundary key={pathname}><Outlet /></PageBoundary></div>
       </main>
       <footer className="footer">
         <div className="wrap">
@@ -93,6 +95,7 @@ export function Layout() {
           <a href="/licenses.txt">Licences</a>
         </div>
       </footer>
+      <WalletDialog />
     </>
   );
 }

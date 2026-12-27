@@ -30,7 +30,7 @@ import { payBlocker, paySummary } from "../lib/paySummary";
 import { useWalletFunds } from "../hooks/useWalletFunds";
 import { readySummary } from "./Check";
 
-function PayView({ run, reload }: { run: Run; reload: () => void }) {
+export function PayView({ run, reload }: { run: Run; reload: () => void }) {
   useTitle(`Pay run ${run.id}`);
   const state = paymentState(run);
   const done = state === "full";
@@ -170,13 +170,19 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
   const lastRefusal = run.refusals.length > 0 ? run.refusals[run.refusals.length - 1] : null;
   const held = run.entries.filter((e) => e.status === "held");
 
+  // The Pay button is gone once everyone is paid, so the keyboard moves to what happened.
+  const paidHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (done && lastPaidTx) paidHeading.current?.focus();
+  }, [done, lastPaidTx]);
+
   if (done) {
     return (
       <div className="stack-lg">
         <div className="row between"><BackLink to="/">Front page</BackLink><span className="muted small">{origin.label}</span></div>
         <RunSteps current={4} />
         <div className="stack">
-          <h1 className="big">Every winner is paid{held.length > 0 ? " or can claim" : ""}</h1>
+          <h1 className="big" tabIndex={-1} ref={paidHeading}>Every winner is paid{held.length > 0 ? " or can claim" : ""}</h1>
           {lastPaidTx ? <p>Your last payment is confirmed: <TxLink hash={lastPaidTx} />.</p> : null}
           <div className="row">
             <Link to={`/r/${id}`} className="btn primary">Open receipt</Link>
@@ -185,7 +191,7 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
         </div>
         {alreadyPaid ? <AlreadyPaid /> : null}
         {held.length > 0 ? <HeldPrizes run={run} held={held} /> : null}
-        <div className="claim-wrap"><RunSlip run={run} /></div>
+        <div className="slip-narrow"><RunSlip run={run} /></div>
       </div>
     );
   }
@@ -294,8 +300,8 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
           {topUp || short ? (
             wallet.address ? <Notice tone="warn" title="The wallet needs more XLM" action={<GetTestXlm address={wallet.address} onFunded={() => { setError(null); setTopUp(false); refreshFunds(); }} />}>The testnet faucet adds 10,000 test XLM at a time. It's free, and it isn't real money.</Notice> : null
           ) : null}
-          <div className="row between" aria-live="polite">
-            <p className={blocker && !paying ? "caution" : "muted"}>{paying ? "" : (blocker ?? "Everything is ready.")}</p>
+          <div className="row between">
+            <p role="status" className={blocker && !paying ? "caution" : "muted"}>{paying ? "" : (blocker ?? "Everything is ready.")}</p>
             {sum.ready.length === 0 && sum.checking.length === 0 && sum.blocked.length > 0 ? (
               <Link to={`/run/${id}/check`} className="btn primary">
                 {sum.blocked.length === 1 ? `Fix ${sum.blocked[0].label}'s address` : `Fix ${sum.blocked.length} addresses`}

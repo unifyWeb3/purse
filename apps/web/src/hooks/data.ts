@@ -66,7 +66,7 @@ export function useRate(refreshMs?: number): { load: Load<RateQuote>; reading: b
   useEffect(() => {
     refresh();
     if (!refreshMs) return;
-    const id = window.setInterval(refresh, refreshMs);
+    const id = window.setInterval(() => !document.hidden && refresh(), refreshMs);
     return () => {
       window.clearInterval(id);
       seq.current++;

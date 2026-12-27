@@ -1,7 +1,7 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { contractForRun, type Entry, type Run } from "@purse/client";
-import { RunGate, NoRun } from "../components/RunGate";
+import { RunGate } from "../components/RunGate";
 import { AccountLink, Chip, ContractLink, Notice, TxLink, useTitle } from "../components/ui";
 import { SendPrize } from "../components/SendPrize";
 import { deployment } from "../deployment";
@@ -32,14 +32,14 @@ function InvalidLink({ reason }: { reason?: string }) {
 }
 
 /** The prize, the sender and the state of the money, in the order a stranger asks about them. */
-function ClaimView({ run, entry, secret, reload }: { run: Run; entry: Entry; secret: string | null; reload: () => void }) {
+export function ClaimView({ run, entry, secret, reload }: { run: Run; entry: Entry; secret: string | null; reload: () => void }) {
   const [step, setStep] = useState<Step>("idle");
   const [error, setError] = useState<ClaimErrorCopy | null>(null);
   const [done, setDone] = useState<{ hash: string; account: string } | null>(null);
   const handle = useRef<KitHandle | null>(null);
   const now = Math.floor(Date.now() / 1000);
   const expired = entry.status === "held" && now > entry.deadline;
-  const txs = useRunTxs(run);
+  const txs = useRunTxs(run, entry.status === "claimed");
   const claimTx = done?.hash ?? txs.claims[String(entry.index)];
   const busy = step === "passkey" || step === "submitting";
   // The rate of the payment round that funded this prize (a run can be paid in several rounds).
@@ -95,6 +95,16 @@ function ClaimView({ run, entry, secret, reload }: { run: Run; entry: Entry; sec
   const claimed = entry.status === "claimed" || step === "done";
   const open = entry.status === "held" && !expired && !claimed;
 
+  // Have the passkey code ready, so the device asks as soon as the button is pressed.
+  useEffect(() => {
+    if (open) void import("smart-account-kit").catch(() => undefined);
+  }, [open]);
+  // The button is gone after a claim, so say what happened and put the keyboard there.
+  const outcome = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (step === "done") outcome.current?.focus();
+  }, [step]);
+
   return (
     <div className="claim">
       <div className="band">
@@ -116,7 +126,7 @@ function ClaimView({ run, entry, secret, reload }: { run: Run; entry: Entry; sec
         </div>
 
         {claimed ? (
-          <div className="stack">
+          <div className="stack" role="status" tabIndex={-1} ref={outcome}>
             <Chip tone="ok"><strong>Claimed{entry.claimedAt > 0 ? ` on ${formatUtcDateTime(entry.claimedAt)}` : ""}</strong></Chip>
             <p>
               The {formatXlm(entry.stroops)} XLM went to {account ? <>the account <ContractLink id={account} /></> : "an account"} that the winner's passkey opens.
@@ -174,7 +184,7 @@ function ClaimPage() {
   const index = parseEntryIndexParam(entryIndex);
   const secret = parseClaimSecretFromHash(location.hash);
 
-  if (index === null) return <NoRun />;
+  if (index === null) return <InvalidLink reason="This link doesn't point to a prize. Check that you have all of it." />;
   return (
     <RunGate param={runId}>
       {(run, reload) => {

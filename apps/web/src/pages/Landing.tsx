@@ -61,7 +61,7 @@ export default function Landing() {
       <section className="section stack" aria-labelledby="know-h">
         <h2 id="know-h" className="h2">Before you use it</h2>
         <dl className="columns">
-          <div><dt>What it costs</dt><dd>Purse takes nothing. Your wallet pays the network fee, usually under 1 XLM per payment.</dd></div>
+          <div><dt>What it costs</dt><dd>Purse takes nothing. Your wallet pays the network: about 1 XLM in all for four winners, 6 for forty.</dd></div>
           <div><dt>Who holds the money</dt><dd>Your own wallet, until you pay. Only prizes for claim links wait in the contract: the winner's link takes them out, or you can after the deadline.</dd></div>
           <div><dt>What is public</dt><dd>Everything in a run: names, amounts, addresses and times. Use nicknames.</dd></div>
           <div><dt>What it isn't yet</dt><dd>Testnet only, and not audited by anyone outside the project.</dd></div>

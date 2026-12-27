@@ -193,7 +193,7 @@ export function parseWinnerList(input: string): ParsedList {
 export function winnerErrors(w: WinnerInput): WinnerIssues {
   const out: WinnerIssues = {};
   const label = w.label.trim();
-  if (!label) out.label = "Add a label";
+  if (!label) out.label = "Add a name or a label";
   else if (label.length > MAX_LABEL) out.label = `Use at most ${MAX_LABEL} characters`;
   const usd = parseUsdToCents(w.usd);
   if (!usd.ok) out.usd = usd.error;
@@ -201,10 +201,11 @@ export function winnerErrors(w: WinnerInput): WinnerIssues {
     const value = w.address.trim();
     const parsed = parseAddressInput(value);
     if (!parsed.ok) {
-      if (value === "") out.address = "Add an address, or choose 'no wallet yet'";
+      if (value === "") out.address = "Add an address, or choose a claim link";
       else if (value.search(SECRET_KEY) >= 0) out.address = "This is a secret key, not an address. Remove it and don't share it with anyone";
       else if (/^C[A-Z2-7]{55}$/.test(value)) out.address = "This is a contract address. Ask for one that starts with G or M";
       else if (/^[GM]/.test(value)) out.address = "This address has a mistake in it. Copy it again in full";
+      else if (parseAddressInput(value.toUpperCase()).ok) out.address = "Stellar addresses are in capital letters. Copy it again as it was given";
       else out.address = parsed.error;
     }
   }
