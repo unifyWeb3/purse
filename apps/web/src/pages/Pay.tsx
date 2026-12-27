@@ -1,7 +1,7 @@
 import { MAX_WINNERS_PER_ROUND } from "../constants";
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import type { Entry, Run } from "@purse/client";
+import type { Run } from "@purse/client";
 import { RunGate } from "../components/RunGate";
 import { RateProofTable, RefusalPanel } from "../components/Oracle";
 import { NotLive } from "../components/Layout";
@@ -12,12 +12,13 @@ import { isDemoRun } from "../lib/demoRuns";
 import { useRate } from "../hooks/data";
 import { useChecks } from "../hooks/useChecks";
 import { useWallet } from "../hooks/useWallet";
-import { createSignedPurseClient, getPurseClient, isDeploymentUnavailable } from "../lib/client";
-import { DemoApiError, payDemoRun } from "../lib/demoApi";
+import { createSignedPurseClient, getPurseClient } from "../lib/client";
+import { DEMO_NO_ANSWER, DemoApiError, payDemoRun } from "../lib/demoApi";
+import { explain, followPayment, payRound, type PayResult, type PaySteps } from "../lib/deliver";
 import { ClaimLinkActions } from "../components/ClaimLinkActions";
-import { createWalletSigner, describeSendProblem, type WalletSigner } from "../lib/wallet";
+import { createWalletSigner } from "../lib/wallet";
 import { settle } from "../lib/settle";
-import { addPending, pendingPayment, removePending, type SignedTx } from "../lib/pending";
+import { addPending, pendingPayment, removePending } from "../lib/pending";
 import { GetTestXlm } from "../components/GetTestXlm";
 import { recordPayTx, recordRefusalTx } from "../lib/txstore";
 import { useRunTxs } from "../hooks/useRunTxs";
@@ -83,113 +84,85 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
   const short = spendable !== null && summary.stroops !== null && spendable < summary.stroops;
   const canPay = !done && !paying && blocker === null;
 
-  /** Show a payment that is on-chain: a refusal is one too, and moved nothing. */
-  async function showResult(txHash: string, refused: boolean) {
-    if (refused) {
-      recordRefusalTx(run.id, txHash);
-      setLastRefusalTx(txHash);
-    } else {
-      recordPayTx(run.id, txHash);
-      setLastPaidTx(txHash);
-      setLinksSaved(false); // the next round has its own links to save
-    }
-    reload();
-    rate.refresh();
-    refreshFunds();
-    window.scrollTo({ top: 0 }); // the result and the claim link are at the top
-  }
+  const steps: PaySteps = {
+    readRun: () => getPurseClient().getRun(run.id),
+    settle: (tx, overtaken) => settle(tx, { overtaken, stop: () => gone.current }),
+    forget: removePending,
+    onUnknown: () => setConfirming(true),
+  };
 
-  /** The run as the contract has it now, or null when it can't be read. */
-  const readAgain = () => getPurseClient().getRun(run.id).catch(() => null);
-
-  /** Wait for a payment that was signed here, in another tab or before a reload. */
-  async function follow(tx: SignedTx) {
-    setConfirming(true);
-    const end = await settle(tx, { stop: () => gone.current });
-    if (end.status === "stopped") return;
-    removePending(tx.hash);
-    if (end.status === "success") {
-      const latest = await readAgain();
-      await showResult(tx.hash, latest !== null && latest.refusals.length > run.refusals.length);
-      return;
-    }
-    if (end.status === "failed") setError("The network turned this payment down, so it had no effect. Check the list below, then try again.");
-    if (end.status === "never") setError("The network never accepted this payment, and it can't go through any more. Check the list below, then pay again.");
-    setLinksSaved(false);
-    reload();
-  }
-
-  /** After a payment that wasn't made: say so only once the run confirms nobody in it was paid. */
-  async function explain(message: string, indices: number[]) {
-    const latest = await readAgain();
-    if (latest && indices.some((i) => latest.entries[i]?.status !== "pending")) {
-      setAlreadyPaid(true);
-      reload();
-    } else {
-      setError(latest ? message : `${message} The run can't be read right now, so reload this page before you do.`);
-    }
-  }
-
-  async function pay() {
+  /** Do one payment attempt, or wait for an earlier one, and show how it ended. */
+  async function attempt(work: () => Promise<PayResult>) {
     setPaying(true);
     setError(null);
     setTopUp(false);
     setAlreadyPaid(false);
-    let signer: WalletSigner | null = null;
-    const indices = thisRound.map((e) => e.index);
     try {
-      if (isDemoOrganizer) {
-        const res = await payDemoRun(run.id, indices);
-        return await showResult(res.txHash, res.outcome === "refused");
-      }
-      const address = wallet.address;
-      if (!address) return;
-      const earlier = pendingPayment(run.id);
-      if (earlier) return await follow(earlier);
-      const latest = await readAgain();
-      if (!latest) return setError("Stellar testnet can't be reached, so this payment wasn't sent. Try again in a moment.");
-      if (indices.some((i) => latest.entries[i]?.status !== "pending")) {
+      const end = await work();
+      if (end.kind === "left" || gone.current) return;
+      if (end.kind === "paid") {
+        recordPayTx(run.id, end.txHash);
+        setLastPaidTx(end.txHash);
+        setLinksSaved(false); // the next round has its own links to save
+        window.scrollTo({ top: 0 }); // the result and the claim link are at the top
+      } else if (end.kind === "refused") {
+        recordRefusalTx(run.id, end.txHash);
+        setLastRefusalTx(end.txHash);
+        window.scrollTo({ top: 0 });
+      } else if (end.kind === "already") {
         setAlreadyPaid(true);
-        return reload();
-      }
-      if (claimLinksReplaced(latest, claimsToFund)) {
+        setLinksSaved(false);
+      } else if (end.kind === "links-replaced") {
         setLinksSaved(false);
         setError("A claim link was replaced in another tab, so this payment wasn't sent. Save the new link from that tab, or make a new one here.");
-        return reload();
+      } else {
+        setError(end.message);
+        setTopUp(end.topUp ?? false);
       }
-      signer = await createWalletSigner(address, (tx) => addPending({ ...tx, kind: "pay", runId: run.id.toString() }));
-      const res = await createSignedPurseClient(signer).payRun({ organizer: address, runId: run.id, entryIndices: indices });
-      removePending(res.txHash);
-      await showResult(res.txHash, res.outcome.status === "refused");
-    } catch (e) {
-      if (isDeploymentUnavailable(e)) return setError("Purse isn't live on testnet yet.");
-      if (e instanceof DemoApiError) {
-        // Without an answer from the demo server, the payment may be on its way.
-        const unsure = e.status === 0 || e.status >= 500;
-        return await explain(unsure ? "The demo server didn't confirm this payment. It may still go through, so reload in a minute before you try again." : e.message, indices);
-      }
-      const problem = describeSendProblem(e, Boolean(signer?.tx), "payment");
-      if (problem.kind === "unknown" && signer?.tx) return await follow(signer.tx);
-      if (signer?.tx) removePending(signer.tx.hash);
-      setTopUp(problem.kind === "no-account" || problem.kind === "low-balance");
-      if (problem.kind === "cancelled") setError(problem.message);
-      else await explain(problem.message, indices);
+      reload();
+      rate.refresh();
+      refreshFunds();
     } finally {
-      setPaying(false);
-      setConfirming(false);
+      if (!gone.current) {
+        setPaying(false);
+        setConfirming(false);
+      }
     }
+  }
+
+  async function demoPayment(): Promise<PayResult> {
+    const winners = thisRound.map((e) => e.index);
+    try {
+      const res = await payDemoRun(run.id, winners);
+      return { kind: res.outcome, txHash: res.txHash };
+    } catch (e) {
+      return explain(e instanceof DemoApiError ? e.message : DEMO_NO_ANSWER, winners, steps);
+    }
+  }
+
+  async function walletPayment(address: string): Promise<PayResult> {
+    return payRound(thisRound, {
+      ...steps,
+      pending: () => pendingPayment(run.id),
+      remember: (tx) => addPending({ ...tx, kind: "pay", runId: run.id.toString(), entries: thisRound.map((e) => e.index) }),
+      send: async (onSigned) => {
+        const client = createSignedPurseClient(await createWalletSigner(address, onSigned));
+        const res = await client.payRun({ organizer: address, runId: run.id, entryIndices: thisRound.map((e) => e.index) });
+        return { txHash: res.txHash, refused: res.outcome.status === "refused" };
+      },
+    });
+  }
+
+  function pay() {
+    const address = wallet.address;
+    if (isDemoOrganizer) void attempt(demoPayment);
+    else if (address) void attempt(() => walletPayment(address));
   }
 
   // A payment signed before a reload, or in another tab, is waited for as if it were made here.
   useEffect(() => {
     const earlier = done || isDemoOrganizer ? null : pendingPayment(run.id);
-    if (!earlier) return;
-    setPaying(true);
-    void follow(earlier).finally(() => {
-      if (gone.current) return;
-      setPaying(false);
-      setConfirming(false);
-    });
+    if (earlier) void attempt(() => followPayment(earlier, earlier.entries, steps));
     // Only when the page opens: a payment made on this page follows itself.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [run.id]);
@@ -255,11 +228,11 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
           ) : rate.load.state === "undeployed" ? (
             <NotLive />
           ) : rate.load.state === "error" || !quote ? (
-            <Notice tone="bad" title="Could not read the prices — nothing was paid.">Prices are unavailable right now. Check again in a moment.</Notice>
+            <Notice tone="bad" title="Could not read the prices">You can't pay until both can be read. Check again in a moment.</Notice>
           ) : quote.status === "fresh" ? (
             <RateProofTable proof={quote.proof} caption="Live rate proof" />
           ) : (
-            <RefusalPanel refusal={quote.refusal} onRetry={rate.refresh} retrying={rate.reading} />
+            <RefusalPanel live refusal={quote.refusal} onRetry={rate.refresh} retrying={rate.reading} />
           )}
         </div>
       </section>
@@ -360,18 +333,10 @@ function PayView({ run, reload }: { run: Run; reload: () => void }) {
   );
 }
 
-/** Paying a replaced link would lock the prize behind a key nobody was given. */
-function claimLinksReplaced(latest: Run, entries: Entry[]): boolean {
-  return entries.some((e) => {
-    const now = latest.entries[e.index]?.destination;
-    return e.destination.kind === "claim" && (now?.kind !== "claim" || now.pubkeyHex !== e.destination.pubkeyHex);
-  });
-}
-
 function AlreadyPaid() {
   return (
     <Notice tone="accent" title="Already paid">
-      Someone in that payment had been paid before, in another tab or an earlier payment, so it wasn't sent again. This page now shows the run as it is on-chain.
+      One or more winners in that payment have been paid, by it or by an earlier one. This page shows the run as it is on-chain, and no winner in it can be paid twice.
     </Notice>
   );
 }

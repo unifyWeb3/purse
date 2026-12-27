@@ -17,7 +17,7 @@ export function RunGate({ param, children }: { param: string | undefined; childr
   if (load.state === "error") {
     return (
       <Notice tone="bad" title="Could not load this run from testnet" action={<button type="button" className="btn" onClick={reload}>Retry</button>}>
-        Nothing was changed. Try again.
+        Stellar testnet didn't answer. Try again in a moment.
       </Notice>
     );
   }

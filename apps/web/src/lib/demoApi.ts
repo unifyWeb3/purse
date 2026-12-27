@@ -1,7 +1,9 @@
 import { rememberDemoOrganizer } from "./demoRuns";
 
 export const DEMO_BUSY_MESSAGE = "The demo is busy — try again in a few minutes, or read the existing receipts";
-export const DEMO_ERROR_FALLBACK = "The demo request didn't go through. Try again.";
+export const DEMO_ERROR_FALLBACK = "The demo server didn't accept that request. Try again.";
+/** It may have acted before the answer was lost, so never say that it didn't. */
+export const DEMO_NO_ANSWER = "The demo server didn't confirm that. It may still go through, so reload in a minute before you try again.";
 
 export class DemoApiError extends Error {
   readonly status: number;
@@ -44,7 +46,7 @@ function friendlyDemoError(code: string, status: number, retryAfterSec?: number)
     case "bad_address":
       return "Enter a Stellar address that starts with G or M.";
     case "address_not_ready":
-      return "That address didn't pass the check, so nothing was changed or paid.";
+      return "That address didn't pass the check, so it wasn't used.";
     case "recorded_run":
       return "This is the recorded example run, so the demo won't change it.";
     case "claim_not_expired":
@@ -57,6 +59,7 @@ function friendlyDemoError(code: string, status: number, retryAfterSec?: number)
     default:
       if (status === 429) return "Too many demo requests — try again in a minute.";
       if (status === 404) return "That demo run doesn't exist on testnet.";
+      if (status >= 500) return DEMO_NO_ANSWER;
       return DEMO_ERROR_FALLBACK;
   }
 }
@@ -71,7 +74,7 @@ async function postDemo(body: Record<string, unknown>): Promise<Record<string, u
       cache: "no-store",
     });
   } catch {
-    throw new DemoApiError("Could not reach the demo server — check your connection and try again.", {
+    throw new DemoApiError(DEMO_NO_ANSWER, {
       status: 0,
       code: "network",
     });

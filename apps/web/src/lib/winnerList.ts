@@ -36,15 +36,21 @@ export type ParsedList =
 
 /** A Stellar secret key as a word of its own; a long M address can contain the same letters. */
 export const SECRET_KEY = /\bS[A-Z2-7]{55}\b/g;
-const ADDRESS = /^[GMC][A-Z2-7]{50,}$/;
-const TOTAL = /^(grand |sub ?)?total\b|^sum\b/i;
+/** Long enough to be an address someone meant, even one that is cut short or in lower case. */
+const ADDRESS_LIKE = /^[GMC][A-Z0-9]{25,}$/i;
+const TOTAL = /\b(sub)?totals?\b|^(sum|overall)\b/i;
 
 /** Headings, most exact first: the first pattern that fits exactly one column wins. */
-const HEADERS: Record<"label" | "usd" | "address", readonly RegExp[]> = {
+const HEADERS: Record<"label" | "address", readonly RegExp[]> = {
   label: [/^label$/, /^(winner|team|project|nickname|name)$/, /\b(winner|team|project|nickname)\b/],
-  usd: [/^usd$/, /^(amount|prize)( \(?(in )?(usd|\$)\)?)?$/, /\b(usd|amount|prize)\b/],
   address: [/^(stellar |wallet |xlm )?address$/, /^(stellar |xlm )?wallet$/, /\b(address|wallet|public key|destination|account)\b/],
 };
+const AMOUNT = /\b(amounts?|prizes?|rewards?|awards?|payouts?|money|value)\b/;
+/** A heading made only of these means US dollars. Any other word could be another currency. */
+const DOLLARS = /^(usd|us|\$|dollars?|in|the|amounts?|prizes?|rewards?|awards?|payouts?|money|value)$/;
+
+const words = (heading: string) => heading.replace(/us\s?\$/g, "usd").replace(/\$/g, " $ ").split(/[^a-z0-9$\u00a2-\uffff]+/).filter(Boolean);
+const meansDollars = (heading: string) => words(heading).length > 0 && words(heading).every((w) => DOLLARS.test(w)) && (AMOUNT.test(heading) || /\b(usd|dollars?)\b|\$/.test(heading));
 
 function findColumn(head: string[], patterns: readonly RegExp[]): number {
   for (const p of patterns) {
@@ -53,6 +59,14 @@ function findColumn(head: string[], patterns: readonly RegExp[]): number {
     if (at.length > 1) return -2; // more than one could be meant
   }
   return -1;
+}
+
+/** The dollar column. A heading that names another currency is never taken for one. */
+function findDollars(head: string[]): number {
+  const at = head.flatMap((c, i) => (meansDollars(c) ? [i] : []));
+  const exact = at.filter((i) => /\b(usd|dollars?)\b|\$/.test(head[i]));
+  const best = exact.length > 0 ? exact : at;
+  return best.length === 1 ? best[0] : best.length > 1 ? -2 : -1;
 }
 
 /** Split quoted or plain delimited text into rows of trimmed cells. Blank lines are dropped. */
@@ -104,14 +118,18 @@ export function parseWinnerList(input: string): ParsedList {
 
   let columns = { label: 0, usd: 1, address: 2 };
   const head = rows[0].map((c) => c.toLowerCase().replace(/[_\s]+/g, " ").trim());
-  const named = { label: findColumn(head, HEADERS.label), usd: findColumn(head, HEADERS.usd), address: findColumn(head, HEADERS.address) };
+  const named = { label: findColumn(head, HEADERS.label), usd: findDollars(head), address: findColumn(head, HEADERS.address) };
   let width = 3;
   let offset = 1;
   let ignored: string[] = [];
-  const isHeading = !rows[0].some((c) => ADDRESS.test(c) || parseUsdToCents(c).ok) && Object.values(named).filter((i) => i !== -1).length >= 2;
+  const otherMoney = rows[0].filter((_, i) => AMOUNT.test(head[i]) && !meansDollars(head[i]));
+  const isHeading = !rows[0].some((c) => ADDRESS_LIKE.test(c) || parseUsdToCents(c).ok) && Object.values(named).filter((i) => i !== -1).length + otherMoney.length >= 2;
   if (isHeading) {
     const unclear = Object.entries(named).filter(([, i]) => i === -2).map(([k]) => k);
     if (unclear.length > 0) return { ok: false, error: `More than one column could be the ${unclear.join(" and the ")}. Rename the right ones to label, usd and address.` };
+    if (named.usd === -1 && otherMoney.length > 0) {
+      return { ok: false, error: `The column "${otherMoney[0]}" doesn't say US dollars. Prizes are set in dollars: convert the amounts if they are in anything else, then name the column usd.` };
+    }
     if (named.label < 0 || named.usd < 0) return { ok: false, error: "The first line needs the columns label and usd, and address for winners who have a wallet." };
     columns = named;
     width = head.length;
@@ -119,7 +137,7 @@ export function parseWinnerList(input: string): ParsedList {
     const headings = rows.shift() ?? [];
     ignored = headings.flatMap((h, i) => (Object.values(named).includes(i) ? [] : [h || `column ${i + 1}`]));
     for (const [i, h] of headings.entries()) {
-      if (!Object.values(named).includes(i) && rows.some((r) => ADDRESS.test(r[i] ?? ""))) {
+      if (!Object.values(named).includes(i) && rows.some((r) => ADDRESS_LIKE.test(r[i] ?? ""))) {
         return { ok: false, error: `The column "${h || i + 1}" has Stellar addresses in it, but its heading doesn't say so. Rename it to address.` };
       }
     }
@@ -141,10 +159,14 @@ export function parseWinnerList(input: string): ParsedList {
     }
     // Team A,1,250 is one thousand two hundred and fifty split in two, not one dollar.
     if (/^[\d.,]+$/.test(address)) return { ok: false, error: `${place} has a number where the address goes. If an amount has a comma, write 1250.00 or put it in quotes.` };
+    // The same split can end up in a column that isn't used.
+    if (delimiter === "," && /^\$?\d{1,3}$/.test(cell(columns.usd)) && /^\d{3}(\.\d+)?$/.test(cells[columns.usd + 1] ?? "") && columns.usd + 1 !== columns.label) {
+      return { ok: false, error: `${place} has ${cell(columns.usd)} followed by ${cells[columns.usd + 1]}. If that is one amount, write ${cell(columns.usd).replace("$", "")}${cells[columns.usd + 1]}. If not, write the amount with cents, like ${cell(columns.usd).replace("$", "")}.00.` };
+    }
     const label = cell(columns.label);
     const usd = parseUsdToCents(cell(columns.usd));
     if (address === "" && (TOTAL.test(label) || (label === "" && usd.ok && winners.length > 1 && usd.cents === sum))) {
-      return { ok: false, error: `Line ${i + offset} looks like a total, not a winner. Remove it and add the list again.` };
+      return { ok: false, error: `Line ${i + offset} looks like a total, not a winner. Remove it and add the list again. If it is a winner, add them by hand.` };
     }
     if (usd.ok) sum += usd.cents;
     winners.push({ label, usd: cell(columns.usd), address, mode: address === "" ? "claim" : "address" });

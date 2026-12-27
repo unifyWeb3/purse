@@ -161,13 +161,13 @@ export function RateProofTable({ proof, caption }: { proof: RateProof; caption?:
   );
 }
 
-/** Refused reading: both readings, limits, and "no money moved". */
-export function RefusalPanel({ refusal, onRetry, retrying }: { refusal: Refusal; onRetry?: () => void; retrying?: boolean }) {
+/** A refused payment as recorded on-chain or, with `live`, prices that would be refused if someone paid now. */
+export function RefusalPanel({ refusal, live = false, onRetry, retrying }: { refusal: Refusal; live?: boolean; onRetry?: () => void; retrying?: boolean }) {
   const copy = describeRefusal(refusal);
   return (
     <Notice
       tone="bad"
-      title={`${REFUSAL_HEADLINE} ${copy.title}.`}
+      title={`${live ? "The contract would refuse a payment now." : REFUSAL_HEADLINE} ${copy.title}.`}
       action={onRetry ? <button type="button" className="btn" onClick={onRetry} disabled={retrying}>{retrying ? "Reading…" : "Check prices again"}</button> : undefined}
     >
       <div className="stack" style={{ marginTop: 4 }}>
@@ -176,7 +176,7 @@ export function RefusalPanel({ refusal, onRetry, retrying }: { refusal: Refusal;
           Reflector {refusalPriceText(refusal.reflectorPrice)} at {refusalTimeText(refusal.reflectorTs)} · RedStone {refusalPriceText(refusal.redstonePrice)} at {refusalTimeText(refusal.redstoneTs)}
         </p>
         <p className="small">Limits in force: {limitsText(refusal)}. {copy.rule}</p>
-        <p>No money moved. Refusal recorded on-chain.</p>
+        <p>{live ? "You can pay once both prices are inside the limits." : "No money moved. Refusal recorded on-chain."}</p>
       </div>
     </Notice>
   );

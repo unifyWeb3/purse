@@ -97,7 +97,7 @@ export function CopyAllLinks({ run, entries }: { run: Run; entries: Entry[] }) {
   return (
     <div className="row gap-top">
       <CopyButton text={lines.join("\n")} label={`Copy all ${lines.length} links`} />
-      <span className="muted small">With labels. Send each winner only their own.</span>
+      <span className="muted small">Anyone with a link can take that prize, so send each winner only their own.</span>
     </div>
   );
 }

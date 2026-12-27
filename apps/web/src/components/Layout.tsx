@@ -23,7 +23,7 @@ export function TryDemoButton({ primary = true, label = "Try a fresh demo run" }
       if (created.createTxHash) recordRunTx(created.runId, created.createTxHash);
       navigate(`/run/${created.runId.toString()}/check`);
     } catch (e) {
-      setError(e instanceof DemoApiError ? e.message : "The demo request didn't go through. Try again.");
+      setError(e instanceof DemoApiError ? e.message : "The demo run couldn't be opened. Try again.");
       setBusy(false);
     }
   }

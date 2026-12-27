@@ -25,7 +25,7 @@ No clicking: read [a run paid in two rounds](https://purse-lime.vercel.app/r/100
 3. Connect a wallet set to Testnet and save. A new wallet can get free test XLM on the page.
 4. Copy the claim links, check the summary (what leaves the wallet, who is left out and why) and pay. Lists over 20 are paid in several payments, and nobody can be paid twice in a run.
 
-If the network is slow to confirm, Purse keeps asking until it knows what happened, also after a reload, instead of inviting you to do it again.
+If the network is slow to confirm, Purse keeps asking until it knows whether a run was saved or paid, also after a reload, instead of inviting you to do it again.
 
 ## How to run
 

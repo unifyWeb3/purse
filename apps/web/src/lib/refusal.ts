@@ -89,7 +89,7 @@ export function describeRefusal(refusal: Refusal): RefusalCopy {
     default:
       return {
         title: "Price check refused",
-        summary: "The price feeds didn't meet the payout rules, so nothing was paid.",
+        summary: "The price feeds didn't meet the payout rules.",
         rule: `Reflector must be no older than ${formatDuration(refusal.reflectorMaxAge)}, RedStone no older than ${formatDuration(refusal.redstoneMaxAge)}, and the two within ${formatBps(refusal.maxDivergenceBps)}.`,
       };
   }

@@ -99,6 +99,7 @@ function ClaimView({ run, entry, secret, reload }: { run: Run; entry: Entry; sec
       reload();
     } catch (e) {
       setError(classifyClaimError(e, formatUtcDeadline(entry.deadline)));
+      reload(); // the claim may have gone through even though the answer was lost
       setStep("idle");
     }
   }

@@ -24,9 +24,20 @@ describe("settle", () => {
   });
 
   it("says never only when one node has seen every ledger that could have held it", async () => {
-    const look = asks(answer("NOT_FOUND", T + 299), answer("NOT_FOUND", T + 300), new Error("rpc down"), answer("NOT_FOUND", T + 301));
+    const look = asks(answer("NOT_FOUND", T + 299), answer("NOT_FOUND", T + 300), new Error("rpc down"), answer("NOT_FOUND", T + 301), answer("NOT_FOUND", T + 306));
     expect(await settle(tx, { look, everyMs: 1 })).toEqual({ status: "never" });
-    expect(look).toHaveBeenCalledTimes(4);
+    expect(look).toHaveBeenCalledTimes(5);
+  });
+
+  it("asks once more before never, since one answer can straddle a new ledger", async () => {
+    const look = asks(answer("NOT_FOUND", T + 301), answer("SUCCESS", T + 306));
+    expect(await settle(tx, { look, everyMs: 1 })).toEqual({ status: "success", value: null });
+  });
+
+  it("stops early when something else did the same, unless it was this one after all", async () => {
+    const overtaken = async () => true;
+    expect(await settle(tx, { look: asks(answer("NOT_FOUND"), answer("NOT_FOUND")), overtaken, everyMs: 1 })).toEqual({ status: "overtaken" });
+    expect(await settle(tx, { look: asks(answer("NOT_FOUND"), answer("SUCCESS")), overtaken, everyMs: 1 })).toEqual({ status: "success", value: null });
   });
 
   it("does not call a transaction from before the node's memory never", async () => {
@@ -64,9 +75,9 @@ describe("pending transactions", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("are found again after a reload, by run", () => {
-    addPending({ ...tx, kind: "pay", runId: "7" });
+    addPending({ ...tx, kind: "pay", runId: "7", entries: [0, 2] });
     addPending({ hash: "cd".repeat(32), validUntil: null, kind: "save" });
-    expect(pendingPayment(7n)?.hash).toBe(tx.hash);
+    expect(pendingPayment(7n)).toEqual({ ...tx, kind: "pay", runId: "7", entries: [0, 2] });
     expect(pendingPayment(8n)).toBeNull();
     expect(pendingSave()?.hash).toBe("cd".repeat(32));
     removePending(tx.hash);

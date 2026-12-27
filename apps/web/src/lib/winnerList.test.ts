@@ -48,13 +48,33 @@ describe("parseWinnerList", () => {
   });
 
   it("never loses a column of addresses", () => {
-    expect(error(`Team,Prize,Where\nA,10,${G}`)).toMatch(/"Where" has Stellar addresses in it/);
+    for (const a of [G, G.toLowerCase(), G.slice(0, 40)]) expect(error(`Team,Prize,Where\nA,10,${a}`), a).toMatch(/"Where" has Stellar addresses in it/);
     expect(parseWinnerList("Team,Prize,Notes\nA,10,late")).toMatchObject({ ok: true, claims: 1, ignored: ["Notes"], noAddresses: true });
     expect(error(`Team,Name,Prize\nA,B,10`)).toMatch(/More than one column could be the label/);
   });
 
+  // Regression, the judge's blocker: "Amount (XLM)" was read as dollars, so 50 XLM became $50.
+  it("never takes another currency for dollars", () => {
+    for (const h of ["Amount (XLM)", "Amount (EUR)", "Prize XLM", "Prize in NGN", "Prize (€)", "Reward £", "Amount ₦", "Prize CAD", "Prize (thousands)", "XLM amount"]) {
+      expect(error(`Team,${h},Wallet\nA,50,${G}`), h).toMatch(/doesn't say US dollars/);
+      expect(error(`Team,${h}\nA,50`), h).toMatch(/doesn't say US dollars/);
+    }
+    for (const h of ["usd", "Amount", "Prize", "Prize (USD)", "Prize in dollars", "Amount $", "US$", "Prizes in US dollars", "USD amount", "amount_usd", "Reward"]) {
+      expect(winners(`Team,${h},Wallet\nA,50,${G}`)[0].usd, h).toBe("50");
+    }
+    // With a dollar column beside it, the other one is only named as unused.
+    expect(parseWinnerList(`Team,Amount (XLM),USD,Wallet\nA,433,50,${G}`)).toMatchObject({ winners: [{ usd: "50" }], ignored: ["Amount (XLM)"] });
+  });
+
+  it("does not split 1,250 into a column that isn't used", () => {
+    expect(error("Team,Prize,Notes\nA,1,250,")).toMatch(/1 followed by 250/);
+    expect(error("Team,Prize,Score\nA,50,250")).toMatch(/like 50.00/);
+    expect(winners("Team,Prize,Score\nA,50.00,250")[0].usd).toBe("50.00");
+    expect(winners("Team\tPrize\tScore\nA\t50\t250")[0].usd).toBe("50");
+  });
+
   it("does not pay a total line", () => {
-    for (const total of ["Total,30", "Grand total,30,", ",30", "TOTAL:,30"]) expect(error(`A,10\nB,20\n${total}`), total).toMatch(/Line 3 looks like a total/);
+    for (const total of ["Total,30", "Grand total,30,", ",30", "TOTAL:,30", "Totals,30", "Overall,30", "Prize total,30", "Subtotal,30"]) expect(error(`A,10\nB,20\n${total}`), total).toMatch(/Line 3 looks like a total/);
     expect(winners("Totally Spies,10\nB,10")).toHaveLength(2);
   });
 
