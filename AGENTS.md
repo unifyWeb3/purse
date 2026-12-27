@@ -30,7 +30,7 @@ npm run check   # lint, types, tests, build, contract tests, clippy (needs Rust 
 - Amounts are integers: USD cents and stroops, `floor(cents * 10^19 / median)`. No floats for money. The one conversion, `stroopsToKitAmount`, is forced by the passkey kit and refuses to round.
 - The app shows chain data or "unavailable". Never a placeholder number.
 - A signed transaction that isn't confirmed is **unknown**, not failed: `lib/pending.ts` remembers it and `lib/settle.ts` asks the network until it's certain. `lib/deliver.ts` decides what the pay and save pages say, and is tested without a screen. An error message speaks only about its own attempt; say nobody was paid only after reading the run again.
-- The list import accepts three known columns and stops at anything else (`apps/web/src/lib/winnerList.ts`). Don't make it guess: two versions that did paid XLM amounts as dollars. Never drop or repair a row silently.
+- The list import needs a heading line with three known columns and stops at anything else (`apps/web/src/lib/winnerList.ts`). Don't make it guess: two versions that did paid XLM amounts as dollars. Winners are previewed before they are added. Never drop or repair a row silently.
 - Screens follow `docs/design.md`: tokens, one primary button, a reason next to every disabled button.
 - Server keys (`CHANNELS_API_KEY`, `DEMO_ORGANIZER_SECRET`) stay in the server environment. Never prefix them with `VITE_`.
 - A claim link is a bearer secret in the URL fragment. Don't log it, store it or send it to a server.

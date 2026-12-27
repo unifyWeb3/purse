@@ -20,8 +20,8 @@ No clicking: read [a run paid in two rounds](https://purse-lime.vercel.app/r/100
 
 ## Pay your own list
 
-1. Open [New run](https://purse-lime.vercel.app/new) and paste your winners from a spreadsheet, or choose a CSV file, with exactly three columns: `label,usd,address`. Amounts are in US dollars. Any other column stops the import, since it might say something else. Leave the address empty for a winner without a wallet.
-2. Fix the rows it marks. A typo in an address, `12,50` instead of `12.50`, a repeated address: each shows on its own row, and no row is skipped silently.
+1. Open [New run](https://purse-lime.vercel.app/new) and paste your winners from a spreadsheet, or choose a CSV file, with exactly three columns and a heading line: `label,usd,address`. Rename a Prize or Amount column to `usd`, with the amounts in US dollars. A missing heading, a title or any other column stops the import and says what to change. Leave the address empty for a winner without a wallet.
+2. Check the preview: every winner, amount and destination as Purse read them. Then add them and fix the rows it marks. A typo in an address, `12,50` instead of `12.50`, a repeated address: each shows on its own row, and no row is skipped silently.
 3. Connect a wallet set to Testnet and save. A new wallet can get free test XLM on the page.
 4. Copy the claim links, check the summary (what leaves the wallet, who is left out and why) and pay. Lists over 20 are paid in several payments, and nobody can be paid twice in a run.
 

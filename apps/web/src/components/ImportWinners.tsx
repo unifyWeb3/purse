@@ -1,25 +1,33 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { downloadText } from "../lib/download";
-import { LIST_TEMPLATE, MAX_LIST_BYTES, MAX_WINNERS, parseWinnerList, type ParsedList } from "../lib/winnerList";
+import { formatUsdCents, parseUsdToCents, pluralize, shortAddress } from "../lib/format";
+import { LIST_TEMPLATE, MAX_LIST_BYTES, MAX_WINNERS, hasIssues, parseWinnerList, winnerErrors, winnerWarnings, type ParsedList } from "../lib/winnerList";
+import { Chip } from "./ui";
+
+type WinnerList = Extract<ParsedList, { ok: true }>;
 
 /**
- * Winners from a spreadsheet, pasted or as a CSV file. They are added to the same rows as
- * typed ones, where every problem is shown. The file is read here and sent nowhere.
+ * Winners from a spreadsheet, pasted or as a CSV file. Purse shows who it read and how much
+ * each gets before anything is added. Then they join the same rows as typed winners, where
+ * every problem is shown. The file is read here and sent nowhere.
  */
-export function ImportWinners({ onAdd }: { onAdd: (list: Extract<ParsedList, { ok: true }>) => string | null }) {
+export function ImportWinners({ onAdd }: { onAdd: (list: WinnerList) => string | null }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [preview, setPreview] = useState<WinnerList | null>(null);
   const file = useRef<HTMLInputElement>(null);
 
-  function add(list: string) {
+  function check(list: string) {
     const parsed = parseWinnerList(list);
-    const problem = parsed.ok ? onAdd(parsed) : parsed.error;
-    setError(problem);
-    if (problem === null) {
-      setText("");
-      setOpen(false);
-    }
+    setError(parsed.ok ? null : parsed.error);
+    setPreview(parsed.ok ? parsed : null);
+  }
+
+  function close() {
+    setOpen(false);
+    setPreview(null);
+    setError(null);
   }
 
   async function read(f: File | undefined) {
@@ -28,24 +36,97 @@ export function ImportWinners({ onAdd }: { onAdd: (list: Extract<ParsedList, { o
     const content = await f.text().catch(() => null);
     if (content === null) return setError("That file couldn't be read. Paste the list instead.");
     setText(content);
-    add(content);
+    check(content);
   }
 
   if (!open) return <button type="button" className="btn" onClick={() => setOpen(true)}>Add winners from a spreadsheet</button>;
+  if (preview) {
+    return (
+      <Preview
+        list={preview}
+        error={error}
+        onBack={() => { setPreview(null); setError(null); }}
+        onConfirm={() => {
+          const problem = onAdd(preview);
+          setError(problem);
+          if (problem === null) {
+            setText("");
+            close();
+          }
+        }}
+      />
+    );
+  }
   return (
     <div className="stack import" role="group" aria-label="Add winners from a spreadsheet">
       <div className="field">
-        <label htmlFor="list">Paste your list: label, amount in US dollars, address</label>
-        <textarea id="list" rows={6} autoFocus value={text} spellCheck={false} placeholder={"Team Baobab, 400.00, G…\nTeam Harmattan, 250.00"} aria-invalid={error ? true : undefined} aria-describedby="list-help" onChange={(e) => { setText(e.target.value); setError(null); }} />
-        {error ? <span className="err" role="alert">{error}</span> : null}
-        <span id="list-help" className="hint">One winner per line, at most {MAX_WINNERS}. Only these three columns: delete the others and any total line first. Leave the address empty for a winner without a wallet: they get a claim link. A heading line (label, usd, address) is optional.</span>
+        <label htmlFor="list">Paste your list</label>
+        <textarea id="list" rows={6} autoFocus value={text} spellCheck={false} placeholder={"label,usd,address\nTeam Baobab,400.00,G…\nTeam Harmattan,250.00,"} aria-invalid={error ? true : undefined} aria-describedby="list-error list-help" onChange={(e) => { setText(e.target.value); setError(null); }} />
+        {error ? <span id="list-error" className="err" role="alert">{error}</span> : null}
+        <span id="list-help" className="hint">The first line must be the heading: <strong>label, usd, address</strong>. Rename a Prize or Amount column to usd, with the amounts in US dollars. Delete other columns, titles and totals. Leave the address empty for a winner without a wallet: they get a claim link. At most {MAX_WINNERS} winners.</span>
       </div>
       <div className="row">
-        <button type="button" className="btn" onClick={() => add(text)}>Add these winners</button>
+        <button type="button" className="btn" onClick={() => check(text)}>Check this list</button>
         <button type="button" className="btn" onClick={() => file.current?.click()}>Choose a CSV file</button>
         <input ref={file} type="file" accept=".csv,.tsv,.txt,text/csv" className="sr-only" tabIndex={-1} aria-label="CSV file" onChange={(e) => { void read(e.target.files?.[0]); e.target.value = ""; }} />
         <button type="button" className="btn link" onClick={() => downloadText("purse-winners.csv", LIST_TEMPLATE, "text/csv")}>Download a template</button>
-        <button type="button" className="btn link" onClick={() => { setOpen(false); setError(null); }}>Cancel</button>
+        <button type="button" className="btn link" onClick={close}>Cancel</button>
+      </div>
+    </div>
+  );
+}
+
+/** Every winner as Purse read them, with the amount it would pay. Nothing is added yet. */
+function Preview({ list, error, onBack, onConfirm }: { list: WinnerList; error: string | null; onBack: () => void; onConfirm: () => void }) {
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => title.current?.focus(), []);
+  const { winners, claims } = list;
+  const amounts = winners.map((w) => parseUsdToCents(w.usd));
+  const total = amounts.reduce((sum, a) => (a.ok ? sum + a.cents : sum), 0n);
+  const issues = winners.map(winnerErrors);
+  const warnings = winnerWarnings(winners);
+  const wrong = issues.filter(hasIssues).length;
+  return (
+    <div className="stack import" role="group" aria-labelledby="preview-h">
+      <div>
+        <h2 id="preview-h" tabIndex={-1} ref={title}>Is this your list?</h2>
+        <p className="muted">
+          {pluralize(winners.length, "winner")} · <strong className="num">{formatUsdCents(total)}</strong> in US dollars{claims > 0 ? ` · ${pluralize(claims, "claim link")}` : ""}
+          {wrong > 0 ? <span className="err-text"> · {wrong} to fix after adding</span> : null}
+        </p>
+      </div>
+      <div className="table-wrap">
+        <table aria-label="Winners read from your list" className="cards-narrow">
+          <thead>
+            <tr><th scope="col">Winner</th><th scope="col" className="num">USD</th><th scope="col">Where it goes</th><th scope="col">Check</th></tr>
+          </thead>
+          <tbody>
+            {winners.map((w, i) => {
+              const cents = amounts[i];
+              const problem = [issues[i].label, issues[i].usd, issues[i].address].filter(Boolean).join(". ");
+              const warning = [warnings[i].label, warnings[i].usd, warnings[i].address].filter(Boolean).join(". ");
+              return (
+                <tr key={i}>
+                  <td data-label="Winner">{w.label || <span className="muted">no label</span>}</td>
+                  <td className="num" data-label="USD">{cents.ok ? formatUsdCents(cents.cents) : <span>&ldquo;{w.usd}&rdquo;</span>}</td>
+                  <td data-label="Where it goes">{w.mode === "claim" ? "claim link" : <span className="mono" title={w.address}>{shortAddress(w.address)}</span>}</td>
+                  <td data-label="Check">
+                    <span>
+                      {problem ? <Chip tone="bad">To fix</Chip> : w.mode === "claim" ? <Chip tone="accent">Claim link</Chip> : <Chip tone="ok">Complete</Chip>}
+                      {problem ? <span className="err block">{problem}</span> : warning ? <span className="caution block">Check: {warning}</span> : null}
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {error ? <span className="err" role="alert">{error}</span> : null}
+      <div className="row">
+        <button type="button" className="btn" onClick={onConfirm}>Add {winners.length === 1 ? "this winner" : `these ${winners.length} winners`}</button>
+        <button type="button" className="btn" onClick={onBack}>Change the list</button>
+        <span className="muted small">Nothing is saved yet. You can still edit every row.</span>
       </div>
     </div>
   );

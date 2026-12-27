@@ -33,7 +33,7 @@ Text contrast is at least 4.5:1. Field borders and focus rings are at least 3:1.
 - The label sits above the field. The placeholder is an example, never the label.
 - A field is checked when you leave it, not while you type. The message sits under the field, says how to fix it, and is tied to it with `aria-describedby`.
 - The submit button stays enabled on long forms. Pressing it with mistakes shows how many there are and moves to the first one.
-- A list from a spreadsheet lands in the same editable rows as typed winners. No row or column is ever dropped silently: what isn't understood stops the import.
+- A list from a spreadsheet lands in the same editable rows as typed winners. First a preview shows every winner, amount and destination as they were read. No row or column is ever dropped silently: what isn't understood stops the import, and the message lists every change needed at once.
 - What was typed survives a reload of the tab. Claim links and keys do not: they are never stored.
 
 ## Buttons
@@ -51,6 +51,8 @@ A status is a coloured mark plus a word, never colour alone. The words are the s
 | --- | --- | --- |
 | Ready | Checked, will be paid in the next round | ok |
 | Claim link | Checked, will be held for a winner without a wallet | accent |
+| Complete | In the import preview: the row has everything. The address itself is checked after saving | ok |
+| To fix | In the import preview: the row can't be saved yet | bad |
 | Blocked | Won't be paid until the address is fixed | bad |
 | Could not check | No answer from the network; not paid | warn |
 | Paid · Claimed | The money arrived | ok |

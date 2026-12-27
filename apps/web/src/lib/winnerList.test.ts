@@ -15,114 +15,140 @@ const error = (text: string) => {
 };
 const winner = (over: Partial<WinnerInput> = {}): WinnerInput => ({ label: "A", usd: "10", mode: "address", address: G, ...over });
 
+const HEAD = "label,usd,address\n";
+
 describe("parseWinnerList", () => {
   it("reads commas, tabs from a spreadsheet, and semicolons the same way", () => {
     const expected = [winner({ label: "Team A", usd: "400.00" }), winner({ label: "Team B", usd: "250", mode: "claim", address: "" })];
-    for (const d of [",", "\t", ";"]) expect(winners(`Team A${d}400.00${d}${G}\r\nTeam B${d}250${d}\r\n`), JSON.stringify(d)).toEqual(expected);
+    for (const d of [",", "\t", ";"]) expect(winners(`label${d}usd${d}address\r\nTeam A${d}400.00${d}${G}\r\n\r\nTeam B${d}250${d}\r\n`), JSON.stringify(d)).toEqual(expected);
   });
 
-  it("uses the heading to find the three columns in any order", () => {
+  it("takes the three columns in any order, under a few exact names", () => {
     for (const h of ["address,label,usd", "Wallet,Team,Prize (USD)", "Public key,Winner name,Amount in US dollars", "stellar_address,Name,amount_usd"]) {
       expect(winners(`${h}\n${G},Team A,$400`), h).toEqual([winner({ label: "Team A", usd: "$400" })]);
     }
     expect(winners(`label\t\tusd\taddress\nA\t\t10\t${G}`)).toEqual([winner()]); // an empty spacer column
   });
 
-  it("gives a claim link when there is no address", () => {
-    expect(parseWinnerList("A,10\nB,20,")).toMatchObject({ ok: true, claims: 2 });
-    expect(parseWinnerList("label,usd,address\nA,10,")).toMatchObject({ ok: true, claims: 1 });
+  it("gives a claim link when the address is empty", () => {
+    expect(parseWinnerList(`${HEAD}A,10\nB,20,\nC,5,${G}`)).toMatchObject({ ok: true, claims: 2 });
   });
 
   it("reads quotes, commas and line breaks inside quotes, and a byte-order mark", () => {
-    expect(winners(`\uFEFFlabel,usd,address\n"Team ""A"", Lagos","1,250.00",${G}`)).toEqual([winner({ label: 'Team "A", Lagos', usd: "1,250.00" })]);
+    expect(winners(`\uFEFF${HEAD}"Team ""A"", Lagos","1,250.00",${G}`)).toEqual([winner({ label: 'Team "A", Lagos', usd: "1,250.00" })]);
   });
 
-  // Regression, three judge rounds: XLM amounts were paid as dollars because the import guessed
-  // what a heading meant, or left out the column that said so.
+  // Regression: "Payout in XLM,2026" used to become a winner of $2,026 with a claim link.
+  it("never takes a title for a winner", () => {
+    const titles = ["Payout in XLM,2026", "Payout in XLM", "Spring prizes,,", "Winners,2026", "Name,2026", "Team,50", "Prizes 2026,1000,", "Total,1000", `Paid from,1,${G}`];
+    for (const t of titles) {
+      expect(error(`${t}\nA,50,${G}`), t).toMatch(/^The first line must be the heading: label,usd,address/);
+      expect(error(`${t}\n${HEAD}A,50,${G}`), t).toMatch(/^The first line must be the heading/);
+    }
+  });
+
+  it("refuses a list without a heading, even a tidy one, and says what to do", () => {
+    for (const list of [`Team A,400.00,${G}`, "A,10\nB,20", `Team A\t50\t${G}`, `${G},50`, `50,A,${G}`]) expect(error(list), list).toMatch(/If it is a winner, put the heading above it/);
+    expect(error("Nom,Montant,Adresse\nA,50,")).toMatch(/must be the heading/);
+    expect(error("Payout in XLM,2026")).toContain('Yours is "Payout in XLM, 2026"');
+  });
+
+  it("says exactly how to rename an amount column", () => {
+    for (const h of ["Prize", "Amount", "Reward", "Payout", "Amount (XLM)", "Amount (EUR)", "Prize in NGN", "Prize (€)", "Prize (%)", "XLM amount", "A$ amount", "Prize CAD", "USDC", "Price"]) {
+      expect(error(`Team,${h},Wallet\nA,50,${G}`), h).toContain(`Rename "${h}" to usd, but only if the amounts are in US dollars. If they are in XLM or anything else, convert them first.`);
+    }
+  });
+
+  // Regression, judge rounds 2 and 3: XLM amounts were paid as dollars because the import
+  // guessed what a heading meant, or left out the column that said so.
   it("stops at every column it doesn't know, whatever it is called", () => {
-    const amounts = ["Amount", "Prize", "Amount (XLM)", "Amount (EUR)", "Prize in NGN", "Prize (€)", "Prize (%)", "Reward #", "XLM amount", "A$ amount", "Montant", "Prize CAD", "USDC"];
-    for (const h of amounts) expect(error(`Team,${h},Wallet\nA,50,${G}`), h).toMatch(/doesn't know the column/);
     for (const h of ["Asset", "Currency", "Token", "Unit", "Notes", "Devise", "Email", "x"]) {
-      expect(error(`Name,USD,Wallet,${h}\nA,50,${G},XLM`), h).toContain(`"${h}"`);
+      expect(error(`Name,USD,Wallet,${h}\nA,50,${G},XLM`), h).toContain(`Delete these columns: "${h}"`);
       expect(error(`${h},Name,USD,Wallet\n,A,50,${G}`), h).toContain(`"${h}"`);
     }
-    expect(error(`Name,USD,Wallet,\nA,50,${G},XLM`)).toMatch(/without a heading/);
+    expect(error(`Name,USD,Amount (XLM),Wallet\nA,50,433,${G}`)).toContain('Delete these columns: "Amount (XLM)"');
+    expect(error(`Name,USD,Wallet,\nA,50,${G},XLM`)).toMatch(/Delete these columns: the one without a heading/);
     expect(error(`Name,USD,Wallet\nA,50,${G},XLM`)).toMatch(/more than three columns/);
-    expect(error(`A,50,${G},XLM`)).toMatch(/more than three columns/);
+    expect(error(`Name,,USD,Wallet\nA,XLM,50,${G}`)).toMatch(/one without a heading/);
   });
 
-  it("stops when the first line is neither the heading nor a winner", () => {
-    for (const h of ["Nom,Montant (XLM),Adresse", "Payout in XLM", "Spring prizes,,", "A,50 XLM,", "Name;Betrag;Adresse"]) expect(error(`${h}\nA,50,${G}`), h).toMatch(/isn't a winner|doesn't know the column/);
+  it("lists every change at once, for a normal form export", () => {
+    const message = error(`Timestamp,Email,Team name,Prize,Stellar address\n1/2/2026,a@b.c,A,50,${G}`);
+    expect(message).toContain('Rename "Prize" to usd');
+    expect(message).toContain('Delete these columns: "Timestamp", "Email"');
+    expect(message).not.toMatch(/Add a/);
   });
 
   it("needs each column once", () => {
-    expect(error("label,usd\nA,10")).toMatch(/no address column/);
-    expect(error(`label,address\nA,${G}`)).toMatch(/no usd column/);
-    expect(error(`usd,address\n10,${G}`)).toMatch(/no label column/);
-    expect(error(`Team,Name,USD,Wallet\nA,B,10,${G}`)).toMatch(/More than one column could be the label/);
+    expect(error("label,usd\nA,10")).toMatch(/Add an address column/);
+    expect(error(`label,address\nA,${G}`)).toMatch(/Add a usd column with the amounts in US dollars/);
+    expect(error(`usd,address\n,${G}`)).toMatch(/Add a label column/);
+    expect(error(`Team,Name,USD,Wallet\nA,B,10,${G}`)).toMatch(/Keep only one label column: "Team", "Name"/);
+    expect(error(`label,usd,Prize (USD),address\nA,10,20,${G}`)).toMatch(/Keep only one usd column/);
   });
 
-  it("never turns an unquoted 1,250 into $1", () => {
-    expect(error(`Team A,1,250.00,${G}`)).toMatch(/more than three columns/);
-    expect(error("Team A,1,250")).toMatch(/number where the address goes/);
-    expect(error("label,usd,address\nTeam A,1,250,")).toMatch(/number where the address goes/);
-  });
-
-  it("notices columns in another order without a heading", () => {
-    expect(error(`${G},50`)).toMatch(/address where the label goes/);
-    expect(error(`50,A,${G}`)).toMatch(/isn't a winner/);
+  it("never puts an amount in the wrong place", () => {
+    expect(error(`${HEAD}Team A,1,250.00,${G}`)).toMatch(/more than three columns/);
+    expect(error(`${HEAD}Team A,1,250`)).toMatch(/number in the address column/);
+    expect(error(`${HEAD}Team A,1,250,`)).toMatch(/number in the address column/);
+    expect(error(`${HEAD}${G},50,`)).toMatch(/address in the label column/);
+    // usd and address swapped, or a unit in the cell: imported as typed, refused on its row
+    const swapped = winners(`${HEAD}A,${G},50 XLM`);
+    expect(winnerErrors(swapped[0])).toMatchObject({ usd: expect.any(String), address: expect.any(String) });
+    expect(winnerErrors(winners(`${HEAD}A,50 XLM,${G}`)[0]).usd).toBeDefined();
+    expect(winners("usd,label,address\n50,2026,")).toEqual([winner({ label: "2026", usd: "50", mode: "claim", address: "" })]);
   });
 
   it("does not pay a total line", () => {
-    for (const total of ["Total,30", "Grand total,30,", ",30", "TOTAL:,30", "Totals,30", "Overall,30", "Prize total,30", "Subtotal,30"]) expect(error(`A,10\nB,20\n${total}`), total).toMatch(/Winner 3 \(line 3\) looks like a total/);
-    expect(winners("Totally Spies,10\nB,10")).toHaveLength(2);
+    for (const total of ["Total,30", "Grand total,30,", ",30", "TOTAL:,30", "Totals,30", "Overall,30", "Prize total,30", "Subtotal,30"]) expect(error(`${HEAD}A,10\nB,20\n${total}`), total).toMatch(/Winner 3 looks like a total/);
+    expect(winners(`${HEAD}Totally Spies,10\nB,10`)).toHaveLength(2);
     // In a language it doesn't know, the sum gives it away.
-    const list = winners("A,10\nB,20\nGesamt,30");
+    const list = winners(`${HEAD}A,10\nB,20\nGesamt,30`);
     expect(winnerWarnings(list)[2].usd).toMatch(/add up to exactly this/);
     expect(winnerWarnings(list)[1].usd).toBeUndefined();
   });
 
   it("stops at a secret key, and not at an address that looks like one", () => {
-    expect(error(`A,10,${Keypair.random().secret()}`)).toMatch(/secret key/);
+    expect(error(`${HEAD}A,10,${Keypair.random().secret()}`)).toMatch(/secret key/);
     expect(`MS${"A".repeat(67)}`.search(SECRET_KEY)).toBe(-1);
   });
 
   it("keeps a wrong amount or address as typed, so the row can show it", () => {
-    const list = winners(`A,10,GABC\nTeam A,12.5.0\nB,50 XLM,${G}`);
+    const list = winners(`${HEAD}A,10,GABC\nTeam A,12.5.0`);
     expect(winnerErrors(list[0]).address).toMatch(/mistake/);
     expect(winnerErrors(list[1]).usd).toBeDefined();
-    expect(winnerErrors(list[2]).usd).toBeDefined();
   });
 
   it("refuses lists it can't import whole", () => {
-    for (const empty of ["", " \n", ",,", "\t\t\n\t"]) expect(error(empty), JSON.stringify(empty)).toMatch(/at least one/);
-    expect(error("label,usd,address\n")).toMatch(/no winners/);
+    for (const empty of ["", " \n", ",,", "\t\t\n\t"]) expect(error(empty), JSON.stringify(empty)).toMatch(/Paste your list/);
+    expect(error(HEAD)).toMatch(/no winners/);
     expect(error('"A,10,')).toMatch(/never closed/);
-    expect(error("A,1\n".repeat(MAX_WINNERS + 1))).toMatch(/51 winners/);
-    expect(winners("A,1\n".repeat(MAX_WINNERS))).toHaveLength(MAX_WINNERS);
+    expect(error(HEAD + "A,1\n".repeat(MAX_WINNERS + 1))).toMatch(/51 winners/);
+    expect(winners(HEAD + "A,1\n".repeat(MAX_WINNERS))).toHaveLength(MAX_WINNERS);
   });
 
-  it("never accepts a list while leaving something out of it", () => {
-    // Random grids of headings, amounts, currencies, addresses and blanks, 20,000 of them.
-    const cells = ["", "", "A", "50", "1", "250", "1,250", "XLM", "NGN", "$20", "50 EUR", G, G.slice(0, 40), "label", "usd", "address", "Team", "Amount", "Currency", "Asset", "Prize (USD)", "Wallet", "Total", "%"];
+  it("accepts nothing without a complete heading, and leaves nothing out of what it accepts", () => {
+    // 20,000 random grids of headings, amounts, currencies, titles, addresses and blanks.
+    const kinds: Record<string, "label" | "usd" | "address"> = { label: "label", Team: "label", usd: "usd", "Prize (USD)": "usd", address: "address", Wallet: "address" };
+    const cells = ["", "", "A", "50", "2026", "250", "1,250", "XLM", "NGN", "$20", "50 EUR", "Payout in XLM", G, G.slice(0, 40), "Amount", "Currency", "Asset", "Total", "%", ...Object.keys(kinds)];
     let seed = 7;
     const pick = (n: number) => (seed = (seed * 48_271) % 2_147_483_647) % n;
     let accepted = 0;
     for (let round = 0; round < 20_000; round++) {
       const width = 1 + pick(5);
-      const known = pick(2) === 0; // half of them start with a good heading, so that many are accepted
       const grid = Array.from({ length: 1 + pick(4) }, () => Array.from({ length: width }, () => cells[pick(cells.length)]));
-      if (known) grid.unshift(["label", "usd", "address"]);
+      if (pick(2) === 0) grid.unshift(["label", "usd", "address"]);
       const list = parseWinnerList(grid.map((r) => r.map((c) => (c.includes(",") ? `"${c}"` : c)).join(",")).join("\n"));
       if (!list.ok) continue;
       accepted++;
-      const got = list.winners.flatMap((w) => [w.label, w.usd, w.address]).filter(Boolean).sort();
-      const all = grid.flat().filter(Boolean).sort();
-      const heading = got.length === all.length ? [] : grid.find((r) => r.some(Boolean))!.filter(Boolean);
-      expect([...got, ...heading].sort(), JSON.stringify(grid)).toEqual(all);
-      if (heading.length > 0) for (const h of heading) expect(["label", "usd", "address", "Team", "Prize (USD)", "Wallet"], JSON.stringify(grid)).toContain(h);
+      const [heading, ...rest] = grid.filter((r) => r.some(Boolean));
+      const at = JSON.stringify(grid);
+      expect(heading.filter(Boolean).map((h) => kinds[h]).sort(), at).toEqual(["address", "label", "usd"]);
+      // Row by row: each cell is where its heading says, and none is missing.
+      expect(list.winners.map((w) => [w.label, w.usd, w.address]), at).toEqual(rest.map((r) => (["label", "usd", "address"] as const).map((k) => r[heading.findIndex((h) => kinds[h] === k)] ?? "")));
+      expect(list.winners.flatMap((w) => [w.label, w.usd, w.address]).filter(Boolean).length, at).toBe(rest.flat().filter(Boolean).length);
     }
-    expect(accepted).toBeGreaterThan(500);
+    expect(accepted).toBeGreaterThan(400);
   });
 
   it("can read its own template", () => {

@@ -178,6 +178,9 @@ textarea { font: 400 12px/1.5 var(--mono); color: var(--text); background: var(-
 textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 textarea[aria-invalid="true"] { border-color: var(--bad); }
 .import { border: 1px solid var(--border); border-radius: var(--radius); padding: var(--s4); }
+.import h2:focus { outline: none; }
+.import .table-wrap { margin-left: calc(-1 * var(--s4)); margin-right: calc(-1 * var(--s4)); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.err-text { color: var(--bad); }
 .builder-row .remove { margin-top: 24px; }
 .rule { border-top: 1px solid var(--border); }
 .block { display: block; }
