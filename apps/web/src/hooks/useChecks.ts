@@ -14,6 +14,11 @@ function destinationKey(d: Run["entries"][number]["destination"]): string {
   }
 }
 
+export function checksKey(run: Pick<Run, "id" | "entries">): string {
+  const waiting = run.entries.filter((e) => e.status === "pending");
+  return `${run.id.toString()}:${waiting.map((e) => `${e.index}/${destinationKey(e.destination)}/${e.deadline}`).join("|")}`;
+}
+
 /**
  * Per-entry address check for a run. Only entries still waiting to be paid are
  * checked. Rows start "checking" and are never "ready" until a check says so;
@@ -27,11 +32,9 @@ export function useChecks(run: Run | null): {
   const [results, setResults] = useState<Record<number, CheckResult>>({});
   const [running, setRunning] = useState(false);
   const seq = useRef(0);
-  // The key covers every entry's status and destination, so fixing an address
-  // (or finishing a payment round) re-runs the checks for what is still pending.
-  const runKey = run
-    ? `${run.id.toString()}:${run.entries.map((e) => `${e.status}/${destinationKey(e.destination)}/${e.deadline}`).join("|")}`
-    : "";
+  // The key covers the winners still to be paid, so fixing an address or finishing a payment round
+  // checks them again. Another winner claiming a prize doesn't: it would close a form being filled in.
+  const runKey = run ? checksKey(run) : "";
 
   const execute = useCallback(
     async (only?: number) => {

@@ -27,6 +27,14 @@ export function useRun(runId: bigint | null): { load: Load<Run | null>; reload: 
   const reload = useCallback(() => setTick((t) => t + 1), []);
   const key = runId === null ? "" : runId.toString();
   const lastKey = useRef<string | null>(null);
+  // Reads can overlap and answer out of order. An answer to an earlier question than the one shown is old news.
+  const asked = useRef(0);
+  const shown = useRef(0);
+  const isNewest = (question: number) => {
+    if (question < shown.current) return false;
+    shown.current = question;
+    return true;
+  };
 
   useEffect(() => {
     if (runId === null) {
@@ -37,12 +45,13 @@ export function useRun(runId: bigint | null): { load: Load<Run | null>; reload: 
     // A reload of the same run refreshes quietly so child state (pay progress) survives.
     if (lastKey.current !== key) setLoad({ state: "loading" });
     lastKey.current = key;
+    const question = ++asked.current;
     (async () => {
       try {
         const run = await getPurseClient().getRun(runId);
-        if (live) setLoad({ state: "ready", data: run });
+        if (live && isNewest(question)) setLoad({ state: "ready", data: run });
       } catch (error) {
-        if (live) setLoad({ state: isDeploymentUnavailable(error) ? "undeployed" : "error" });
+        if (live && isNewest(question)) setLoad({ state: isDeploymentUnavailable(error) ? "undeployed" : "error" });
       }
     })();
     return () => {
@@ -58,8 +67,9 @@ export function useRun(runId: bigint | null): { load: Load<Run | null>; reload: 
     const id = window.setInterval(() => {
       if (document.hidden) return;
       // Nobody asked for this read, so a failure keeps what is on screen, and no news changes nothing.
+      const question = ++asked.current;
       getPurseClient().getRun(runId).then(
-        (run) => live && run && setLoad((now) => (now.state === "ready" && now.data?.id === run.id && !same(now.data, run) ? { state: "ready", data: run } : now)),
+        (run) => live && run && isNewest(question) && setLoad((now) => (now.state === "ready" && now.data?.id === run.id && !same(now.data, run) ? { state: "ready", data: run } : now)),
         () => undefined,
       );
     }, WATCH_MS);
