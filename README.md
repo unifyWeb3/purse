@@ -49,7 +49,8 @@ npm run demo     # one command: makes a throwaway testnet organizer, creates a r
 
 - **Two-oracle rate, enforced on-chain.** The rate isn't quoted first and used later: `pay_run` reads Reflector and RedStone in the same transaction as the payment. It refuses if Reflector is older than 15 minutes, RedStone is older than 6 hours, or they differ by more than 2%. A refusal pays nobody and is recorded.
 - **A receipt anyone can check.** Both prices, their ages, the limits, the midpoint and each winner's XLM are stored in the contract, with a line showing that funded = paid + held + returned.
-- **Check it yourself.** Every write keeps a run in storage for another 180 days. Its receipt links its transactions, and still finds them after the network's seven days of recent events are gone ([how, and what it costs](docs/receipts.md)). Its "Check this receipt" panel recomputes the numbers in your browser and shows an altered copy failing.
+- **Nothing signed that you didn't see.** Just before your wallet opens, the client checks what the signature would approve: one call to Purse, and at most one transfer, of XLM, from you to Purse. An extra request, say from a price contract gone bad, stops it. So does an amount more than 1% above the one on screen.
+- **Check it yourself.** Every write keeps a run in storage for another 180 days. Its receipt links its transactions, and still finds them after the network's seven days of recent events are gone ([how, and what it costs](docs/receipts.md)). Its "Check this receipt" panel recomputes the numbers in your browser and shows an altered copy failing. It downloads as a spreadsheet, in exact units and without claim links, and it prints.
 - **Fix and pay later.** A blocked winner stays unpaid until the organizer fixes the address, then is paid in a new round at a fresh rate.
 - **Muxed addresses keep their ID.** Paying an `M…` address sends its ID in the transfer, so a service can tell whose money it is.
 - **Claims without a wallet.** The contract holds the prize for a one-time key. A passkey opens an account, claims the prize and can send it on, with fees sponsored. A signed claim names its destination, so it can't be redirected.
@@ -77,21 +78,21 @@ These are our own test runs. Runs below 1001 are on the [first contract](https:/
 
 ## Tested by people
 
-All on Stellar Testnet, with test money, on 26 December 2026, on the [first contract](https://stellar.expert/explorer/testnet/contract/CAP3W4US6GHLZHCJBU3FP4GJMTKDCGARX7DJWLVEDXCIGMFJEMPNCI43).
+All on Stellar Testnet, with test money. The winners' test was on 26 December 2026, on the [first contract](https://stellar.expert/explorer/testnet/contract/CAP3W4US6GHLZHCJBU3FP4GJMTKDCGARX7DJWLVEDXCIGMFJEMPNCI43).
 
 - **Winners, outside the project:** in [run 41](https://purse-lime.vercel.app/r/41), three invited people each opened their own link, made a passkey account and claimed $1.00 ([1](https://stellar.expert/explorer/testnet/tx/919fc315089e56369898a5be4685b6c4ad490c9779a90395ade24751ed2db1b7), [2](https://stellar.expert/explorer/testnet/tx/f4b0d3d1e32802c7b84bf56d295c497d7f0d3cdc7796ac26a0ccaea03d33f516), [3](https://stellar.expert/explorer/testnet/tx/79fa04c81bf71b2f1c2e8efcbddf13a1a034ccc757a5fee816c0122ca75f40d7)), within ten minutes of the payment. Each then sent the prize on to a new account ([1](https://stellar.expert/explorer/testnet/tx/6d8ff7045f92a5fc876fb4ac92e593b71b7c37733f020bf9acfbea219557f234), [2](https://stellar.expert/explorer/testnet/tx/95b01104e6e57414aab6bcf6b08c60eb0069cbef447f16d1aea5be60f819c91c), [3](https://stellar.expert/explorer/testnet/tx/57b93c5303622c4168be926b7587fda90b56346e464ee3b3c73b362a27c1d25a)). The chain shows the separate accounts. That they are outsiders who used their own phones is our word. The fourth claim in that run is ours.
-- **Organizer: us.** The project's author made and paid [run 40](https://purse-lime.vercel.app/r/40) and run 41 from their own Varial wallet.
+- **Organizer: us.** The project's author made and paid [run 40](https://purse-lime.vercel.app/r/40) and run 41 from their own Varial wallet, and on 27 December [run 1212](https://purse-lime.vercel.app/r/1212) on the current contract ([create](https://stellar.expert/explorer/testnet/tx/e64f23a33cae201171f93ec07f084fe0076131364c232fce1ed36bfa25c477d8), [pay](https://stellar.expert/explorer/testnet/tx/4f93ba2a01260e1b489c7b65cd82a5fb48f457d0499104350aa58802d235adf3)). That was one version before this one, which changed the screens and the check before signing.
 
 These testers were invited. They are not customers, and no outside organizer has used Purse yet.
 
 ## Limits
 
-- Testnet only, no outside audit, and testnet is reset a few times a year. The contract admin can change the oracle limits, which every receipt records; it can't move funds, swap oracles or change the code.
-- The exchange block runs in the app and its server, not in the contract. It uses a dated StellarExpert list (2026-12-21), so it can miss addresses.
-- Paying your own run with a wallet has been done with Varial, on the first contract and before lists could be imported. Albedo, Hana and Rabet are offered but not tested with a real extension. The wallet list can't be used with the keyboard alone.
-- Our own passkey tests use a virtual authenticator, and our wallet tests a simulated wallet. Real use so far is under [Tested by people](#tested-by-people). Nobody outside the project has run the organizer side yet.
-- A claim link works like cash: whoever opens it first can claim, and the organizer has seen it. No claim has been made more than a day after payment on testnet yet; contract tests cover 90 days. The shared demo runs are open to any visitor.
-- **Fixed in this version, present up to commit `52a1ef4`:** replacing a claim link in a second tab, then reloading the first and ticking "I've saved it", paid the prize to a link nobody had kept. The pay page now needs the current link in the same tab. `apps/web/src/lib/claimLinks.test.ts` covers it.
+- **Testnet only, no outside audit.** Testnet is reset a few times a year. The contract admin can change the oracle limits, which every receipt records; it can't move funds, swap oracles or change the code.
+- **What was tested with what.** Paying: one real wallet, Varial; Albedo, Hana and Rabet are offered but not tested with a real extension. Claiming: three outsiders' phones. Our own repeated tests use a simulated wallet and a virtual passkey device. No claim has been made more than a day after payment on testnet; contract tests cover 90 days.
+- **The exchange block** runs in the app and its server, not in the contract. It uses a dated StellarExpert list (2026-12-21), so it can miss addresses.
+- **A claim link works like cash:** whoever opens it first can claim, and the organizer has seen it. An organizer who goes around the app can also save names so long that a held prize no longer fits a claim, and take it back after the deadline. "Check this receipt" fails on such a run; the real fix needs a new contract.
+- **Two people saving a run in the same moment:** the second save fails and has to be repeated. Nothing is lost but a small fee.
+- **Fixed in this version, present up to commit `52a1ef4`:** replacing a claim link in a second tab, then reloading the first and ticking "I've saved it", paid the prize to a link nobody had kept. The pay page now needs the current link in the same tab (`apps/web/src/lib/claimLinks.test.ts`).
 
 ## Layout
 

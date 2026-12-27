@@ -1,6 +1,6 @@
 # Purse — design brief
 
-> Written before the build, on 21 December 2026, last edited on the 26th, and kept as the plan it was. The demo, the numbers and some checks changed since. How the app works now is in the [README](../../README.md) and [design.md](../design.md).
+> Written before the build, on 21 December 2026, last edited on the 26th, and kept as the plan it was. The demo, the numbers and some checks changed since, and on the 27th so did the look: the dark screens it asks for became the light ones in design.md. How the app works now is in the [README](../../README.md) and [design.md](../design.md).
 
 ## The person and the situation
 

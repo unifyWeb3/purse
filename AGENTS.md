@@ -25,13 +25,16 @@ npm run check   # lint, types, tests, build, contract tests, clippy (needs Rust 
 - An oracle problem is a recorded refusal (`PayOutcome::Refused`), never a panic. A refusal moves nothing.
 - If a price moves between simulation and execution, the signed amount no longer matches and the whole transaction fails. That is the slippage protection; rebuild and send again.
 - Only permissively licensed packages may be shipped; the build stops on anything else (`apps/web/licenses.mjs`).
+- Nothing is signed that wasn't expected: `packages/client/src/authorization.ts` checks every transaction just before the wallet sees it. Extend it with a test when a contract call needs a new authorization.
 - `apps/web/server/relayPolicy.ts` lists the only calls the relayer pays for. Extend it with a test when a winner needs a new one.
 - Every contract write must end in `save_run` or `save_config`, which keep storage for 180 days (`docs/receipts.md`).
 - Amounts are integers: USD cents and stroops, `floor(cents * 10^19 / median)`. No floats for money. The one conversion, `stroopsToKitAmount`, is forced by the passkey kit and refuses to round.
 - The app shows chain data or "unavailable". Never a placeholder number.
 - A signed transaction that isn't confirmed is **unknown**, not failed: `lib/pending.ts` remembers it and `lib/settle.ts` asks the network until it's certain. `lib/deliver.ts` decides what the pay and save pages say, and is tested without a screen. An error message speaks only about its own attempt; say nobody was paid only after reading the run again.
 - The list import needs a heading line with three known columns and stops at anything else (`apps/web/src/lib/winnerList.ts`). Don't make it guess: two versions that did paid XLM amounts as dollars. Winners are previewed before they are added. Never drop or repair a row silently.
-- Screens follow `docs/design.md`: tokens, one primary button, a reason next to every disabled button.
+- Screens follow `docs/design.md`: tokens, one primary button, a reason next to every disabled button. The torn paper slip is only for what the contract has recorded.
+- All pages ship in one bundle; `App.tsx` says why, with the measurement. The wallet kit and the passkey kit load on demand.
+- Security headers live in `apps/web/vercel.json`, and the local server applies the same ones. Claim pages allow only our own code and the two testnet APIs.
 - Server keys (`CHANNELS_API_KEY`, `DEMO_ORGANIZER_SECRET`) stay in the server environment. Never prefix them with `VITE_`.
 - A claim link is a bearer secret in the URL fragment. Don't log it, store it or send it to a server.
 - After changing the contract: `npm run deploy -- --redeploy` (costs about 52 testnet XLM; writes the bindings and moves the old contract to `previousContracts`), `npm run demo:seed`, `npm run seed-refusal`, `npm run smoke`, then update the README table.
