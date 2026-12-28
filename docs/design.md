@@ -45,7 +45,7 @@ Contrast, computed from the tokens: text 5.0:1 or better everywhere, field borde
 
 ## Built around two jobs
 
-**The organizer has one job in four steps:** list winners, check addresses, pay, share the receipt. New run, Address check and Pay show those steps and which one is now. The receipt doesn't: most of its readers aren't the organizer. Each page answers one question before it lets the organizer go on:
+**The organizer has one job in four steps:** list winners, check addresses, pay, share the receipt. Pay winners (the first page), Address check and Pay show those steps and which one is now. The receipt doesn't: most of its readers aren't the organizer. Each page answers one question before it lets the organizer go on:
 
 | Step | The question it answers | What stops them |
 | --- | --- | --- |
@@ -134,6 +134,8 @@ A whole run is never just "Paid" while a prize waits: it says "Paid, 1 waiting t
 
 ## Motion, keyboard and print
 
+- Tokens: `--ease`, `--fast` (160 ms), `--slow` (280 ms). Buttons and links change colour or press 1 px; nothing lifts, glows or loops. An estimate that changes (the total, the XLM figure) settles: the new figure rises 3 px and fades in over 240 ms. A recorded number never does.
+
 - Motion says "still working" (a turning mark, a pulsing skeleton), or shows a receipt arriving: the paper rises and its seal is drawn once. All of it stops when the system asks for reduced motion.
 - Everything works with Tab, Enter and Space, with a visible 3 px focus ring. A skip link leads to the main content. Each page has its own title and exactly one `h1`.
 - Groups of radio buttons have a legend. Tables have a name and column scopes.
@@ -144,7 +146,8 @@ A whole run is never just "Paid" while a prize waits: it says "Paid, 1 waiting t
 | Screen | Its one job | Primary action |
 | --- | --- | --- |
 | Front page | Show what Purse does with a real receipt, let anyone break a copy of it, and let them try a payout at once | Try the demo |
-| New run | Turn a list of winners into a saved run | Save run |
+| Pay winners | Turn a list of winners into a saved run. The list is on the left; a summary with the total stays in view on the right, and on phones as a bar at the bottom | Connect wallet, then Save run |
+| Address check | Say whether one pasted address can receive a prize, without a wallet | Check address |
 | Pay (after the address check) | Show exactly what leaves the wallet, then pay | Pay N winners, $ |
 | Receipt | Prove who got what, and the rate behind it | none; Copy link, CSV, Print |
 | Claim | Get the prize to a winner with no wallet | Claim my prize, then Send with passkey |

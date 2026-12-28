@@ -43,8 +43,22 @@ export function Notice({ tone, title, children, action }: { tone: "ok" | "warn" 
   );
 }
 
-export function Skeleton({ width = "100%", height = 16 }: { width?: number | string; height?: number }) {
-  return <div className="skel" style={{ width, height }} aria-hidden="true" />;
+export function Skeleton({ width = "100%", height = 16, className }: { width?: number | string; height?: number; className?: string }) {
+  return <div className={className ? `skel ${className}` : "skel"} style={{ width, height }} aria-hidden="true" />;
+}
+
+/**
+ * A figure that is an estimate and can change under the reader's eyes: the new one rises 3 px and
+ * fades in. Never for a number the contract recorded, which doesn't change.
+ */
+export function Settle({ value, children }: { value: string; children: ReactNode }) {
+  const [seen, setSeen] = useState(value);
+  const [changes, setChanges] = useState(0);
+  if (seen !== value) {
+    setSeen(value);
+    setChanges(changes + 1);
+  }
+  return <span key={changes} className={changes > 0 ? "settle" : undefined}>{children}</span>;
 }
 
 export function SkeletonRows({ rows = 4 }: { rows?: number }) {

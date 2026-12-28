@@ -32,6 +32,14 @@ export function Layout() {
   // The winner's page has one job, so it leaves out the organizer's navigation. It also has a
   // stricter content policy (vercel.json), so leaving it loads the next page afresh.
   const winner = pathname.startsWith("/c/");
+  const example = deployment.demoRunId ? `/r/${deployment.demoRunId}` : null;
+  // The pages of a payout (/run/...) belong to "Pay winners".
+  const links = [
+    { to: "/new", text: "Pay winners", current: pathname === "/new" || pathname.startsWith("/run/") },
+    { to: "/receive", text: "Receive", current: pathname === "/receive" },
+    { to: "/address", text: "Address check", current: pathname === "/address" },
+    ...(example ? [{ to: example, text: "Example receipt", current: pathname === example, wideOnly: true }] : []),
+  ];
   return (
     <>
       <a className="skip" href="#main">Skip to content</a>
@@ -42,9 +50,10 @@ export function Layout() {
           <span className="tag">{deployment.network}</span>
           <span className="spacer" />
           {winner ? null : (
-            <nav className="actions" aria-label="Main">
-              {deployment.demoRunId ? <Link to={`/r/${deployment.demoRunId}`} className="wide-only">Example receipt</Link> : null}
-              <Link to="/new" className="btn">New run</Link>
+            <nav className="nav" aria-label="Main">
+              {links.map((l) => (
+                <Link key={l.to} to={l.to} className={l.wideOnly ? "nav-wide" : undefined} aria-current={l.current ? "page" : undefined}>{l.text}</Link>
+              ))}
             </nav>
           )}
         </div>
@@ -55,6 +64,7 @@ export function Layout() {
       <footer className="footer">
         <div className="wrap">
           <span>Stellar testnet only. No real money.</span>
+          {example ? <Link to={example} className="foot-example">Example receipt</Link> : null}
           <span>Contract <ContractLink id={deployedContractId()} /></span>
           <a href="/licenses.txt">Licences</a>
         </div>
