@@ -1,5 +1,5 @@
 /**
- * /api/demo — privileged demo-organizer actions (create / pay / fix / reclaim).
+ * /api/demo: privileged demo-organizer actions (create / pay / fix / reclaim).
  * The demo organizer secret exists only in the server environment. Every POST
  * is rate limited per client IP before anything else happens. The only secret
  * ever returned is the one-time claim key inside the new run's claim link.
@@ -8,8 +8,8 @@ import { Keypair, TransactionBuilder } from "@stellar/stellar-sdk";
 import { PurseClient, type Destination, type Run, type PayOutcome } from "@purse/client";
 import { deployment, deployedContractId, isRecordedRun } from "../src/deployment";
 import { claimPubkeyHexForSecret } from "../src/lib/claim";
-import { parseMuxedAddress } from "@purse/client/encoding";
 import { parseAddressInput } from "../src/lib/address";
+import { CLAIM_ENTRY_INDEX, DEMO_RUN_NAME, demoEntries } from "../src/lib/demoList";
 import { checkDestination, type CheckResult } from "../src/lib/readiness";
 import { clientIp, createRateLimiter, type RateLimiter } from "./rateLimit";
 
@@ -35,8 +35,6 @@ export interface DemoOps {
   now(): number;
 }
 
-export const DEMO_RUN_NAME = "Stellar Hacks: Full Orbit — demo payout";
-export const CLAIM_ENTRY_INDEX = 2;
 export const CLAIM_DEADLINE_SEC = 90 * 24 * 3600;
 export const DEMO_RATE_LIMIT = { limit: 10, windowMs: 10 * 60 * 1000 };
 /** A full demo run costs about 1,050 XLM; below this the demo stops taking new runs. */
@@ -91,6 +89,8 @@ export function createDemoOps(secret: string): DemoOps | null {
     horizonUrl: deployment.horizonUrl,
     publicKey: organizer,
     resendRejected: true,
+    // Everyone's demo waits in one line, and the host ends a request after 60 seconds.
+    timeoutInSeconds: 40,
     signTransaction: (xdr, opts) => {
       const tx = TransactionBuilder.fromXDR(xdr, opts.networkPassphrase);
       tx.sign(keypair);
@@ -143,28 +143,9 @@ function parseIndices(value: unknown): number[] | null {
 }
 
 async function createAction(ops: DemoOps): Promise<Response> {
-  const w = deployment.sampleWinners;
-  if (!w) return json(503, { error: "demo_unavailable" });
-  let muxed: { base: string; id: bigint };
-  try {
-    muxed = parseMuxedAddress(w.muxed);
-  } catch {
-    return json(503, { error: "demo_unavailable" });
-  }
-  const claimKey = Keypair.random();
-  const secret = claimKey.secret();
-  const deadline = ops.now() + CLAIM_DEADLINE_SEC;
-  const entries = [
-      { label: "Ada O.", usdCents: 5000n, destination: { kind: "wallet" as const, address: w.walletA } },
-      { label: "Chidi E.", usdCents: 2000n, destination: { kind: "wallet" as const, address: w.exchangeBlocked } },
-      {
-        label: "Lagos student",
-        usdCents: 3000n,
-        destination: { kind: "claim" as const, pubkeyHex: claimPubkeyHexForSecret(secret) },
-        deadline,
-      },
-      { label: "Tomi A.", usdCents: 2000n, destination: { kind: "muxed" as const, address: muxed.base, id: muxed.id } },
-  ];
+  const secret = Keypair.random().secret();
+  const entries = demoEntries(claimPubkeyHexForSecret(secret), ops.now() + CLAIM_DEADLINE_SEC);
+  if (!entries) return json(503, { error: "demo_unavailable" });
   // Nothing from the request body reaches here: the run is always this fixed $120.00 run.
   if (entries.reduce((sum, e) => sum + e.usdCents, 0n) !== DEMO_RUN_TOTAL_USD_CENTS) {
     return json(500, { error: "demo_unavailable" });

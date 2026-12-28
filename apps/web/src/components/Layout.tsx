@@ -1,47 +1,10 @@
-import { useEffect, useRef, useState } from "react";
-import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { createDemoRun, DemoApiError } from "../lib/demoApi";
-import { rememberClaimLink } from "../lib/claimLinks";
-import { recordRunTx } from "../lib/txstore";
+import { useEffect, useRef } from "react";
+import { Link, Outlet, useLocation } from "react-router-dom";
 import { deployment } from "../deployment";
 import { deployedContractId } from "../deployment";
 import { PageBoundary } from "./PageBoundary";
 import { ContractLink, Notice } from "./ui";
 import { WalletDialog } from "./WalletDialog";
-
-/** Creates a fresh unpaid demo run through /api/demo and opens its address check. */
-export function TryDemoButton({ primary = true, label = "Try a fresh demo run" }: { primary?: boolean; label?: string }) {
-  const navigate = useNavigate();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function start() {
-    setBusy(true);
-    setError(null);
-    try {
-      const created = await createDemoRun();
-      rememberClaimLink(created.runId, created.claimIndex, created.claimLink);
-      if (created.createTxHash) recordRunTx(created.runId, created.createTxHash);
-      navigate(`/run/${created.runId.toString()}/check`);
-    } catch (e) {
-      setError(e instanceof DemoApiError ? e.message : "The demo run couldn't be opened. Try again.");
-      setBusy(false);
-    }
-  }
-
-  return (
-    <span className="stack block">
-      <button type="button" className={`btn${primary ? " primary" : ""}`} onClick={start} disabled={busy}>
-        {busy ? "Creating demo run…" : label}
-      </button>
-      {error ? (
-        <span className="err block" role="alert">
-          {error}
-        </span>
-      ) : null}
-    </span>
-  );
-}
 
 /** A coin purse with its clasp shut. */
 function PurseMark() {

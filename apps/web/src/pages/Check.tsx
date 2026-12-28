@@ -11,7 +11,7 @@ import { claimLinkFor } from "../lib/claimLinks";
 import { isReady, type CheckResult } from "../lib/readiness";
 import { formatUsdCents, nameList, pluralize } from "../lib/format";
 import { runOrigin } from "../lib/client";
-import { entryStatus } from "../lib/entryView";
+import { entryStatus, runName } from "../lib/entryView";
 import { paymentState, pendingEntries } from "../lib/rounds";
 
 function resultChip(r: CheckResult | undefined) {
@@ -33,8 +33,9 @@ export function readySummary(run: Run, results: Record<number, CheckResult>) {
   return { pending, ready, blocked, errored, checking, readyCents };
 }
 
-function CheckView({ run, reload }: { run: Run; reload: () => void }) {
-  useTitle(`Address check, run ${run.id}`);
+/** `saving`: the run is on its way to the network. It can be read and checked, but not fixed or paid yet. */
+export function CheckView({ run, reload, saving }: { run: Run; reload: () => void; saving?: "now" | "slow" }) {
+  useTitle(saving ? "Demo payout" : `Address check, run ${run.id}`);
   const { results, recheck, running } = useChecks(run);
   const state = paymentState(run);
   const origin = runOrigin(run);
@@ -42,19 +43,19 @@ function CheckView({ run, reload }: { run: Run; reload: () => void }) {
   const id = run.id.toString();
   const [fixed, setFixed] = useState<{ label: string; txHash: string } | null>(null);
 
-  const claimEntries = run.entries.filter((e) => e.destination.kind === "claim" && (e.status === "pending" || claimLinkFor(run.id, e)));
+  const claimEntries = saving ? [] : run.entries.filter((e) => e.destination.kind === "claim" && (e.status === "pending" || claimLinkFor(run.id, e)));
 
   return (
     <div className="stack-lg">
       <div className="row between">
         <BackLink to="/">Front page</BackLink>
-        <span className="muted small">{origin.label}</span>
+        <span className="muted small">{saving ? "Demo run on testnet" : origin.label}</span>
       </div>
       <div className="stack">
         <RunSteps current={2} />
         <div>
           <h1 className="big">Check the addresses</h1>
-          <p className="muted">{run.name}. {pluralize(run.entries.length, "winner")}, {formatUsdCents(run.totalUsdCents)}. Nothing is paid on this page.</p>
+          <p className="muted">{runName(run)}. {pluralize(run.entries.length, "winner")}, {formatUsdCents(run.totalUsdCents)}. Nothing is paid on this page.</p>
         </div>
       </div>
 
@@ -88,9 +89,11 @@ function CheckView({ run, reload }: { run: Run; reload: () => void }) {
                 </>
               )}
             </div>
-            {sum.ready.length > 0 && sum.checking.length === 0 ? (
+            {saving ? (
+              <Chip tone="muted" busy>{saving === "slow" ? "Still saving. The network is slower than usual" : "Saving this run on Stellar, a few seconds"}</Chip>
+            ) : sum.ready.length > 0 && sum.checking.length === 0 ? (
               <Link to={`/run/${id}/pay`} className="btn primary">
-                Pay {sum.ready.length} {sum.ready.length === 1 ? "winner" : "winners"} — {formatUsdCents(sum.readyCents)}
+                Pay {pluralize(sum.ready.length, "winner")}, {formatUsdCents(sum.readyCents)}
               </Link>
             ) : null}
           </div>
@@ -114,6 +117,7 @@ function CheckView({ run, reload }: { run: Run; reload: () => void }) {
                   run={run}
                   entry={e}
                   result={e.status === "pending" ? results[e.index] : undefined}
+                  saving={saving !== undefined}
                   onRetry={() => recheck(e.index)}
                   onFixed={(txHash) => {
                     setFixed({ label: e.label, txHash });
@@ -148,9 +152,9 @@ function CheckView({ run, reload }: { run: Run; reload: () => void }) {
   );
 }
 
-function FragmentRows({ run, entry, result, onRetry, onFixed }: { run: Run; entry: Entry; result: CheckResult | undefined; onRetry: () => void; onFixed: (txHash: string) => void }) {
+function FragmentRows({ run, entry, result, saving, onRetry, onFixed }: { run: Run; entry: Entry; result: CheckResult | undefined; saving: boolean; onRetry: () => void; onFixed: (txHash: string) => void }) {
   const done = entry.status !== "pending";
-  const fixable = !done && (result?.status === "blocked" || result?.status === "error");
+  const fixable = !done && !saving && (result?.status === "blocked" || result?.status === "error");
   return (
     <>
       <tr className="has-sub">

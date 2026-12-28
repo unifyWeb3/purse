@@ -8,6 +8,18 @@ export type Load<T> =
   | { state: "error" }
   | { state: "ready"; data: T };
 
+/** A run another page has just read, so that the next page can open with it. Used once. */
+let primed: Run | null = null;
+export function primeRun(run: Run): void {
+  primed = run;
+}
+function takePrimed(runId: bigint | null): Run | null {
+  if (primed === null || primed.id !== runId) return null;
+  const run = primed;
+  primed = null;
+  return run;
+}
+
 const WATCH_MS = 15_000;
 
 /** Something can still happen to it: a payment, or a winner claiming. */
@@ -22,11 +34,12 @@ const same = (a: Run, b: Run) => {
  * change it is read again now and then, so an open page doesn't go on showing what is no longer so.
  */
 export function useRun(runId: bigint | null): { load: Load<Run | null>; reload: () => void } {
-  const [load, setLoad] = useState<Load<Run | null>>({ state: "loading" });
+  const [ready] = useState(() => takePrimed(runId));
+  const [load, setLoad] = useState<Load<Run | null>>(ready ? { state: "ready", data: ready } : { state: "loading" });
   const [tick, setTick] = useState(0);
   const reload = useCallback(() => setTick((t) => t + 1), []);
   const key = runId === null ? "" : runId.toString();
-  const lastKey = useRef<string | null>(null);
+  const lastKey = useRef<string | null>(ready ? key : null);
   // Reads can overlap and answer out of order. An answer to an earlier question than the one shown is old news.
   const asked = useRef(0);
   const shown = useRef(0);

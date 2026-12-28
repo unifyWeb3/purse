@@ -54666,9 +54666,9 @@ var Client2 = class extends Client {
 
 // ../../packages/client/src/runNumbers.ts
 var AHEAD = 3;
-var EXTRA_WRITE_BYTES = 64 * 1024;
+var EXTRA_WRITE_BYTES = 20 * 1024;
 var MAX_WRITE_BYTES = 132096;
-var EXTRA_INSTRUCTIONS = 1e7;
+var EXTRA_INSTRUCTIONS = 5e6;
 var EXTRA_FEE_STROOPS = 1000000n;
 function allowNextRunNumbers(data, contractId) {
   const { resources, resourceFee: resourceFee2 } = data.build();
@@ -54987,6 +54987,7 @@ function txHashOf(sent) {
   return null;
 }
 var RESEND_DELAY_MS = 5e3;
+var MAX_INCLUSION_FEE_STROOPS = "1500000";
 var TransactionFailedError = class extends Error {
   constructor(txHash) {
     super(`Transaction ${txHash} failed on-chain; nothing was changed`);
@@ -55071,12 +55072,16 @@ var PurseClient = class {
       }
       return { signedTxXdr: res.signedTxXdr };
     };
-    return new Client2({
+    const gen = new Client2({
       contractId: this.contractFor(runId),
       rpcUrl: this.config.rpcUrl,
       networkPassphrase: this.config.networkPassphrase,
       publicKey,
       signTransaction: signer
+    });
+    const options = { fee: MAX_INCLUSION_FEE_STROOPS, timeoutInSeconds: this.options.timeoutInSeconds ?? 300 };
+    return new Proxy(gen, {
+      get: (target, name) => typeof target[name] === "function" ? (args) => target[name](args, options) : target[name]
     });
   }
   async read(call) {
@@ -55275,6 +55280,26 @@ function underlyingAccount(destination) {
     default:
       return null;
   }
+}
+
+// src/lib/demoList.ts
+var DEMO_RUN_NAME = "Stellar Hacks: Full Orbit, demo payout";
+var CLAIM_ENTRY_INDEX = 2;
+function demoEntries(claimPubkeyHex, deadline) {
+  const w = deployment2.sampleWinners;
+  if (!w) return null;
+  let muxed;
+  try {
+    muxed = parseMuxedAddress(w.muxed);
+  } catch {
+    return null;
+  }
+  return [
+    { label: "Ada O.", usdCents: 5000n, destination: { kind: "wallet", address: w.walletA } },
+    { label: "Chidi E.", usdCents: 2000n, destination: { kind: "wallet", address: w.exchangeBlocked } },
+    { label: "Lagos student", usdCents: 3000n, destination: { kind: "claim", pubkeyHex: claimPubkeyHex }, deadline },
+    { label: "Tomi A.", usdCents: 2000n, destination: { kind: "muxed", address: muxed.base, id: muxed.id } }
+  ];
 }
 
 // src/lib/format.ts
@@ -56464,7 +56489,7 @@ var BLOCKED_EXCHANGE_DETAIL = "This is an exchange deposit address. It needs a m
 var BLOCKED_MEMO_FLAG_DETAIL = "This account says it needs a memo, which this payment can't carry. Ask for its M\u2026 address or a personal wallet address.";
 var BLOCKED_NOT_FOUND_DETAIL = "This account doesn't exist yet. Ask them to fund it, or use a claim link.";
 var MUXED_READY_DETAIL = "An M\u2026 address: the payment carries its ID.";
-var CHECK_ERROR_HEADLINE = "Could not check \u2014 Retry";
+var CHECK_ERROR_HEADLINE = "Could not check. Retry";
 var CHECK_ERROR_DETAIL = "The testnet account service didn't answer, so this winner was not marked ready.";
 function nowSeconds(opts) {
   return opts?.now ?? Math.floor(Date.now() / 1e3);
@@ -56612,8 +56637,6 @@ function clientIp(headers, socketAddress) {
 }
 
 // server/demo.ts
-var DEMO_RUN_NAME = "Stellar Hacks: Full Orbit \u2014 demo payout";
-var CLAIM_ENTRY_INDEX = 2;
 var CLAIM_DEADLINE_SEC = 90 * 24 * 3600;
 var DEMO_RATE_LIMIT = { limit: 10, windowMs: 10 * 60 * 1e3 };
 var MIN_DEMO_BALANCE_XLM = 2500n;
@@ -56654,6 +56677,8 @@ function createDemoOps(secret) {
     horizonUrl: deployment2.horizonUrl,
     publicKey: organizer,
     resendRejected: true,
+    // Everyone's demo waits in one line, and the host ends a request after 60 seconds.
+    timeoutInSeconds: 40,
     signTransaction: (xdr2, opts) => {
       const tx = TransactionBuilder.fromXDR(xdr2, opts.networkPassphrase);
       tx.sign(keypair);
@@ -56701,28 +56726,9 @@ function parseIndices(value) {
   return out;
 }
 async function createAction(ops) {
-  const w = deployment2.sampleWinners;
-  if (!w) return json(503, { error: "demo_unavailable" });
-  let muxed;
-  try {
-    muxed = parseMuxedAddress(w.muxed);
-  } catch {
-    return json(503, { error: "demo_unavailable" });
-  }
-  const claimKey = Keypair.random();
-  const secret = claimKey.secret();
-  const deadline = ops.now() + CLAIM_DEADLINE_SEC;
-  const entries2 = [
-    { label: "Ada O.", usdCents: 5000n, destination: { kind: "wallet", address: w.walletA } },
-    { label: "Chidi E.", usdCents: 2000n, destination: { kind: "wallet", address: w.exchangeBlocked } },
-    {
-      label: "Lagos student",
-      usdCents: 3000n,
-      destination: { kind: "claim", pubkeyHex: claimPubkeyHexForSecret(secret) },
-      deadline
-    },
-    { label: "Tomi A.", usdCents: 2000n, destination: { kind: "muxed", address: muxed.base, id: muxed.id } }
-  ];
+  const secret = Keypair.random().secret();
+  const entries2 = demoEntries(claimPubkeyHexForSecret(secret), ops.now() + CLAIM_DEADLINE_SEC);
+  if (!entries2) return json(503, { error: "demo_unavailable" });
   if (entries2.reduce((sum, e) => sum + e.usdCents, 0n) !== DEMO_RUN_TOTAL_USD_CENTS) {
     return json(500, { error: "demo_unavailable" });
   }

@@ -5,7 +5,6 @@ import { deployment } from "../src/deployment";
 import { claimPubkeyHexForSecret } from "../src/lib/claim";
 import type { CheckResult } from "../src/lib/readiness";
 import {
-  CLAIM_ENTRY_INDEX,
   DEMO_CREATE_CAP,
   DEMO_RUN_CAP_USD_CENTS,
   DEMO_RUN_TOTAL_USD_CENTS,
@@ -14,6 +13,7 @@ import {
   inTurn,
   type DemoOps,
 } from "./demo";
+import { CLAIM_ENTRY_INDEX } from "../src/lib/demoList";
 import { createRateLimiter } from "./rateLimit";
 
 const ORGANIZER = deployment.demoOrganizer!;

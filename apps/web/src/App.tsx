@@ -3,6 +3,7 @@ import { Layout } from "./components/Layout";
 import { useTitle } from "./components/ui";
 import CheckPage from "./pages/Check";
 import ClaimPage from "./pages/Claim";
+import DemoPage from "./pages/Demo";
 import Landing from "./pages/Landing";
 import NewRunPage from "./pages/NewRun";
 import PayPage from "./pages/Pay";
@@ -29,6 +30,7 @@ export default function App() {
     <Routes>
       <Route element={<Layout />}>
         <Route path="/" element={<Landing />} />
+        <Route path="/demo" element={<DemoPage />} />
         <Route path="/new" element={<NewRunPage />} />
         <Route path="/r/:runId" element={<ReceiptPage />} />
         <Route path="/run/:runId/check" element={<CheckPage />} />
