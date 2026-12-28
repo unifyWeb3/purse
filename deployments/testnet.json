@@ -147,6 +147,13 @@
       "pay": "54535b2b2be996377629d87c9037ab22006f89f8d358266d13011bfee7fd7d44",
       "setDestination": "b9006a6e14d3835d332cf6e6f8fa058bb59ab761f2286d9be6c295b63a956dcc"
     },
+    "1570": {
+      "create": "8453fd36accd9babb1f65815670ac46061ef3c2e8ef4462f03f36621a0e4ea17",
+      "pay": "31c12b169258276328ad1eecfcf35dc10eb1d02e6ee890ae2483cd62c459c8ff",
+      "claim0": "183366b7f57f3ed5b47fa3cd0a94c5a0471de8cc19513193951c0dbf137b77fa",
+      "claim1": "ed9736ddb8b75b2207549b8fac3e3338a994389614915d972d063c5d7be6e08a",
+      "claim2": "d55969b27094f93989865ce8acad95714ba051dd3fa6deb7c12b6a757a39b953"
+    },
     "wasmUpload": "95c5c399052dbc83ef22c4f2ef6fc26db9dd708ce3f1dca54e630839b38d1b97"
   },
   "proofRun": {

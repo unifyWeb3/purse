@@ -330,7 +330,7 @@ export default function NewRunPage() {
                   <dl className="summary-list" aria-label="Summary">
                     <div><dt>Winners</dt><dd>{winnerCount}{claims > 0 ? <span className="meta block">{claims} by claim link</span> : null}</dd></div>
                     <div><dt>At the price right now</dt><dd>{total === 0n || estimate === null ? <span className="muted">{xlmText}</span> : <Settle value={xlmText}>{xlmText}</Settle>}</dd></div>
-                    <div><dt>Your wallet can spend</dt><dd>{funds?.state === "missing" ? "0 XLM" : spendable !== null ? `${formatXlmRounded(spendable)} XLM` : <span className="muted">{wallet.address === null ? "no wallet connected" : funds?.state === "loading" ? "reading…" : "unavailable"}</span>}</dd></div>
+                    {wallet.address === null ? null : <div><dt>Your wallet can spend</dt><dd>{funds?.state === "missing" ? "0 XLM" : spendable !== null ? `${formatXlmRounded(spendable)} XLM` : <span className="muted">{funds?.state === "loading" ? "reading…" : "unavailable"}</span>}</dd></div>}
                     <div><dt>Wallet</dt><dd>{wallet.address === null ? <span className="muted">not connected</span> : <span className="mono">{wallet.address}</span>}</dd></div>
                   </dl>
                 </>
