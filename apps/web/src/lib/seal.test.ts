@@ -13,6 +13,7 @@ const run = {
   receipts: recorded.receipts.map((r) => ({
     ...r,
     paidStroops: big(r.paidStroops),
+    paidUsdCents: big(r.paidUsdCents),
     payouts: r.payouts.map((p) => ({ ...p, usdCents: big(p.usdCents), stroops: big(p.stroops) })),
   })),
 } as unknown as Run;
@@ -22,7 +23,7 @@ const drawing = (r: Run) => JSON.stringify(sealBands(sealBytes(r)));
 describe("a receipt's seal", () => {
   // Someone may have kept a picture of a receipt. The same receipt has to look the same next year.
   it("never changes for a recorded receipt", () => {
-    expect(hex(run)).toBe("e63276e7f376ba56c4d72bf637312c654d590394de373a0a63cdb4f9de884b2d");
+    expect(hex(run)).toBe("de395ec24ed146651479d738af586e391f542f0a1c9a88495fc919bffcc2ea3d");
   });
 
   it("stays the same when a winner claims, because the payment stays the same", () => {
@@ -30,13 +31,23 @@ describe("a receipt's seal", () => {
     expect(hex(claimed)).toBe(hex(run));
   });
 
-  it("is another drawing after any change to a figure, a name or a destination", () => {
+  it("says nothing about a winner who hasn't been paid", () => {
+    const waiting = { ...run.entries[0], index: 9, label: "Later", status: "pending" as const, stroops: 0n };
+    expect(hex({ ...run, entries: [...run.entries, waiting] })).toBe(hex(run));
+  });
+
+  it("is another drawing after any change to what was paid, or to the rate and limits it was paid at", () => {
     const first = run.receipts[0];
     const withRate = (rate: object) => ({ ...run, receipts: [{ ...first, rate: { ...first.rate, ...rate } }, ...run.receipts.slice(1)] });
     const changed: Run[] = [
       tamperedCopy(run, 1n), // one stroop, the smallest amount there is
       withRate({ reflectorPrice: String(big(first.rate.reflectorPrice) + 1n) }) as Run,
       withRate({ observedAt: first.rate.observedAt + 1 }) as Run,
+      withRate({ reflectorMaxAge: first.rate.reflectorMaxAge + 1 }) as Run,
+      withRate({ redstoneMaxAge: first.rate.redstoneMaxAge + 1 }) as Run,
+      withRate({ divergenceBps: first.rate.divergenceBps + 1 }) as Run,
+      withRate({ maxDivergenceBps: first.rate.maxDivergenceBps + 1 }) as Run,
+      { ...run, entries: run.entries.map((e) => (e.destination.kind === "claim" ? { ...e, deadline: e.deadline + 1 } : e)) },
       { ...run, name: `${run.name}.` },
       { ...run, organizer: run.organizer.replace("G", "C") },
       { ...run, entries: run.entries.map((e, i) => (i === 0 ? { ...e, label: "Ada P." } : e)) },

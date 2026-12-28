@@ -18,7 +18,7 @@ A hackathon promises "$400, paid in XLM". Someone then picks a rate off a websit
 4. **Claim as Lagos student.** This winner has no wallet. A passkey creates one and claims the prize; fees are sponsored. It takes about half a minute.
 5. Open the **public receipt** from the claim page, then **Fix addresses and pay the rest**. Press **Fix address**, use the sample wallet it offers, and pay that winner in round 2.
 
-**Try to cheat it.** On the front page or any receipt, press **Try an altered copy**. Every receipt has a seal drawn from its own numbers, so 1 XLM too much gives another drawing, the paper says VOID, and the list shows which checks fail.
+**Try to cheat it.** On the front page or any receipt, press **Try an altered copy**. Every paid receipt has a seal drawn from what was paid. Give one winner 1 XLM too much and it is another drawing, the paper says VOID, and the list shows which checks fail.
 
 No clicking: read [a run paid in two rounds](https://purse-lime.vercel.app/r/1001) and [a payment the contract refused](https://purse-lime.vercel.app/r/1002).
 

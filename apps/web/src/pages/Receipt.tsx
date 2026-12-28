@@ -74,6 +74,7 @@ export function Receipt({ run, reload }: { run: Run; reload: () => void }) {
               {rounds > 0 ? `Paid ${rounds === 1 ? "on" : `in ${rounds} rounds, the last on`} ${formatUtcDate(receipts[rounds - 1].rate.observedAt)}` : "Saved"} by <AccountLink address={run.organizer} />
             </p>
             <Chip tone={status.tone}>{status.label}</Chip>
+            <p className="print-only">The original: {absoluteAppUrl(receiptPath(run.id))}</p>
           </div>
           {rounds > 0 ? <Seal run={run} size={148} line={0.45} draw /> : null}
         </div>

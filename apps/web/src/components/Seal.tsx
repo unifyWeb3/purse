@@ -20,7 +20,7 @@ interface Props {
 }
 
 /**
- * The receipt's seal: a drawing computed from its numbers, so other numbers give another drawing.
+ * The receipt's seal: a drawing computed from what was paid, so another payment gives another drawing.
  * It is a picture of a fingerprint, not a check; the checks are in verifyReceipt.
  */
 export function Seal({ run, size, altered = false, line = 0.6, draw = false, className }: Props) {

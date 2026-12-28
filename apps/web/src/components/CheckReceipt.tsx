@@ -37,7 +37,7 @@ export function CheckReceipt({ run, title = "Check this receipt" }: { run: Run; 
       </div>
       <div className="proof-text stack">
         <h2 id="verify-h" className="h2">{title}</h2>
-        <p>The seal is drawn from the numbers on the receipt. Change any of them and it comes out as another drawing.</p>
+        <p>The seal is drawn from what was paid: the winners, the amounts and the prices. Anyone can draw one, so compare a copy you were sent with the receipt's own page.</p>
         <p role="status">
           <strong className={failed === 0 ? undefined : "err-text"}>
             {failed === 0 ? `All ${checks.length} checks pass.` : `${failed} of ${checks.length} checks fail.`}

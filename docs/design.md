@@ -15,7 +15,7 @@ A proof is a printer's word: the first impression pulled from an engraved plate.
 
 | Element | Rule |
 | --- | --- |
-| **The seal** | Drawn from a receipt's own numbers. The recorded figures, names and destinations are hashed, and the hash sets every petal, strand and turn of the line work (`apps/web/src/lib/seal.ts`). The same receipt always gets the same seal, and changing one stroop gives another. Only paid runs have one. It is a picture of a fingerprint, not a check: the checks are listed next to it |
+| **The seal** | Drawn from what was paid. The recorded winners, amounts, destinations, prices and limits of every payment are hashed, and the hash sets every petal, strand and turn of the line work (`apps/web/src/lib/seal.ts`). The same payments always give the same seal, and one stroop more gives another. It leaves out what can still change: claims, and winners who aren't paid yet. Anyone can draw a seal for a forgery, so it only helps next to the receipt's own page, and the text says so. The real checks are listed beside it |
 | **The paper** | Fine lines that hide a word, as on a cheque. "Try an altered copy" shifts the lines and the paper says VOID. That happens only there, and the text next to it says that nothing on the network changed |
 | **The purse** | Says what the money does. Open with a receipt in it: a payment is on record. Shut: the contract refuses, or a prize still waits. On the claim page it opens when the prize is claimed. Never used as filler |
 | **The ribbon** | Engine-turned line work along the top of every page and every slip, in inks that run into each other |
@@ -34,7 +34,7 @@ The colour stays in the artwork. Panels, tables, forms and buttons are plain, so
 | --- | --- | --- |
 | Colour | page `#eff2ec`, sheet `#ffffff`, ink `#10231d`, muted `#51605a`, gold `#e8b93c`, ok `#1a6f38`, warn `#8a4600`, bad `#a3151c` | Status colours appear only in marks and messages |
 | Inks | `#0b5f4e`, `#1f7f5c`, `#7f8a2c`, `#b98a16`, in that order | The seal and the ribbon, nothing else. Never red: a red seal is an altered copy |
-| Headlines | Bodoni Moda, 500 and 600. 20/26 on slips, 28/34, 40/44 page title, 64/68 claim amount, 86/84 front page | Never below 20 px, never in tables. On phones 86 becomes 56, and 40 becomes 30 |
+| Headlines | Bodoni Moda, 500 and 600. 20/26 on slips, 28/34, 40/44 page title, 64/68 claim amount, 86/91 front page | Never below 20 px, never in tables. On phones 86 becomes 56, and 40 becomes 30 |
 | Text | Public Sans. 14/20 help, 16/24 text and tables, 18/26 section titles and key figures | Nothing below 14 |
 | Space | 4, 8, 12, 16, 24, 32, 48, 64, 112 px | 16 inside a panel, 32 between sections, 112 between parts of the front page |
 | Radius | 6 px; 2 on slips | |
@@ -137,7 +137,7 @@ A whole run is never just "Paid" while a prize waits: it says "Paid, 1 waiting t
 - Motion says "still working" (a turning mark, a pulsing skeleton), or shows a receipt arriving: the paper rises and its seal is drawn once. All of it stops when the system asks for reduced motion.
 - Everything works with Tab, Enter and Space, with a visible 3 px focus ring. A skip link leads to the main content. Each page has its own title and exactly one `h1`.
 - Groups of radio buttons have a legend. Tables have a name and column scopes.
-- A receipt prints as a document, without navigation or buttons.
+- A receipt prints as a document, without navigation or buttons, and with its web address, so paper can be compared with the original.
 
 ## The five screens
 
