@@ -9,6 +9,7 @@ import { PurseClient, type Destination, type Run, type PayOutcome } from "@purse
 import { deployment, deployedContractId, isRecordedRun } from "../src/deployment";
 import { claimPubkeyHexForSecret } from "../src/lib/claim";
 import { parseAddressInput } from "../src/lib/address";
+import { judgeReply, parseReply } from "../src/lib/addressReply";
 import { CLAIM_ENTRY_INDEX, DEMO_RUN_NAME, demoEntries } from "../src/lib/demoList";
 import { checkDestination, type CheckResult } from "../src/lib/readiness";
 import { clientIp, createRateLimiter, type RateLimiter } from "./rateLimit";
@@ -226,11 +227,16 @@ async function fixAction(ops: DemoOps, body: Record<string, unknown>): Promise<R
   const entry = loaded.run.entries[idx];
   if (!entry || entry.status !== "pending") return json(409, { error: "entry_not_pending" });
 
-  // Anyone can call this endpoint, so it may only repair an entry that is actually
-  // blocked today; a winner whose address already works cannot be redirected.
-  const current = await ops.check(entry.destination, { label: entry.label, deadline: entry.deadline });
-  if (current.status === "error") return json(502, { error: "upstream_error" });
-  if (current.status !== "blocked") return json(409, { error: "entry_not_blocked" });
+  // Anyone can call this endpoint. So it changes a claim prize only with the winner's own signature,
+  // and any other only when it is actually blocked today: nobody who can be paid is redirected.
+  if (body.proof !== undefined) {
+    const reply = typeof body.proof === "string" ? parseReply(`${address}.${body.proof}`) : null;
+    if (!reply || judgeReply(loaded.run, idx, reply) !== "ok") return json(403, { error: "reply_not_valid" });
+  } else {
+    const current = await ops.check(entry.destination, { label: entry.label, deadline: entry.deadline });
+    if (current.status === "error") return json(502, { error: "upstream_error" });
+    if (current.status !== "blocked") return json(409, { error: "entry_not_blocked" });
+  }
 
   // The replacement must pass the same readiness check the organizer sees.
   const next = await ops.check(parsed.destination, { label: entry.label, deadline: 0 });

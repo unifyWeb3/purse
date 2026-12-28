@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { Keypair } from "@stellar/stellar-sdk";
 import type { PayOutcome, Run } from "@purse/client";
 import { deployment } from "../src/deployment";
+import { buildReplyLink } from "../src/lib/addressReply";
 import { claimPubkeyHexForSecret } from "../src/lib/claim";
 import type { CheckResult } from "../src/lib/readiness";
 import {
@@ -391,6 +392,24 @@ describe("/api/demo fix", () => {
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ error: "entry_not_blocked" });
     expect(ops.setDestination).not.toHaveBeenCalled();
+  });
+
+  it("gives a claim prize an address only when the winner signed it", async () => {
+    const secret = Keypair.random().secret();
+    const run = makeRun();
+    run.entries[1] = { ...run.entries[1], destination: { kind: "claim", pubkeyHex: claimPubkeyHexForSecret(secret) }, deadline: 9_999 };
+    const proofFor = (address: string, key: string, entry = 1) => buildReplyLink(5n, entry, address, key).split(".").pop();
+    const ask = async (over: object) => {
+      const ops = fakeOps({ getRun: vi.fn(async () => run) });
+      const res = await handleDemo(post(body({ entryIndex: 1, ...over })), deps(ops));
+      return { status: res.status, body: await res.json(), changed: vi.mocked(ops.setDestination).mock.calls.length };
+    };
+    expect(await ask({ proof: proofFor(fixed, secret) })).toMatchObject({ status: 200, changed: 1 });
+    // Without a signature, with someone else's, for another address or another prize: nothing changes.
+    expect(await ask({})).toMatchObject({ status: 409, body: { error: "entry_not_blocked" }, changed: 0 });
+    for (const proof of [proofFor(fixed, Keypair.random().secret()), proofFor(Keypair.random().publicKey(), secret), proofFor(fixed, secret, 0), "00", 5]) {
+      expect(await ask({ proof })).toMatchObject({ status: 403, body: { error: "reply_not_valid" }, changed: 0 });
+    }
   });
 
   it("does not submit when the replacement address fails the readiness check", async () => {

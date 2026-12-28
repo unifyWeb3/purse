@@ -41,6 +41,8 @@ function friendlyDemoError(code: string, status: number, retryAfterSec?: number)
       return "The demo wallet is low on test XLM. You can still read the existing receipts. On your own copy, restart the server to get a fresh wallet.";
     case "entry_not_pending":
       return "One of those winners isn't waiting to be paid anymore. Reload the run.";
+    case "reply_not_valid":
+      return "This reply wasn't signed with this prize's claim link, so nothing was changed.";
     case "entry_not_blocked":
       return "That winner's address isn't blocked, so the demo won't change it.";
     case "bad_address":
@@ -181,9 +183,12 @@ export async function reclaimDemoRun(runId: bigint, entryIndex: number): Promise
   return { txHash: hash, stroops };
 }
 
-/** Replace the address of a blocked winner on a demo run (demo organizer signs on the server). */
-export async function fixDemoAddress(runId: bigint, entryIndex: number, address: string): Promise<{ txHash: string }> {
-  const data = await postDemo({ action: "fix", runId: runId.toString(), entryIndex, address });
+/**
+ * Replace the address of a blocked winner on a demo run, or the claim link of a winner who asked for it
+ * with a signed reply (`proof`). The demo organizer signs on the server.
+ */
+export async function fixDemoAddress(runId: bigint, entryIndex: number, address: string, proof?: string): Promise<{ txHash: string }> {
+  const data = await postDemo({ action: "fix", runId: runId.toString(), entryIndex, address, ...(proof ? { proof } : {}) });
   const hash = typeof data.txHash === "string" ? data.txHash : "";
   if (!/^[0-9a-fA-F]{64}$/.test(hash)) {
     throw new DemoApiError("The address change was submitted, but no transaction hash came back. Reload the run to check.", {

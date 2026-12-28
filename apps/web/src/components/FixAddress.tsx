@@ -1,14 +1,9 @@
-import { recordFixTx } from "../lib/txstore";
 import { useState } from "react";
 import type { Entry, Run } from "@purse/client";
 import { deployment } from "../deployment";
 import { isDemoRun } from "../lib/demoRuns";
-import { useWallet } from "../hooks/useWallet";
+import { useSetAddress } from "../hooks/useSetAddress";
 import { parseAddressInput } from "../lib/address";
-import { createSignedPurseClient, isDeploymentUnavailable } from "../lib/client";
-import { DemoApiError, fixDemoAddress } from "../lib/demoApi";
-import { checkDestination } from "../lib/readiness";
-import { createWalletSigner, describeSendProblem, problemText, type WalletSigner } from "../lib/wallet";
 
 /**
  * Inline "Fix address" control for a Blocked (or could-not-check) winner.
@@ -18,10 +13,9 @@ import { createWalletSigner, describeSendProblem, problemText, type WalletSigner
  * is changed with the organizer's own wallet through Stellar Wallets Kit.
  */
 export function FixAddress({ run, entry, onFixed }: { run: Run; entry: Entry; onFixed: (txHash: string) => void }) {
-  const wallet = useWallet();
+  const { busy, setAddress } = useSetAddress(run, entry);
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState("");
-  const [busy, setBusy] = useState<"checking" | "submitting" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const isDemo = isDemoRun(run);
   const inputId = `fix-${run.id.toString()}-${entry.index}`;
@@ -29,55 +23,12 @@ export function FixAddress({ run, entry, onFixed }: { run: Run; entry: Entry; on
   async function submit() {
     setError(null);
     const parsed = parseAddressInput(value);
-    if (!parsed.ok) {
-      setError("Enter a Stellar address that starts with G or M.");
-      return;
-    }
-    setBusy("checking");
-    let signer: WalletSigner | null = null;
-    try {
-      const check = await checkDestination(
-        { destination: parsed.destination, label: entry.label, deadline: 0 },
-        { horizonUrl: deployment.horizonUrl },
-      );
-      if (check.status === "error" || check.status === "checking") {
-        setError("Could not check that address, so nothing was changed. Try again.");
-        return;
-      }
-      if (check.status !== "ready") {
-        setError(`${check.detail} Nothing was changed.`);
-        return;
-      }
-
-      setBusy("submitting");
-      let txHash: string;
-      if (isDemo) {
-        txHash = (await fixDemoAddress(run.id, entry.index, value.trim())).txHash;
-      } else {
-        const address = wallet.address ?? (await wallet.connect());
-        if (!address) {
-          setError("Wallet connection was cancelled, so nothing was changed.");
-          return;
-        }
-        if (address !== run.organizer) {
-          setError("Connect the wallet that created this run to change an address.");
-          return;
-        }
-        signer = await createWalletSigner(address);
-        const client = createSignedPurseClient(signer);
-        txHash = (await client.setDestination({ organizer: address, runId: run.id, entryIndex: entry.index, destination: parsed.destination })).txHash;
-      }
-      setOpen(false);
-      setValue("");
-      if (entry.destination.kind !== "claim") recordFixTx(run.id, entry.index, txHash, entry.destination.address);
-      onFixed(txHash);
-    } catch (e) {
-      if (e instanceof DemoApiError) setError(e.message);
-      else if (isDeploymentUnavailable(e)) setError("Purse isn't live on testnet yet.");
-      else setError(problemText(describeSendProblem(e, Boolean(signer?.tx), "change")));
-    } finally {
-      setBusy(null);
-    }
+    if (!parsed.ok) return setError("Enter a Stellar address that starts with G or M.");
+    const end = await setAddress(parsed.destination, value.trim());
+    if (!end.ok) return setError(end.message);
+    setOpen(false);
+    setValue("");
+    onFixed(end.txHash);
   }
 
   if (!open) {
