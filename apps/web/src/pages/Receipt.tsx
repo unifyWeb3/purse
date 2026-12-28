@@ -105,7 +105,7 @@ export function Receipt({ run, reload }: { run: Run; reload: () => void }) {
         ) : null}
 
         <div className="table-wrap">
-          <table aria-label="Winners" className="cards-narrow">
+          <table aria-label="Winners" className="cards-narrow winners-table">
             <thead>
               <tr>
                 <th scope="col">Winner</th>

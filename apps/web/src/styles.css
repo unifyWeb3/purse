@@ -134,7 +134,7 @@ p.caution { font-size: 16px; line-height: 24px; }
 p > .btn.link { display: inline; min-height: 0; line-height: inherit; }
 
 /* Status: a mark with its own shape, and a word. */
-.chip { display: inline-flex; align-items: flex-start; gap: 6px; line-height: 24px; }
+.chip { display: inline-flex; align-items: flex-start; gap: 6px; line-height: 24px; overflow-wrap: break-word; } /* a status never breaks inside a word, however narrow its column */
 .chip svg { flex: none; width: 16px; height: 16px; margin-top: 4px; }
 .chip.muted { color: var(--muted); }
 .chip.busy svg { animation: turn 1.2s linear infinite; }
@@ -564,6 +564,8 @@ html:has(.pay-page) { scroll-padding-bottom: 128px; }
 .receipt-total .pay-total + .lead { margin-top: 2px; color: var(--muted); }
 .figures.quiet dd { font-size: 16px; line-height: 24px; font-weight: 600; }
 @media (min-width: 1200px) { .status-cell .chip > span:last-child { white-space: nowrap; } }
+/* Seven columns on a small tablet: closer together, so nobody scrolls sideways to see a status. */
+@media (min-width: 601px) and (max-width: 860px) { .winners-table, .winners-table .mono { font-size: 13px; } .winners-table th, .winners-table td { padding-left: 5px; padding-right: 5px; } .winners-table .chip { gap: 4px; } }
 
 /* ---- Front page motion: each thing once. The hidden state exists only under .js-motion, which the page adds after checking that motion is welcome ---- */
 :root { --out: cubic-bezier(0.16, 1, 0.3, 1); }
