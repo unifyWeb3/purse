@@ -10,7 +10,7 @@ import {
   CONTRACT_MANIFEST,
   DEFAULT_LIMITS,
   DEPLOYMENT_PATH,
-  FRIENDBOT_URL,
+  fundWallet,
   GENERATED_INDEX,
   NETWORK,
   NETWORK_PASSPHRASE,
@@ -97,8 +97,7 @@ function resolveDemoOrganizer(existing) {
 /** Fresh friendbot-funded personal wallet used for the 'fixed address' step. Only the public key is kept. */
 async function createFundedWallet() {
   const keypair = Keypair.random();
-  const res = await fetch(`${FRIENDBOT_URL}/?addr=${keypair.publicKey()}`, { signal: AbortSignal.timeout(60_000) });
-  if (!res.ok) throw new Error(`friendbot funding failed: HTTP ${res.status}`);
+  await fundWallet(keypair.publicKey());
   return keypair.publicKey();
 }
 

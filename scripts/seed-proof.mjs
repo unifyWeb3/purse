@@ -6,20 +6,11 @@
 // one signature that pays the held prize to that one wallet and to no other. Testnet only.
 import { randomBytes } from "node:crypto";
 import { Keypair, TransactionBuilder } from "@stellar/stellar-sdk";
-import { FRIENDBOT_URL, keypairSigner, loadClientModule, readDeployment, writeDeployment } from "./lib.mjs";
+import { fundWallet, keypairSigner, loadClientModule, readDeployment, writeDeployment } from "./lib.mjs";
 
 const NAME = "Proof page: try to cheat this run";
 const CLAIM_DAYS = 170; // the contract keeps a run for 180 days after its last change
 const [PAID, HELD, OPEN] = [0, 1, 2];
-
-async function fund(address) {
-  for (let i = 0; i < 5; i++) {
-    const res = await fetch(`${FRIENDBOT_URL}/?addr=${address}`).catch(() => null);
-    if (res?.ok) return;
-    await new Promise((r) => setTimeout(r, 3_000));
-  }
-  throw new Error(`The faucet didn't fund ${address}`);
-}
 
 const deployment = readDeployment();
 if (deployment.proofRun && !process.argv.includes("--again")) {
@@ -32,8 +23,8 @@ const { buildClaimMessage, bytesToHex } = await import("../packages/client/src/e
 const organizer = Keypair.random();
 const claimKey = Keypair.fromRawEd25519Seed(randomBytes(32));
 const intended = Keypair.random().publicKey();
-await fund(organizer.publicKey());
-await fund(intended);
+await fundWallet(organizer.publicKey());
+await fundWallet(intended);
 
 const client = new PurseClient({ signTransaction: keypairSigner(organizer, TransactionBuilder, deployment.networkPassphrase), resendRejected: true });
 const wallet = (address) => ({ kind: "wallet", address });

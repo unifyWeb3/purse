@@ -11,6 +11,7 @@ import { handleSend } from "./server/send.ts";
 import { handleDemo, DEMO_RATE_LIMIT } from "./server/demo.ts";
 import { handleMcp, mcpWorld, MCP_RATE_LIMIT } from "./server/mcp.ts";
 import { createRateLimiter } from "./server/rateLimit.ts";
+import { fundWithTestXlm } from "./src/lib/friendbot.ts";
 
 // Node gives each connection attempt 250 ms by default, which fails at random on slow or
 // distant networks (measured: 10 of 40 calls from Lagos, 0 of 40 with this setting).
@@ -34,8 +35,7 @@ async function demoEnv() {
   if (process.env.DEMO_ORGANIZER_SECRET) return process.env;
   throwaway ??= (async () => {
     const key = Keypair.random();
-    const res = await fetch(`https://friendbot.stellar.org/?addr=${key.publicKey()}`);
-    if (!res.ok) throw new Error(`friendbot HTTP ${res.status}`);
+    if (!(await fundWithTestXlm(key.publicKey()))) throw new Error("the testnet faucet didn't answer");
     console.log(`Demo organizer for this server: ${key.publicKey()} (throwaway, testnet)`);
     return key.secret();
   })();

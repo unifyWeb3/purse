@@ -22,7 +22,6 @@ export const NETWORK = "testnet";
 export const NETWORK_PASSPHRASE = "Test SDF Network ; September 2015";
 export const RPC_URL = "https://soroban-testnet.stellar.org";
 export const HORIZON_URL = "https://horizon-testnet.stellar.org";
-export const FRIENDBOT_URL = "https://friendbot.stellar.org";
 
 export const REFLECTOR = "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63";
 export const REDSTONE = "CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3";
@@ -90,6 +89,13 @@ export async function loadClientModule() {
   return import("@purse/client");
 }
 
+/** Test XLM from the faucet for a new account, through the app's own code, which asks again when a request is dropped. */
+export async function fundWallet(address) {
+  await loadClientModule();
+  const { fundWithTestXlm } = await import("../apps/web/src/lib/friendbot.ts");
+  if (!(await fundWithTestXlm(address))) throw new Error("The testnet faucet didn't answer. Nothing was made or paid. Try again in a minute.");
+}
+
 export function keypairSigner(Keypair, TransactionBuilder, networkPassphrase) {
   return async (xdr, opts) => {
     const passphrase = opts?.networkPassphrase ?? networkPassphrase;
@@ -137,7 +143,7 @@ export async function transactionStatus(hash) {
   return { status: (await res.json()).successful ? "SUCCESS" : "FAILED", source: "Horizon" };
 }
 
-export async function horizonAccount(address) {
+async function horizonAccount(address) {
   const res = await fetch(`${HORIZON_URL}/accounts/${address}`, { signal: AbortSignal.timeout(20_000) });
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`Horizon account ${address}: HTTP ${res.status}`);
