@@ -81,6 +81,18 @@ export default function Landing() {
         </div>
       </section></Reveal>
 
+      <Reveal><section aria-labelledby="who-h">
+        <h2 id="who-h" className="h2">Priced in dollars, paid in tokens</h2>
+        <p className="under-h">Somebody looks up the rate somewhere else, and an ordinary payment doesn't say which one it was.</p>
+        <dl className="columns">
+          <div><dt>This hackathon</dt><dd>Prizes are "valued in U.S. dollars and paid in XLM". <a className="block" href="https://dorahacks.io/hackathon/stellar-hacks-full-orbit/rules">Rules, section 6 ↗</a></dd></div>
+          <div><dt>Stellar Community Fund</dt><dd>Build awards of up to $150,000, in four payments, "valued in USD" and paid in XLM. <a className="block" href="https://stellar.gitbook.io/scf-handbook/additional-support/faq">Handbook ↗</a></dd></div>
+          <div><dt>Stellar's bug bounty</dt><dd>Awards have a "USD value" that is turned into XLM on the day they are paid. <a className="block" href="https://stellar.org/grants-and-funding/bug-bounty">Rules, section 1.6 ↗</a></dd></div>
+          <div><dt>NEAR Hackathon</dt><dd>$250,000 in prizes, "fixed in USD and paid in NEAR". Purse pays only XLM today. <a className="block" href="https://nearhackathon.com/HACKATHON.md">Rules ↗</a></dd></div>
+        </dl>
+        <p className="small muted">From their own public pages, read on 28 December 2026. None of them uses Purse.</p>
+      </section></Reveal>
+
       <Reveal><section aria-labelledby="know-h">
         <h2 id="know-h" className="h2">Before you use it</h2>
         <dl className="columns">

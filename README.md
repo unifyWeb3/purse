@@ -26,8 +26,20 @@ No clicking: read [a run paid in two rounds](https://purse-lime.vercel.app/r/100
 | --- | --- |
 | Working product | The two minutes above, on testnet. `npm run demo` does the same without a browser. Every transaction we rely on is listed on [/proof](https://purse-lime.vercel.app/proof) and in [Verified artifacts](#verified-artifacts) |
 | Innovation | The rate is read, enforced and recorded inside the payment, and a refusal is recorded too: `evaluate_rate` and `pay_run` in [`contracts/purse/src/lib.rs`](contracts/purse/src/lib.rs). Then press **Try an altered copy** on [a receipt](https://purse-lime.vercel.app/r/1001) |
-| Market fit | This event's own rules, section 6, quoted above. [Tested by people](#tested-by-people) says exactly who has used it, and who hasn't |
+| Market fit | [Who does this job today](#who-does-this-job-today): five programmes' own rules. [Tested by people](#tested-by-people) says exactly who has used it, and who hasn't |
 | Code quality | `npm run check`: lint, types, app, client and contract tests, clippy. One contract test takes random actions and counts every stroop after each: `test_money_adds_up_after_any_sequence_of_actions`. What a wallet may sign: [`authorization.ts`](packages/client/src/authorization.ts). When a payment is unconfirmed: [`settle.ts`](apps/web/src/lib/settle.ts) |
+
+## Who does this job today
+
+| Programme | What its own rules say (read on 28 December 2026) |
+| --- | --- |
+| [Stellar Hacks: Full Orbit](https://dorahacks.io/hackathon/stellar-hacks-full-orbit/rules) | Prizes "valued in U.S. dollars and paid in XLM", at "a publicly available market rate" |
+| [Stellar Community Fund](https://stellar.gitbook.io/scf-handbook/additional-support/faq) | Build awards of up to $150,000 in four payments: "valued in USD, the actual pay-out currency is XLM" |
+| [Stellar Instawards](https://stellar.gitbook.io/scf-handbook/scf-awards/instawards/official-rules) | Usually "$1,000 – $5,000 USD, paid in XLM" |
+| [Stellar's bug bounty](https://stellar.org/grants-and-funding/bug-bounty) | Section 1.6: "the number of XLM equal to the USD value of any award", at that day's price |
+| [NEAR Hackathon](https://nearhackathon.com/HACKATHON.md) | $250,000: "Amounts are fixed in USD and paid in NEAR". The same job on another chain; Purse pays only XLM |
+
+None of them uses Purse. The three Stellar Development Foundation programmes name one price index (CF Benchmarks), so they would first have to accept a rate from Reflector and RedStone. An organizer who can choose the rate, as this event's rules allow, can use Purse as it is.
 
 ## Money goes both ways
 

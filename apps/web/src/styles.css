@@ -302,7 +302,8 @@ details > summary + * { margin-top: var(--s3); }
 
 .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s5); padding: 0; list-style: none; }
 .columns > * { border-top: 1px solid var(--ink); padding-top: var(--s3); }
-.h2 + .columns { margin-top: var(--s5); }
+.h2 + .columns, .under-h + .columns, .columns + p { margin-top: var(--s5); }
+.under-h { margin-top: var(--s3); }
 .columns dd { color: var(--muted); }
 .columns dt { font-weight: 700; }
 
