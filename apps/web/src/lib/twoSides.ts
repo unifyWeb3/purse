@@ -48,7 +48,7 @@ export function winnerSentence(entry: Entry, now: number): string {
   const when = formatUtcDeadline(entry.deadline);
   switch (entry.status) {
     case "held":
-      return now > entry.deadline ? `The time to claim it ran out on ${when}. Only the organizer can take it back now.` : `It is waiting for you until ${when}. Open the link the organizer sent you and claim it with a passkey.`;
+      return now > entry.deadline ? `The time to claim it ran out on ${when}. Only the organizer can take it back now.` : `It is waiting for you until ${when}. Open the link the organizer sent you and claim it with a passkey or your own wallet.`;
     case "claimed":
       return "It was claimed, and the XLM is in the winner's account.";
     case "reclaimed":
