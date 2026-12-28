@@ -1,7 +1,7 @@
 import type { Entry, Run } from "@purse/client";
 import { destinationText, entryStatus, nameClass, runName, runStatus } from "../lib/entryView";
 import { formatRate, formatUsdCents, formatUtcDate, formatXlm } from "../lib/format";
-import { paymentState, totalsAcrossRounds } from "../lib/rounds";
+import { totalLabel, totalsAcrossRounds } from "../lib/rounds";
 import { Seal } from "./Seal";
 import { Chip } from "./ui";
 
@@ -37,7 +37,7 @@ export function RunSlip({ run, short = false }: { run: Run; short?: boolean }) {
           </div>
         ))}
         <div className="slip-total num">
-          <span>{paymentState(run) === "part" ? "Paid so far" : "Total"}</span>
+          <span>{paid ? totalLabel(run) : "Total"}</span>
           <span>{formatUsdCents(paid ? totals.usdCents : run.totalUsdCents)}</span>
         </div>
       </div>

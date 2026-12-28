@@ -18,6 +18,16 @@ export function paymentState(run: Pick<Run, "entries" | "receipts">): PaymentSta
   return pendingEntries(run).length > 0 ? "part" : "full";
 }
 
+/**
+ * What to call the sum of all payments. The organizer has sent it, but a prize that waits for its
+ * winner hasn't reached anyone, so it isn't called paid.
+ */
+export function totalLabel(run: Pick<Run, "entries" | "receipts">): string {
+  const waits = run.entries.some((e) => e.status === "held");
+  if (paymentState(run) === "part") return waits ? "Sent so far" : "Paid so far";
+  return waits ? "Total sent" : "Total paid";
+}
+
 /** 1-based payment round that processed each entry; entries never paid are absent. */
 export function roundByEntry(receipts: Receipt[]): Map<number, number> {
   const map = new Map<number, number>();

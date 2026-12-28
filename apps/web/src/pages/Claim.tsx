@@ -71,6 +71,13 @@ export function ClaimView({ run, entry, secret, reload }: { run: Run; entry: Ent
   const txs = useRunTxs(run, entry.status === "claimed");
   const claimTx = done?.hash ?? txs.claims[String(entry.index)];
   const busy = step === "passkey" || step === "submitting";
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (step !== "submitting") return;
+    setSlow(false);
+    const timer = window.setTimeout(() => setSlow(true), 20_000);
+    return () => window.clearTimeout(timer);
+  }, [step]);
   // The rate of the payment round that funded this prize (a run can be paid in several rounds).
   const round = roundByEntry(run.receipts).get(entry.index);
   const proof = round !== undefined ? run.receipts[round - 1].rate : null;
@@ -177,7 +184,7 @@ export function ClaimView({ run, entry, secret, reload }: { run: Run; entry: Ent
             {lost ? (
               <Notice tone="warn" title="Someone else claimed this prize first">A claim link works once, for whoever is first. You received nothing. Ask the organizer who else had this link.</Notice>
             ) : who === "unknown" ? (
-              <p>If this was your prize and you didn't claim it, someone else had your link. Tell the organizer.</p>
+              <p>Was it you? {ownWallet ? "Then it's in that wallet." : "Then your passkey opens that account."} If you never claimed it, someone else had this link: tell the organizer.</p>
             ) : null}
             <div className="row">
               <Link to={receiptPath(run.id)} reloadDocument className={ownWallet || lost ? "btn primary" : "btn"}>View the receipt</Link>
@@ -207,11 +214,11 @@ export function ClaimView({ run, entry, secret, reload }: { run: Run; entry: Ent
               <legend className="lbl">Where should it go?</legend>
               <label className="choice">
                 <input type="radio" name="way" checked={way === "passkey"} onChange={() => setWay("passkey")} />
-                <span><strong>Create one with a passkey</strong><span className="block small muted">A new account that opens with your face, fingerprint or screen lock. Free.</span></span>
+                <span><strong>A new account, with a passkey</strong><span className="block small muted">It opens with your face, fingerprint or screen lock. Free.</span></span>
               </label>
               <label className="choice">
                 <input type="radio" name="way" checked={way === "wallet"} onChange={() => setWay("wallet")} />
-                <span><strong>Use my own wallet</strong><span className="block small muted">For a Stellar wallet you already have. It pays a small network fee.</span></span>
+                <span><strong>My own wallet</strong><span className="block small muted">A Stellar wallet you already have. It pays a small network fee.</span></span>
               </label>
             </fieldset>
             {way === "wallet" && secret ? (
@@ -238,7 +245,7 @@ export function ClaimView({ run, entry, secret, reload }: { run: Run; entry: Ent
                   {step === "passkey" ? "Creating your account…" : step === "submitting" ? "Claiming…" : error?.canRetry && handle.current?.contractId ? "Try again" : "Claim my prize"}
                 </button>
                 <p role="status" className={busy ? undefined : "sr-only"}>
-                  {step === "passkey" ? "Step 1 of 2. Say yes when your device asks for your face, fingerprint or screen lock." : step === "submitting" ? "Step 2 of 2. Sending the prize to your account. You may be asked once more." : ""}
+                  {step === "passkey" ? "Step 1 of 2. Say yes when your device asks for your face, fingerprint or screen lock." : step === "submitting" ? `Step 2 of 2. Sending the prize to your account. ${slow ? "Still going: Stellar is confirming it. Keep this page open." : "This usually takes under a minute. You may be asked once more."}` : ""}
                 </p>
                 {error ? (
                   <Notice tone="bad" title={error.title}>

@@ -30,6 +30,7 @@ export function SendPrize({ account, mine, kit: openKit }: { account: string; /*
     if (!browserSupportsPasskeys()) return setError(CLAIM_ERROR_COPY.unsupported);
     if (!balance || balance <= 0n) return;
     setBusy(true);
+    let sending = false;
     try {
       const check = await checkDestination({ destination: parsed.destination, label: "", deadline: 0 }, { horizonUrl: deployment.horizonUrl });
       if (check.status !== "ready") {
@@ -45,6 +46,7 @@ export function SendPrize({ account, mine, kit: openKit }: { account: string; /*
         setError("That passkey belongs to a different account. Use the one you claimed with.");
         return;
       }
+      sending = true;
       const result = await kit.transfer(deployment.xlmSac, parsed.destination.address, stroopsToKitAmount(balance));
       if (!result.success) throw result.error;
       setSent({ hash: result.hash, amount: balance });
@@ -52,7 +54,7 @@ export function SendPrize({ account, mine, kit: openKit }: { account: string; /*
       refresh();
     } catch (e) {
       const kind = classifyClaimError(e).kind;
-      setError(kind === "cancelled" ? "Passkey step cancelled. Nothing was sent." : "We couldn't confirm the transfer. Reload to see your balance before you try again.");
+      setError(kind === "cancelled" ? "Passkey step cancelled. Nothing was sent." : !sending ? "This device has no passkey for that account, or it didn't answer. Nothing was sent. Use the device you claimed with." : "We couldn't confirm the transfer. Reload to see your balance before you try again.");
     } finally {
       setBusy(false);
     }

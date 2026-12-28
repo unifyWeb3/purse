@@ -141,11 +141,11 @@ function HowItWorks({ run, loading }: { run: Run | null; loading: boolean }) {
           <div className="step-show" aria-hidden="true" hidden={!show}>
             <div className="stack">
               <Chip tone="ok">Ada O. is ready</Chip>
-              <Chip tone="bad">Chidi E. gave an exchange address. It needs a memo, or the money is lost</Chip>
+              <Chip tone="bad">Chidi E. first gave an exchange address. It needs a memo, or the money is lost</Chip>
             </div>
           </div>
           <h3>2. Check addresses</h3>
-          <p>Exchange deposit addresses and accounts that don't exist are stopped before any money moves.</p>
+          <p>Known exchange addresses and accounts that don't exist are stopped before any money moves.</p>
         </Reveal>
         <Reveal as="li" index={2}>
           <div className="step-show" aria-hidden="true" hidden={!show}>

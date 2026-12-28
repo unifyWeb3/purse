@@ -42,7 +42,8 @@ the rate** in a receipt anyone can recompute. A winner without a wallet claims w
 2. **Check.** One winner gave an exchange deposit address, so they are blocked before any money moves.
 3. **Pay.** One transaction reads both prices, converts at the midpoint and pays.
 4. **Claim as Lagos student.** Now you are the winner: a passkey opens an account and the prize arrives.
-5. Open [the proof page](https://purse-lime.vercel.app/proof) and press **Try all five**. Each cheat runs beside its honest version.
+5. Open [the proof page](https://purse-lime.vercel.app/proof) and press **Try all five**. Each cheat stands beside its honest version, and says whether it
+   is a live simulation, a recorded transaction or a check in your browser.
 
 | Criterion | Where to look |
 | --- | --- |
@@ -69,18 +70,21 @@ accept these two oracles first. This event's rules leave the choice of rate open
 
 ## What already exists
 
-Paying many people, claim links and receipts are not new. This is what we found, from each project's own README:
+Paying many people, claim links, receipts and price guards are not new. This is what we found, from each project's own
+pages, read on 28 December 2026:
 
 | Tool | What it does | What Purse does instead |
 | --- | --- | --- |
-| [Stellar Disbursement Platform](https://github.com/stellar/stellar-disbursement-platform-backend) | Bulk payments for organizations that run its server and database | Nothing to host: the organizer's own wallet pays. Prizes are set in dollars, and the rate is part of the payment |
+| [Guard Orbit](https://github.com/willdinata/guard-orbit) | An agent wallet in this same event. Its vault blocks a USDC payment when Reflector and RedStone are old or 2% apart, and logs every attempt in a file | The same kind of guard, used to work out the amounts: dollars become XLM at the midpoint, for up to 20 winners at once. The refusal and the rate are stored on-chain |
+| [Stellar Disbursement Platform](https://github.com/stellar/stellar-disbursement-platform-backend) | Bulk payments for organizations that run its server and database, also to [passkey wallets through a link](https://developers.stellar.org/docs/platforms/stellar-disbursement-platform/admin-guide/embedded-wallets) | Nothing to host: the organizer's own wallet pays. Prizes are set in dollars, and the rate is part of the payment |
 | [Kleym](https://github.com/artisam-kleym/kleym) | USDC prizes through claim links, claimed with a wallet | Pays XLM at a proven dollar rate, and a winner needs no wallet |
 | [ClaimDrop](https://github.com/Goutbtc/claimdrop) | A CSV becomes claim links into new accounts | The amount is set in dollars and enforced on-chain, with one public receipt for the run |
 | [Pennyfirst](https://github.com/Ryugi62/pennyfirst) | Sends a small test first and the rest once it arrived | Checks addresses before paying. It doesn't send tests; Pennyfirst is better for that |
 | [Podium](https://github.com/Investorquab/Podium) | Two of three signers approve, winners are paid to a bank, and the receipt shows a market rate beside the provider's | The contract that pays also reads the rate and refuses. Purse has no approvals and no bank payouts |
+| [Juicebox](https://github.com/Bananapus/nana-core-v6) | Project payouts on EVM chains, priced through a feed that refuses a stale price | Two feeds instead of one, on Stellar, for a list of winners, with a receipt per payment |
 
-**What we haven't found elsewhere:** a prize payout where the paying contract decides on the rate, says no when the
-prices are old or disagree, and leaves a record from which anyone can recompute every amount.
+**So what is new is the combination:** the contract that pays a list of prizes also sets the rate from two sources, says no
+when they are old or disagree, and stores everything needed to recompute each amount.
 
 ## How it works
 
@@ -97,8 +101,8 @@ prices are old or disagree, and leaves a record from which anyone can recompute 
                           store prices, ages, limits, amounts       ──►   public receipt
 ```
 
-- **The rate can't be picked.** Reflector may be 15 minutes old, RedStone 6 hours, and they may differ by 2%. Outside
-  that nobody is paid, and the refusal is recorded.
+- **Nobody types in the rate.** The organizer chooses when to pay; the contract reads the price at that moment. Reflector
+  may be 15 minutes old, RedStone 6 hours, and they may differ by 2%. Outside that nobody is paid, and the refusal is recorded.
 - **The receipt can be recomputed.** Prices, ages, limits, midpoint and every amount are stored in the contract. "Check
   this receipt" redoes the arithmetic in your browser, and shows an altered copy failing.
 - **Nothing is signed that you didn't see.** The client checks each transaction just before the wallet opens: one call
@@ -154,8 +158,8 @@ Contract [`CD2ZDSQBMWYHIEFWEOZEMHX4MNHLJE3QTMRCBXQE5Q3PWKPGK72OZ73W`](https://st
 | What | Transaction | What it shows |
 | --- | --- | --- |
 | Deploy | [`26cfe9ca…`](https://stellar.expert/explorer/testnet/tx/26cfe9ca57196c3bd38acc0e2860b7e937fd1f8ca47d904faf8527a31196ec3c) | Limits of 15 minutes, 6 hours and 2% |
-| Run 1001 | [`43c706bb…`](https://stellar.expert/explorer/testnet/tx/43c706bbac4535f4e56bd69dbb58219bd3297f37217f42e98040d22eb304972d) [`eced572a…`](https://stellar.expert/explorer/testnet/tx/eced572a081553b6103aca314d5f3cc6a83bb5e362cf4da2868bf2aa3b6d8a4a) | Saved, then $100.00 to three winners; the muxed payment carries its ID |
-| | [`9ecabb98…`](https://stellar.expert/explorer/testnet/tx/9ecabb985200a35566edc920438b07c665b5415f44c0ccedd5c0b5340cdc1363) [`49ca889e…`](https://stellar.expert/explorer/testnet/tx/49ca889ea7cca587e51e0eed29c14f799b789757d870af11dea14199a00a4e89) | The blocked address is fixed and paid later, at a fresh rate |
+| Run 1001 | [`43c706bb…`](https://stellar.expert/explorer/testnet/tx/43c706bbac4535f4e56bd69dbb58219bd3297f37217f42e98040d22eb304972d) [`eced572a…`](https://stellar.expert/explorer/testnet/tx/eced572a081553b6103aca314d5f3cc6a83bb5e362cf4da2868bf2aa3b6d8a4a) | Saved, then $70.00 paid to two winners and $30.00 held for a third; the muxed payment carries its ID |
+| | [`9ecabb98…`](https://stellar.expert/explorer/testnet/tx/9ecabb985200a35566edc920438b07c665b5415f44c0ccedd5c0b5340cdc1363) [`49ca889e…`](https://stellar.expert/explorer/testnet/tx/49ca889ea7cca587e51e0eed29c14f799b789757d870af11dea14199a00a4e89) | The blocked address is fixed, then paid in a second payment that reads both prices again |
 | Run 1002, refused | [`eb217553…`](https://stellar.expert/explorer/testnet/tx/eb217553e63a244264491ad5887e7b9919d1e6569ac1fb6594cf59d58062c246) [`844cbc7a…`](https://stellar.expert/explorer/testnet/tx/844cbc7af541b9416eee0b304a4ee16d5c9eb2a7d55300726b9e228ee0a2d37c) [`b7909bbc…`](https://stellar.expert/explorer/testnet/tx/b7909bbc0d691c4985728ca1aac82e43981573d7057c362dcbe047e959577410) | A drill: RedStone's limit was cut to one second, the contract refused, the limit was put back |
 | Run 1006, passkey | [`64b3b91a…`](https://stellar.expert/explorer/testnet/tx/64b3b91a9b7b035d8af82755f4a3d17386dc8aa8e84329503ba29dfea072da13) [`a614c4c4…`](https://stellar.expert/explorer/testnet/tx/a614c4c45e8978a7fe6e2db23f2ee59ecb1fad766f6ce2530587c3ce1eba72b8) | An account for a winner with no wallet, then their claim |
 | Run 1007, sent on | [`1221240a…`](https://stellar.expert/explorer/testnet/tx/1221240aa6b35bdebe13ecdcdbb922fee4bf259c3dae5c54e6d39409ec940955) | The prize leaves the passkey account, with no fee |
@@ -171,8 +175,13 @@ Apart from the tests by people, these are our own runs. Runs below 1001 are on t
 
 - **Testnet only, with no outside audit,** so it can't pay a real prize yet. An admin key can change the oracle limits,
   which every receipt records; it can't move funds or change the code.
-- **Only this site blocks exchange addresses,** from a list dated 2026-12-21. Purse can't attach a memo, so a winner who only has
-  an exchange account needs another address.
+- **Only this site blocks exchange addresses,** and only the 107 on a list dated 2026-12-21. This event accepts an exchange address
+  with its memo; Purse can't attach one, so that winner needs another address or a claim link.
+- **A dishonest organizer can trap a claim prize.** By calling the contract without this site they can fill a run until a claim no
+  longer fits in it, and take the prize back after its deadline. The claim page measures the run and warns. The fix, a size limit,
+  needs a new contract.
+- **No price, no payment.** RedStone only promises an update every 12 to 24 hours in quiet markets, and Purse refuses after 6. In the
+  week to 28 December its XLM price was never older than 5.3 hours (`npm run oracle-age`).
 - **A claim link works like cash:** whoever opens it first can claim, and the organizer has seen it.
 - **Each passkey claim opens a new account,** and it opens only at this web address. Purse doesn't pay to contract (C…) addresses.
 - **A prize can't be paid twice; a person can.** The contract stops a second payment of the same prize, not a second prize for
@@ -183,8 +192,7 @@ Apart from the tests by people, these are our own runs. Runs below 1001 are on t
 <details>
 <summary>Smaller ones</summary>
 
-- An organizer who goes around the app can fill a run until a claim no longer fits, and take the prize back after its
-  deadline. The claim page measures the run and warns; the real fix needs a new contract.
+- A passkey claim is two transactions and usually takes under a minute. The slowest we saw took 76 seconds.
 - No claim has been made more than a day after its payment on testnet. Contract tests cover 90 days.
 - If four other people save a run while your wallet is open, yours fails and has to be repeated, for a small fee.
 - Anyone can pay, fix or claim the shared demo runs.
@@ -210,6 +218,7 @@ npm run demo     # one command: saves, checks and pays a real testnet run
 | `npm run build && npm start` | The whole app at http://localhost:3000, with its own test organizer |
 | `npm run relayer-key` | Once, optional: a free testnet key so passkey claims work on your copy |
 | `npm run smoke` | Read-only checks of the live contract and every transaction above |
+| `npm run oracle-age` | How old RedStone's price got in the last week, against the contract's limit |
 | `npm run mcp` | The five read-only tools for an MCP client on your computer |
 | `npm run check` | Lint, types, all tests, build, contract tests, clippy. Needs Rust stable |
 

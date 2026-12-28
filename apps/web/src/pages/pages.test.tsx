@@ -71,7 +71,7 @@ describe("the claim page", () => {
 
   it("offers a passkey account or the winner's own wallet", () => {
     const said = page(makeRun([claim(0)], [{ price: TEN_CENTS, winners: [0] }]), 0);
-    expect(said).toMatch(/Where should it go\?.*Create one with a passkey.*Use my own wallet/);
+    expect(said).toMatch(/Where should it go\?.*A new account, with a passkey.*My own wallet/);
   });
 
   it("lets a winner name an address only while the prize is unpaid", () => {
@@ -82,7 +82,7 @@ describe("the claim page", () => {
   it("shows what a claimed prize did and what to do next, for a wallet and for a passkey account", () => {
     const claimed = (claimTo: string) => page(makeRun([claim(0, { status: "claimed", claimTo, claimedAt: 1_798_318_900 })], [{ price: TEN_CENTS, winners: [0] }]), 0);
     // The page can't know who opened the link, so it calls the money nobody's but the account's.
-    expect(claimed(G)).toMatch(/A prize from.*went to the wallet .*didn't claim it, someone else had your link.*View the receipt/);
+    expect(claimed(G)).toMatch(/A prize from.*went to the wallet .*Was it you\? Then it's in that wallet\. If you never claimed it, someone else had this link.*View the receipt/);
     expect(claimed(C) + claimed(G)).not.toMatch(/Your prize|your wallet|the account is yours/);
     expect(claimed(G)).not.toMatch(/Send it on|passkey that claimed/);
     expect(claimed(C)).toMatch(/Only the passkey that claimed it can open that account.*View the receipt.*It's mine: send it on/);
@@ -107,7 +107,7 @@ describe("the receipt", () => {
     const said = page(makeRun([wallet(0), claim(1)], [{ price: TEN_CENTS, winners: [0, 1] }]));
     expect(said).toMatch(/Paid, 1 waiting to be claimed/);
     expect(said).toMatch(/Received by winners \$50\.00 Waiting to be claimed \$30\.00/);
-    expect(said).toMatch(/Total \$80\.00 800\.0000000/);
+    expect(said).toMatch(/Total sent \$80\.00 800\.0000000/);
     expect(said).toMatch(/Sent 800\.0000000 XLM = paid 500\.0000000 \+ held for claims 300\.0000000/);
     expect(said).not.toMatch(/returned 0/);
     expect(said).toMatch(/All 8 checks pass/);

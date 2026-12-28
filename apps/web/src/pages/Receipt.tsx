@@ -11,7 +11,7 @@ import { absoluteAppUrl } from "../lib/claimLinks";
 import { contractExplorerUrl, receiptPath } from "../lib/explorer";
 import { formatUsdCents, formatUtcDate, formatUtcDeadline, formatUtcDateTime, formatXlm, pluralize, shortAddress } from "../lib/format";
 import { entryStatus, nameClass, runName, runStatus } from "../lib/entryView";
-import { entriesByRound, entryTx, paymentState, pendingEntries, roundLabel, roundTx, totalsAcrossRounds } from "../lib/rounds";
+import { entriesByRound, entryTx, paymentState, pendingEntries, roundLabel, roundTx, totalLabel, totalsAcrossRounds } from "../lib/rounds";
 import { isMemoRequiredAddress } from "../lib/blocklist";
 import { muxedString } from "../lib/address";
 import { runOrigin } from "../lib/client";
@@ -76,7 +76,7 @@ export function Receipt({ run, reload }: { run: Run; reload: () => void }) {
             </p>
             {/* The one thing the eye should land on. */}
             <div className="receipt-total">
-              <p className="small muted" id="paid-label">{rounds === 0 ? "Not paid yet" : state === "part" ? "Paid so far" : "Total paid"}</p>
+              <p className="small muted" id="paid-label">{rounds === 0 ? "Not paid yet" : totalLabel(run)}</p>
               <p className="pay-total num" aria-labelledby="paid-label">{formatUsdCents(rounds > 0 ? totals.usdCents : run.totalUsdCents)}</p>
               {rounds > 0 ? <p className="lead num">{formatXlm(totals.stroops)} XLM</p> : null}
             </div>
@@ -158,7 +158,7 @@ export function Receipt({ run, reload }: { run: Run; reload: () => void }) {
             {rounds > 0 ? (
               <tfoot>
                 <tr>
-                  <th scope="row">{state === "part" ? "Paid so far" : "Total"}</th>
+                  <th scope="row">{totalLabel(run)}</th>
                   <td className="num">{formatUsdCents(totals.usdCents)}</td>
                   <td className="num">{formatXlm(totals.stroops)}<span className="sr-only"> XLM</span></td>
                   <td colSpan={3} />
