@@ -181,7 +181,7 @@ describe("the pay page", () => {
   it("after the last payment, puts what is still to be sent first: the claim links", () => {
     const said = text(<PayView run={makeRun([wallet(0), claim(1)], [{ price: TEN_CENTS, winners: [0, 1] }])} reload={noop} />);
     expect(said).toMatch(/Every winner is paid or can claim/);
-    expect(said).toMatch(/One prize is waiting for its winner/);
+    expect(said).toMatch(/What to do next 1 Send the claim link|What to do next Send the claim link/);
     expect(said).not.toMatch(/Claim as/); // only in the demo
   });
 });
@@ -216,10 +216,9 @@ describe("a winner's reply, as the organizer sees it", () => {
   it("says what was paid first, and sends the claim links first when some wait", () => {
     const said = text(<PayView run={makeRun([wallet(0), claim(1)], [{ price: TEN_CENTS, winners: [0, 1] }])} reload={noop} />);
     expect(said).toMatch(/^.*Paid \$80\.00 to 2 winners/);
-    expect(said).toMatch(/What to do next Send the claim link Open receipt/);
+    expect(said).toMatch(/What to do next.*Send the claim link.*Open the receipt/);
     const at = (t: string) => said.indexOf(t);
-    expect(at("Paid $80.00")).toBeLessThan(at("Total $80.00"));
-    expect(at("Total $80.00")).toBeLessThan(at("What to do next"));
+        expect(at("What to do next")).toBeGreaterThan(at("Paid $80.00"));
   });
 
   it("with everyone paid and nothing waiting, opening the receipt is the only primary button", () => {

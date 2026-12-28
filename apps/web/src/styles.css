@@ -564,6 +564,21 @@ html:has(.pay-page) { scroll-padding-bottom: 128px; }
 .js-motion .reveal { transition: opacity 800ms var(--out), transform 800ms var(--out); transition-delay: calc(var(--i, 0) * 80ms); }
 .js-motion .reveal:not(.in) { opacity: 0; transform: translateY(22px); }
 
+/* ---- After a payment: what to do next, as a short numbered list ---- */
+.next-steps { list-style: none; padding: 0; counter-reset: step; }
+.next-steps > li { counter-increment: step; position: relative; padding: 0 0 var(--s5) 44px; }
+.next-steps > li + li { padding-top: var(--s5); border-top: 1px solid var(--line); }
+.next-steps > li:last-child { padding-bottom: 0; }
+.next-steps > li::before { content: counter(step); position: absolute; left: 0; top: 2px; width: 28px; height: 28px; border: 1px solid var(--ink); border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; font-weight: 600; }
+.next-steps > li + li::before { top: calc(var(--s5) + 2px); }
+.next-steps .h3 { margin-bottom: 2px; }
+.next-steps .row { margin-top: var(--s3); }
+.next-steps .next-row { margin-top: 0; }
+.next-row { padding: var(--s2) 0; }
+/* The summary's figures keep their room: a value never breaks after its number. */
+.pay-summary .summary-list dt { flex: 1 1 0; min-width: 0; }
+.pay-summary .summary-list dd:not(:has(.mono)) { flex: none; white-space: nowrap; }
+
 /* A receipt prints as a document. */
 @media print {
   #root { zoom: 0.7; } /* the whole table on an A4 page */
