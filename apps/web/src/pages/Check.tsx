@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import type { Entry, Run } from "@purse/client";
 import { RunGate } from "../components/RunGate";
+import { AddressSkeleton } from "../components/Skeletons";
 import { MemoAttribution } from "../components/Memo";
 import { FixAddress } from "../components/FixAddress";
 import { BackLink, Chip, DestinationText, Notice, RunSteps, TxLink, useTitle } from "../components/ui";
@@ -186,5 +187,5 @@ function FragmentRows({ run, entry, result, saving, onRetry, onFixed }: { run: R
 
 export default function CheckPage() {
   const { runId } = useParams();
-  return <RunGate param={runId}>{(run, reload) => <CheckView run={run} reload={reload} />}</RunGate>;
+  return <RunGate param={runId} skeleton={<AddressSkeleton />}>{(run, reload) => <CheckView run={run} reload={reload} />}</RunGate>;
 }

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import type { Entry, Run } from "@purse/client";
 import { RunGate } from "../components/RunGate";
+import { PaySkeleton } from "../components/Skeletons";
 import { RateTable, RefusalPanel } from "../components/Oracle";
 import { RunSlip } from "../components/RunSlip";
 import { NotLive } from "../components/Layout";
@@ -373,5 +374,5 @@ function HeldPrizes({ run, held }: { run: Run; held: Entry[] }) {
 
 export default function PayPage() {
   const { runId } = useParams();
-  return <RunGate param={runId}>{(run, reload) => <PayView run={run} reload={reload} />}</RunGate>;
+  return <RunGate param={runId} skeleton={<PaySkeleton />}>{(run, reload) => <PayView run={run} reload={reload} />}</RunGate>;
 }
