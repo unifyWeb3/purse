@@ -309,6 +309,7 @@ details > summary + * { margin-top: var(--s3); }
 
 /* Claim: the purse is shut until the prize is claimed. */
 .claim .claim-head { display: flow-root; margin-bottom: var(--s4); }
+.claim-head .big { text-wrap: balance; }
 .claim-purse { position: relative; display: block; width: 168px; aspect-ratio: 168 / 140; }
 .claim-purse img { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity 200ms var(--ease); }
 .claim-head .claim-purse { float: right; height: 140px; margin: -52px -8px 0 var(--s3); }
@@ -389,6 +390,8 @@ details > summary + * { margin-top: var(--s3); }
   .builder-row + .builder-row .remove { margin-top: 0; }
 }
 @media (max-width: 600px) {
+  .own-address { order: -2; flex: 1 0 55%; }
+  .other-address { order: -1; }
   .outcome { grid-template-columns: minmax(0, 1fr); }
   .wrap { padding: 0 var(--s4); }
   main { padding-top: var(--s5); }
@@ -582,7 +585,7 @@ html:has(.pay-page) { scroll-padding-bottom: 128px; }
 .next-steps .h3 { margin-bottom: 2px; }
 .next-steps .row { margin-top: var(--s3); }
 .next-steps .next-row { margin-top: 0; }
-.next-row { padding: var(--s2) 0; }
+.next-row { padding: var(--s2) 0; align-items: center; }
 /* The summary's figures keep their room: a value never breaks after its number. */
 .pay-summary .summary-list dt { flex: 1 1 0; min-width: 0; }
 .pay-summary .summary-list dd:not(:has(.mono)) { flex: none; white-space: nowrap; }

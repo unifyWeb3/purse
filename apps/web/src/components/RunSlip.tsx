@@ -5,7 +5,7 @@ import { paymentState, totalsAcrossRounds } from "../lib/rounds";
 import { Seal } from "./Seal";
 import { Chip } from "./ui";
 
-const where = (e: Entry) => (e.destination.kind === "claim" ? "with a claim link" : `to ${destinationText(e)}`);
+const where = (e: Entry) => (e.destination.kind === "claim" ? "with a claim link" : <>to <span className="nowrap">{destinationText(e)}</span></>);
 
 /** A recorded run as a small receipt. Everything on it was read from the contract. `short` leaves out where each prize went. */
 export function RunSlip({ run, short = false }: { run: Run; short?: boolean }) {

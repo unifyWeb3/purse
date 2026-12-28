@@ -37,7 +37,8 @@ export interface DemoOps {
 }
 
 export const CLAIM_DEADLINE_SEC = 90 * 24 * 3600;
-export const DEMO_RATE_LIMIT = { limit: 10, windowMs: 10 * 60 * 1000 };
+/** One demo with its second round takes four requests, so this is five of them. */
+export const DEMO_RATE_LIMIT = { limit: 20, windowMs: 10 * 60 * 1000 };
 /** A full demo run costs about 1,050 XLM; below this the demo stops taking new runs. */
 export const MIN_DEMO_BALANCE_XLM = 2_500n;
 /** Hard per-run cap: pay / fix / reclaim refuse any run worth more than this ($200.00). */

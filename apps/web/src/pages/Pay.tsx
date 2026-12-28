@@ -246,7 +246,7 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
                   <td className="num usd" data-label="USD">{formatUsdCents(e.usdCents)}</td>
                   <td className="num" data-label="XLM, about">{e.stroops > 0n ? formatXlmRounded(e.stroops) : ready && fresh ? formatXlmRounded(quoteStroops(e.usdCents, fresh.medianPrice)) : <span className="muted">{!ready ? "none" : rate.load.state === "loading" ? "reading…" : "unavailable"}</span>}</td>
                   <td data-label="Where it goes"><DestinationText entry={e} /></td>
-                  <td data-label="Status"><Chip tone={mark.tone} busy={mark.busy}>{mark.label}</Chip></td>
+                  <td data-label="Status" className="nowrap"><Chip tone={mark.tone} busy={mark.busy}>{mark.label}</Chip></td>
                 </tr>
               );
             })}

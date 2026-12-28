@@ -56734,7 +56734,7 @@ function clientIp(headers, socketAddress) {
 
 // server/demo.ts
 var CLAIM_DEADLINE_SEC = 90 * 24 * 3600;
-var DEMO_RATE_LIMIT = { limit: 10, windowMs: 10 * 60 * 1e3 };
+var DEMO_RATE_LIMIT = { limit: 20, windowMs: 10 * 60 * 1e3 };
 var MIN_DEMO_BALANCE_XLM = 2500n;
 var DEMO_RUN_CAP_USD_CENTS = 20000n;
 var DEMO_RUN_TOTAL_USD_CENTS = 12000n;

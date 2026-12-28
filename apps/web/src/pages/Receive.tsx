@@ -149,10 +149,10 @@ function Received({ address, incoming, requests, look, onOther }: { address: str
         </div>
         {incoming.state === "ready" && incoming.funds.state === "missing" ? <p className="caution">This address isn't on Stellar testnet yet, so it can't be paid. Its first test XLM creates it.</p> : null}
         <div className="row">
-          <span className="mono" title={address}>{shortAddress(address)}</span>
+          <span className="mono own-address" title={address}>{shortAddress(address)}</span>
           <CopyButton text={address} label="Copy address" />
           <button type="button" className="btn small" aria-expanded={qr} onClick={() => setQr((q) => !q)}>{qr ? "Hide QR code" : "QR code"}</button>
-          <button type="button" className="btn link small" onClick={onOther}>Another address</button>
+          <button type="button" className="btn link small other-address" onClick={onOther}>Another address</button>
         </div>
         {qr ? <QrCode text={address} label={`QR code of ${address}`} /> : null}
       </div>
