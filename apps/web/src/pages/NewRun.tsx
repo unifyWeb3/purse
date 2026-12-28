@@ -5,6 +5,7 @@ import type { NewEntry } from "@purse/client";
 import { claimPubkeyHexForSecret } from "../lib/claim";
 import { buildClaimLink, rememberClaimLink } from "../lib/claimLinks";
 import { BackLink, Notice, RunSteps, Settle, useTitle } from "../components/ui";
+import { PayBar, useBarWanted } from "../components/PayBar";
 import { YourRuns } from "../components/YourRuns";
 import { primaryAction, saveDisabledReason } from "../lib/saveState";
 import { NotLive } from "../components/Layout";
@@ -224,24 +225,9 @@ export default function NewRunPage() {
   const winnerCount = rows.filter((r) => !untouched(r)).length;
   const xlmText = total === 0n ? "no amounts yet" : estimate !== null ? `about ${formatXlmRounded(estimate)} XLM` : rate.load.state === "loading" ? "reading…" : "unavailable";
 
-  // On a narrow screen the summary is far below the list. A bar keeps the total and the button in
-  // reach, and goes away when the summary itself (or the footer, which it would cover) is in view.
+  // On a narrow screen the summary is far below the list: a bar keeps the total and the button in reach.
   const summary = useRef<HTMLElement>(null);
-  const [bar, setBar] = useState(false);
-  useEffect(() => {
-    if (typeof IntersectionObserver === "undefined") return;
-    const watched = [summary.current, document.querySelector(".footer")].filter((el): el is Element => el !== null);
-    const inView = new Set<Element>();
-    const io = new IntersectionObserver((entries) => {
-      for (const e of entries) {
-        if (e.isIntersecting) inView.add(e.target);
-        else inView.delete(e.target);
-      }
-      setBar(inView.size === 0);
-    });
-    watched.forEach((el) => io.observe(el));
-    return () => io.disconnect();
-  }, []);
+  const bar = useBarWanted(summary);
 
   /** The button that moves the run forward. Without a wallet that is connecting; Save waits beside it. */
   function buttons(where: "summary" | "bar"): ReactNode {
@@ -393,14 +379,7 @@ export default function NewRunPage() {
       <YourRuns />
 
       {/* Below 1000 px: the total and the next button stay in reach until the summary itself is on screen. */}
-      <div className={bar ? "paybar" : "paybar away"}>
-        <div className="paybar-total">
-          <span className="small muted">Prizes in total</span>
-          <span className="pay-total num"><Settle value={formatUsdCents(total)}>{formatUsdCents(total)}</Settle></span>
-          <span className="small muted paybar-reason" aria-hidden="true">{reason}</span>
-        </div>
-        {buttons("bar")}
-      </div>
+      <PayBar wanted={bar} total={formatUsdCents(total)} reason={reason}>{buttons("bar")}</PayBar>
     </div>
   );
 }

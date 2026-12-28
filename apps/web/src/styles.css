@@ -117,7 +117,6 @@ p.caution { font-size: 16px; line-height: 24px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font: 600 28px/32px var(--display); letter-spacing: -0.02em; text-decoration: none; }
 .brand svg { width: 30px; height: 30px; }
 .spacer { flex: 1; }
-.actions { display: flex; gap: var(--s5); align-items: center; font-weight: 600; white-space: nowrap; }
 
 /* Buttons. Ink means "act here"; there is one primary button per screen. */
 .btn {
@@ -153,7 +152,6 @@ p > .btn.link { display: inline; min-height: 0; line-height: inherit; }
 .rule { border-top: 1px solid var(--line); }
 .slip { position: relative; border: 1px solid var(--ink); border-radius: 2px; padding: calc(var(--s5) + 14px) var(--s5) var(--s5); }
 .slip::before { content: ""; position: absolute; inset: 5px 6px auto; height: 14px; background: var(--iris); -webkit-mask: url("./art/ribbon.svg") repeat-x 50% 0 / 60px 14px; mask: url("./art/ribbon.svg") repeat-x 50% 0 / 60px 14px; }
-.slip-narrow { max-width: 520px; }
 .slip-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--s4); }
 .slip-head > :first-child { min-width: 0; }
 .slip-head .seal { flex: none; }
@@ -392,7 +390,6 @@ details > summary + * { margin-top: var(--s3); }
   .landing > * + * { margin-top: 72px; }
   .hero h1 { font-size: clamp(44px, 14.4vw, 56px); }
   .topbar .wrap { gap: var(--s2); }
-  .actions .btn { padding: 9px 14px; }
   .big, .h1 { font-size: 30px; line-height: 34px; }
   .proof-text { padding: var(--s5) var(--s4); }
   .purse-open { --w: clamp(470px, 150vw, 600px); }
