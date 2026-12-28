@@ -18,6 +18,8 @@
     "deploy": "node scripts/deploy.mjs",
     "bindings": "node scripts/generate-bindings.mjs",
     "seed-refusal": "node scripts/seed-refusal.mjs",
+    "seed-proof": "node scripts/seed-proof.mjs",
+    "mcp": "node scripts/mcp.mjs",
     "lint": "eslint .",
     "check:contract": "cargo test --manifest-path contracts/purse/Cargo.toml && cargo clippy --manifest-path contracts/purse/Cargo.toml --all-targets -- -D warnings",
     "check": "npm run lint && npm run typecheck && npm test && npm run build && npm run check:contract",

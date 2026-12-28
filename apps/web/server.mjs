@@ -9,6 +9,7 @@ import { Keypair } from "@stellar/stellar-sdk";
 import { loadDotEnv } from "./server/env.ts";
 import { handleSend } from "./server/send.ts";
 import { handleDemo, DEMO_RATE_LIMIT } from "./server/demo.ts";
+import { handleMcp, mcpWorld, MCP_RATE_LIMIT } from "./server/mcp.ts";
 import { createRateLimiter } from "./server/rateLimit.ts";
 
 // Node gives each connection attempt 250 ms by default, which fails at random on slow or
@@ -22,6 +23,7 @@ loadDotEnv(path.resolve(here, ".env"));
 const PORT = Number(process.env.PORT ?? 3000);
 const DIST = path.resolve(here, "dist");
 const limiter = createRateLimiter(DEMO_RATE_LIMIT);
+const mcpLimiter = createRateLimiter(MCP_RATE_LIMIT);
 
 /**
  * Without DEMO_ORGANIZER_SECRET (any copy but the hosted one), the demo button uses a
@@ -129,6 +131,10 @@ const server = http.createServer(async (req, res) => {
           socketAddress: req.socket.remoteAddress,
         }),
       );
+    }
+    if (route === "/api/mcp") {
+      const request = await toRequest(req);
+      return sendResponse(res, await handleMcp(request, { limiter: mcpLimiter, world: mcpWorld(new URL(request.url).origin), socketAddress: req.socket.remoteAddress }));
     }
     if (req.method !== "GET" && req.method !== "HEAD") {
       res.writeHead(405).end();

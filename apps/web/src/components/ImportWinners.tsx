@@ -11,10 +11,11 @@ type WinnerList = Extract<ParsedList, { ok: true }>;
  * each gets before anything is added. Then they join the same rows as typed winners, where
  * every problem is shown. The file is read here and sent nowhere.
  */
-export function ImportWinners({ open, onOpen, onAdd }: { open: boolean; onOpen: (open: boolean) => void; onAdd: (list: WinnerList) => string | null }) {
-  const [text, setText] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [preview, setPreview] = useState<WinnerList | null>(null);
+export function ImportWinners({ open, given = "", onOpen, onAdd }: { open: boolean; /** A list that came with the link. It is previewed like any other. */ given?: string; onOpen: (open: boolean) => void; onAdd: (list: WinnerList) => string | null }) {
+  const [text, setText] = useState(given);
+  const [first] = useState(() => (given ? parseWinnerList(given) : null));
+  const [error, setError] = useState<string | null>(first && !first.ok ? first.error : null);
+  const [preview, setPreview] = useState<WinnerList | null>(first?.ok ? first : null);
   const file = useRef<HTMLInputElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);

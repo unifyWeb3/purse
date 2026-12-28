@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { ShutPurse } from "../components/Purse";
 import { Chip, ContractLink, Notice, TxLink, useTitle } from "../components/ui";
 import { deployedContractId, deployment, refusalRunId } from "../deployment";
+import { absoluteAppUrl } from "../lib/claimLinks";
 import { cheats, proofRun, recordedTxs, type Cheat, type Verdict } from "../lib/cheats";
 import { receiptPath } from "../lib/explorer";
 
@@ -76,6 +77,18 @@ export default function ProofPage() {
             <p className="small">Someone who calls the contract without this site doesn't get these checks.</p>
           </div></div>
         </div>
+      </section>
+
+      <section aria-labelledby="own-h">
+        <h2 id="own-h" className="h2">Check it with your own tools</h2>
+        <div className="panel gap-top"><div className="panel-body stack">
+          <p>An assistant or a script can read rates and receipts, rerun the checks and prepare a winner list. It can't pay: a person reviews the list and signs.</p>
+          <dl className="facts">
+            <div><dt>MCP endpoint</dt><dd className="mono">{absoluteAppUrl("/api/mcp")}</dd></div>
+            <div><dt>Tools</dt><dd>check_address, get_live_rate, get_receipt, verify_receipt, prepare_run</dd></div>
+          </dl>
+          <p className="small muted">No key and no account. Purse refuses any request with a secret key or a claim link in it. <a href="/llms.txt">Read the details</a>.</p>
+        </div></div>
       </section>
 
       <section aria-labelledby="tx-h">

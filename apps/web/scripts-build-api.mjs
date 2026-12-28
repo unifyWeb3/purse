@@ -7,7 +7,7 @@ import process from "node:process";
 import { licenseNotices, packageDir } from "./licenses.mjs";
 
 const packages = new Set();
-for (const name of ["send", "demo"]) {
+for (const name of ["send", "demo", "mcp"]) {
   const { metafile } = await build({
     metafile: true,
     entryPoints: [`server/entries/${name}.ts`],
@@ -28,6 +28,6 @@ for (const name of ["send", "demo"]) {
 // The committed bundles contain other people's code, so their licence texts ship with them.
 fs.writeFileSync(
   "THIRD_PARTY_LICENSES.txt",
-  licenseNotices(packages, "Third-party code included in api/send.mjs and api/demo.mjs.\nWritten by scripts-build-api.mjs. Do not edit."),
+  licenseNotices(packages, "Third-party code included in api/send.mjs, api/demo.mjs and api/mcp.mjs.\nWritten by scripts-build-api.mjs. Do not edit."),
 );
 process.stdout.write("api bundles built\n");

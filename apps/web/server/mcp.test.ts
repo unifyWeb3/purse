@@ -1,0 +1,169 @@
+import { Keypair } from "@stellar/stellar-sdk";
+import { describe, expect, it, vi } from "vitest";
+import type { RateQuote, Run } from "@purse/client";
+import recorded from "../src/lib/fixtures/run1001.json";
+import { deployment } from "../src/deployment";
+import type { CheckResult } from "../src/lib/readiness";
+import { parsePrefill } from "../src/lib/prefill";
+import { parseWinnerList } from "../src/lib/winnerList";
+import { answerMcp, handleMcp, TOOLS, type McpWorld } from "./mcp";
+import { createRateLimiter } from "./rateLimit";
+
+const run1001 = JSON.parse(JSON.stringify(recorded), (_, v: unknown) => (typeof v === "string" && /^\d+$/.test(v) ? BigInt(v) : v)) as Run;
+const SITE = "https://purse.example";
+const G = deployment.sampleWinners!.walletA;
+const ready: CheckResult = { status: "ready", code: "wallet_exists", headline: "Ready", detail: "Account exists on testnet and can receive XLM." };
+const world = (over: Partial<McpWorld> = {}): McpWorld => ({
+  getRun: vi.fn(async (id: bigint) => (id === 1001n ? run1001 : null)),
+  getRate: vi.fn(async (): Promise<RateQuote> => ({ status: "fresh", proof: run1001.receipts[0].rate })),
+  check: vi.fn(async () => ready),
+  site: SITE,
+  ...over,
+});
+
+interface Answer { http: number; body: { id: unknown; result?: Record<string, never> & { content: { text: string }[]; isError: boolean; structuredContent: Record<string, never> }; error?: { code: number; message: string; data?: unknown } } }
+const ask = async (method: string, params: object = {}, w = world()) => (await answerMcp({ jsonrpc: "2.0", id: 1, method, params }, w)) as Answer;
+const call = async (name: string, args: object = {}, w = world()) => (await ask("tools/call", { name, arguments: args }, w)).body.result!;
+
+describe("the tools", () => {
+  it("are five, all read-only, and none takes a key or a claim link", async () => {
+    const { tools } = (await ask("tools/list")).body.result as unknown as { tools: { name: string; annotations: object; inputSchema: { properties: object; additionalProperties: boolean } }[] };
+    expect(tools.map((t) => t.name)).toEqual(["check_address", "get_live_rate", "get_receipt", "verify_receipt", "prepare_run"]);
+    for (const t of tools) {
+      expect(t.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
+      expect(t.inputSchema.additionalProperties).toBe(false);
+      expect(Object.keys(t.inputSchema.properties).join()).not.toMatch(/secret|key|sign|link/i);
+    }
+  });
+
+  it("check_address says whether an address can receive a prize", async () => {
+    expect(await call("check_address", { address: G })).toMatchObject({ isError: false, structuredContent: { address: G, canReceive: true } });
+    const blocked = world({ check: async () => ({ status: "blocked", code: "exchange_memo", headline: "", detail: "It needs a memo.", meta: "Listed as Bitstamp." }) });
+    expect(await call("check_address", { address: G }, blocked)).toMatchObject({ isError: false, structuredContent: { canReceive: false, reason: "exchange_memo" } });
+    expect((await call("check_address", { address: "hello" })).isError).toBe(true);
+    expect((await call("check_address", { address: G }, world({ check: async () => ({ status: "error", code: "network", headline: "", detail: "" }) }))).content[0].text).toMatch(/wasn't checked/);
+  });
+
+  it("get_live_rate gives both prices and the midpoint, or why nobody would be paid", async () => {
+    const fresh = await call("get_live_rate");
+    expect(fresh.structuredContent).toMatchObject({ wouldPay: true, midpointUsdPerXlm: "0.11563539", reflector: { usdPerXlm: "0.11570785" }, redstone: { usdPerXlm: "0.11556294" } });
+    const refusal = { ...run1001.receipts[0].rate, reason: "redstone_stale" as const };
+    const refused = await call("get_live_rate", {}, world({ getRate: async () => ({ status: "refused", refusal }) }));
+    expect(refused).toMatchObject({ isError: false, structuredContent: { wouldPay: false, midpointUsdPerXlm: null } });
+    expect(refused.content[0].text).toMatch(/would refuse to pay now/);
+  });
+
+  it("get_receipt reads a run by its number", async () => {
+    const { structuredContent: r } = await call("get_receipt", { run: 1001 });
+    expect(r).toMatchObject({ run: "1001", receipt: `${SITE}/r/1001`, payments: [{ usd: "$100.00" }, { usd: "$20.00" }] });
+    expect((r as unknown as { winners: object[] }).winners[0]).toMatchObject({ label: "Ada O.", usd: "$50.00", xlm: "432.3935538", status: "Paid", goesTo: G });
+    expect((await call("get_receipt", { run: 7 })).content[0].text).toMatch(/There is no run with the number 7/);
+    for (const run of ["x", -1, 1.5, null, "1001; DROP"]) expect((await call("get_receipt", { run })).isError, String(run)).toBe(true);
+  });
+
+  it("verify_receipt reruns every check, and says which one fails", async () => {
+    expect((await call("verify_receipt", { run: 1001 })).structuredContent).toMatchObject({ passed: true });
+    const edited = structuredClone(run1001);
+    edited.receipts[0].payouts[0].stroops += 1n;
+    const bad = await call("verify_receipt", { run: 1001 }, world({ getRun: async () => edited }));
+    expect(bad.structuredContent).toMatchObject({ passed: false });
+    expect(bad.content[0].text).toMatch(/^3 of \d+ checks fail/);
+    expect((await call("verify_receipt", { run: 1001 }, world({ getRun: async () => ({ ...run1001, receipts: [] }) }))).content[0].text).toMatch(/no payment to check/);
+  });
+
+  it("prepare_run gives a link that opens exactly this list, and saves nothing", async () => {
+    const winners = [{ label: 'Team "Baobab", Lagos', usd: "1,250.00", address: G }, { label: "No wallet", usd: "50" }];
+    const { structuredContent: r, isError } = await call("prepare_run", { name: "Spring & Summer", winners });
+    expect(isError).toBe(false);
+    expect(r).toMatchObject({ winners: 2, claimLinks: 1, totalUsd: "$1,300.00", saved: false, paid: false });
+    const link = (r as unknown as { link: string }).link;
+    expect(link.startsWith(`${SITE}/new#`)).toBe(true);
+    const opened = parsePrefill(link.slice(link.indexOf("#")))!;
+    expect(opened.name).toBe("Spring & Summer");
+    expect(parseWinnerList(opened.list)).toMatchObject({ ok: true, claims: 1, winners: [{ label: 'Team "Baobab", Lagos', usd: "1,250.00", address: G }, { label: "No wallet", usd: "50", mode: "claim" }] });
+  });
+
+  it("prepare_run names every mistake instead of preparing half a list", async () => {
+    const bad = await call("prepare_run", { name: "x", winners: [{ label: "A", usd: "12,50", address: G }, { label: "", usd: "5" }, { label: "C", usd: "5", address: "GABC" }] });
+    expect(bad.isError).toBe(true);
+    expect(bad.content[0].text).toMatch(/Nothing was prepared.*Winner 1.*Winner 2.*Winner 3/);
+    expect((await call("prepare_run", { name: "x", winners: [] })).isError).toBe(true);
+    expect((await call("prepare_run", { name: "x", winners: Array(51).fill({ label: "A", usd: "1" }) })).content[0].text).toMatch(/at most 50/);
+    expect((await call("prepare_run", { name: "x", winners: [null, 5] })).isError).toBe(true);
+  });
+
+  it("refuse anything with a secret key in it, use nothing of it and don't repeat it", async () => {
+    const secret = Keypair.random().secret();
+    for (const [name, args] of [["check_address", { address: secret }], ["get_receipt", { run: `https://purse.example/c/1001/2#${secret}` }], ["prepare_run", { name: "x", winners: [{ label: secret, usd: "5" }] }]] as const) {
+      const w = world();
+      const said = await call(name, args, w);
+      expect(said.isError).toBe(true);
+      expect(JSON.stringify(said)).not.toContain(secret);
+      expect(w.getRun).not.toHaveBeenCalled();
+      expect(w.check).not.toHaveBeenCalled();
+    }
+    // An address isn't a secret, even when its letters could be read as one.
+    expect((await call("check_address", { address: G })).isError).toBe(false);
+  });
+
+  it("answer a dead network and unknown input in words", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const down = await call("get_receipt", { run: 1001 }, world({ getRun: async () => { throw new TypeError("fetch failed: secret internals"); } }));
+    expect(down).toMatchObject({ isError: true });
+    expect(down.content[0].text).toBe("Stellar testnet didn't answer. Nothing was changed. Try again.");
+    expect((await call("get_receipt", { run: 1001, verbose: true })).content[0].text).toMatch(/Unknown input: verbose/);
+    log.mockRestore();
+  });
+});
+
+describe("the protocol", () => {
+  const meta = { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {} };
+  const limiter = () => createRateLimiter({ limit: 100, windowMs: 60_000 });
+  const post = async (body: unknown, headers: Record<string, string> = {}, l = limiter(), method = "POST") => {
+    const res = await handleMcp(new Request(`${SITE}/api/mcp`, { method, headers: { "content-type": "application/json", ...headers }, ...(method === "POST" ? { body: typeof body === "string" ? body : JSON.stringify(body) } : {}) }), { limiter: l, world: world() });
+    const text = await res.text();
+    return { status: res.status, headers: res.headers, body: text ? JSON.parse(text) : null };
+  };
+  const modern = (method: string, params: object = {}, headers: Record<string, string> = {}) =>
+    post({ jsonrpc: "2.0", id: 9, method, params: { ...params, _meta: meta } }, { "mcp-protocol-version": "2026-07-28", "mcp-method": method, ...("name" in params ? { "mcp-name": String(params.name) } : {}), ...headers });
+
+  it("serves the current revision without a handshake", async () => {
+    expect((await modern("server/discover")).body.result).toMatchObject({ resultType: "complete", supportedVersions: expect.arrayContaining(["2026-07-28"]), capabilities: { tools: {} }, cacheScope: "public" });
+    expect((await modern("tools/list")).body.result.tools).toHaveLength(TOOLS.length);
+    expect((await modern("tools/call", { name: "verify_receipt", arguments: { run: 1001 } })).body).toMatchObject({ id: 9, result: { resultType: "complete", isError: false } });
+  });
+
+  it("refuses headers that don't match the body, and versions it doesn't know", async () => {
+    expect(await modern("tools/list", {}, { "mcp-method": "tools/call" })).toMatchObject({ status: 400, body: { error: { code: -32020 } } });
+    expect(await modern("tools/call", { name: "get_receipt", arguments: { run: 1001 } }, { "mcp-name": "prepare_run" })).toMatchObject({ status: 400, body: { error: { code: -32020 } } });
+    expect(await modern("tools/call", { name: "get_live_rate" }, { "mcp-name": "=?base64?Z2V0X2xpdmVfcmF0ZQ==?=" })).toMatchObject({ status: 200 });
+    expect(await post({ jsonrpc: "2.0", id: 1, method: "tools/list", params: { _meta: { ...meta, "io.modelcontextprotocol/protocolVersion": "1900-01-01" } } }, { "mcp-protocol-version": "1900-01-01" })).toMatchObject({ status: 400, body: { error: { code: -32022, data: { requested: "1900-01-01" } } } });
+    expect(await modern("nothing/here")).toMatchObject({ status: 404, body: { error: { code: -32601 } } });
+  });
+
+  it("still serves clients that begin with initialize", async () => {
+    const hello = (protocolVersion: string) => post({ jsonrpc: "2.0", id: 0, method: "initialize", params: { protocolVersion, capabilities: {} } });
+    expect((await hello("2025-06-18")).body.result).toMatchObject({ protocolVersion: "2025-06-18", serverInfo: { name: "purse" } });
+    expect((await hello("2024-01-01")).body.result.protocolVersion).toBe("2025-11-25");
+    expect(await post({ jsonrpc: "2.0", method: "notifications/initialized" })).toMatchObject({ status: 202, body: null });
+    expect((await post({ jsonrpc: "2.0", id: 1, method: "ping" })).body.result).toEqual({});
+    expect((await post({ jsonrpc: "2.0", id: 2, method: "tools/list" }, { "mcp-protocol-version": "2025-06-18" })).body.result.tools).toHaveLength(5);
+  });
+
+  it("turns down what isn't one request", async () => {
+    expect(await post("{")).toMatchObject({ status: 400, body: { error: { code: -32700 } } });
+    expect(await post([{ jsonrpc: "2.0", id: 1, method: "ping" }])).toMatchObject({ status: 400, body: { error: { code: -32600 } } });
+    expect((await post(null, {}, limiter(), "GET")).status).toBe(405);
+    expect((await post(`"${"x".repeat(70_000)}"`)).status).toBe(413);
+  });
+
+  it("is closed to other sites' pages and to a caller in a hurry", async () => {
+    const ping = { jsonrpc: "2.0", id: 1, method: "ping" };
+    expect((await post(ping, { origin: "https://evil.example" })).status).toBe(403);
+    expect((await post(ping, { origin: SITE })).status).toBe(200);
+    expect((await post(ping, { origin: "http://localhost:6274" })).status).toBe(200);
+    const two = createRateLimiter({ limit: 2, windowMs: 60_000 });
+    const from = { "x-forwarded-for": "9.9.9.9" };
+    expect([(await post(ping, from, two)).status, (await post(ping, from, two)).status, (await post(ping, from, two)).status]).toEqual([200, 200, 429]);
+  });
+});

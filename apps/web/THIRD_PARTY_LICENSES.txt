@@ -1,4 +1,4 @@
-Third-party code included in api/send.mjs and api/demo.mjs.
+Third-party code included in api/send.mjs, api/demo.mjs and api/mcp.mjs.
 Written by scripts-build-api.mjs. Do not edit.
 
 ================================================================================

@@ -54551,7 +54551,24 @@ var testnet_default = {
       pay: "1a23aabe17c7e9f324b3851bea5a8be72431d57b50f7dbc3fcd92462dfb59782",
       claim1: "06b3fd5c1c558f09d778dc2051300e5de6a3be30db8d5e475a244171b2120694"
     },
+    "1449": {
+      create: "4ecf88d3553b7854c7ddd795d606d84c4764cbfafe41391baefa2585a2f0174b",
+      pay: "6c0a11a67e96259ee0328a2dec63a30b3f03025cc22b0621e26e7396c8089409"
+    },
     wasmUpload: "95c5c399052dbc83ef22c4f2ef6fc26db9dd708ce3f1dca54e630839b38d1b97"
+  },
+  proofRun: {
+    runId: 1449,
+    name: "Proof page: try to cheat this run",
+    organizer: "GAGUUP3FFXBGYRXXVNJRJBPYBPQPBSO6BV3LEYHIXLUUEIVC5LSOUL3A",
+    paidEntry: 0,
+    heldEntry: 1,
+    openEntry: 2,
+    intended: "GDE56T7E44KQZPJ4H77P5LMDA6T4I6R7XT7PCES2OYIDOPYSLBGQ2SOK",
+    signature: "3bbbcbac16f8ec5438577ad3f2a0852b143f5b182271b48a0a5071be50396b386d7d4ef5349235e29ee12c7ffedbbf6741016e39b781d11c2250aa03a77db401",
+    createTxHash: "4ecf88d3553b7854c7ddd795d606d84c4764cbfafe41391baefa2585a2f0174b",
+    payTxHash: "6c0a11a67e96259ee0328a2dec63a30b3f03025cc22b0621e26e7396c8089409",
+    recordedAt: "2026-12-28T07:44:32.147Z"
   }
 };
 
@@ -55009,6 +55026,13 @@ var TransactionFailedError = class extends Error {
     this.name = "TransactionFailedError";
   }
 };
+var ContractRefusedError = class extends Error {
+  constructor(detail) {
+    super("The contract stopped this call");
+    this.detail = detail;
+    this.name = "ContractRefusedError";
+  }
+};
 function wasNotApplied(error) {
   if (error instanceof TransactionFailedError) return true;
   return error instanceof SentTransaction.Errors.SendFailed && !error.message.includes("DUPLICATE");
@@ -55193,15 +55217,23 @@ var PurseClient = class {
   }
   /** The most a claim into this wallet can cost, in stroops. Simulates it, so a claim that can't work fails here. */
   async claimFee(params) {
-    const gen = new Client2({
-      contractId: this.contractFor(BigInt(params.runId)),
-      rpcUrl: this.config.rpcUrl,
-      networkPassphrase: this.config.networkPassphrase,
-      publicKey: params.destination
-    });
-    const tx = await retryRead(() => claimCall(gen, params));
-    void tx.result;
+    const tx = await this.simulate(params.runId, params.destination, (gen) => claimCall(gen, params));
     return BigInt(tx.built.fee);
+  }
+  /** What the contract would answer to this claim right now. Signs and sends nothing. */
+  async tryClaim(params) {
+    return toBigInt((await this.simulate(params.runId, params.destination, (gen) => claimCall(gen, params))).result, "claimed stroops");
+  }
+  /** What the contract would answer to this payment right now. Signs and sends nothing. */
+  async tryPay(params) {
+    return normalizePayOutcome((await this.simulate(params.runId, params.organizer, (gen) => gen.pay_run({ run_id: params.runId, entry_indices: params.entryIndices }))).result);
+  }
+  /** Run a call on the network without sending it. Throws ContractRefusedError when the contract stops it. */
+  async simulate(runId, publicKey, call) {
+    const gen = new Client2({ contractId: this.contractFor(runId), rpcUrl: this.config.rpcUrl, networkPassphrase: this.config.networkPassphrase, publicKey });
+    const tx = await retryRead(() => call(gen));
+    if (tx.simulation && rpc_exports.Api.isSimulationError(tx.simulation)) throw new ContractRefusedError(tx.simulation.error);
+    return tx;
   }
   /**
    * Organizer-only: replace the destination of a Pending entry (for example a

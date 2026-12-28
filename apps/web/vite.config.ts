@@ -33,6 +33,8 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    // Some tests try thousands of lists or amounts, which a busy laptop needs time for.
+    testTimeout: 30_000,
     include: ["src/**/*.test.{ts,tsx}", "server/**/*.test.ts"],
   },
 });

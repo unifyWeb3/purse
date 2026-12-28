@@ -21,6 +21,7 @@ import { useWalletFunds } from "../hooks/useWalletFunds";
 import { createWalletSigner } from "../lib/wallet";
 import { followSave, saveRun, type SaveSteps } from "../lib/deliver";
 import { readDraft, writeDraft } from "../lib/draft";
+import { parsePrefill } from "../lib/prefill";
 import { parseRequest } from "../lib/request";
 import { settle } from "../lib/settle";
 import { addPending, pendingSave, removePending, type SignedTx } from "../lib/pending";
@@ -60,22 +61,24 @@ export default function NewRunPage() {
   const [draft] = useState(readDraft);
   // Someone's request link: one more winner, after whatever was typed here before.
   const [asked, setAsked] = useState(() => parseRequest(window.location.hash));
-  const [name, setName] = useState(draft?.name ?? "");
+  // A whole list prepared by a tool. It opens as a preview, and what was typed here before stays.
+  const [prepared] = useState(() => parsePrefill(window.location.hash));
+  const [name, setName] = useState(draft?.name || prepared?.name || "");
   const [rows, setRows] = useState<Row[]>(() => {
     const typed = draft?.rows.map((r) => ({ ...blank(), ...r })) ?? [];
     if (!asked || typed.length >= MAX_WINNERS) return typed.length > 0 ? typed : [blank()];
     const { label, usd, address } = asked.request;
     return [...typed.filter((r) => !untouched(r)), { ...blank(), label, usd, address }];
   });
-  // The rows hold it from here on, so a reload must not add it again.
+  // Once the rows hold what the link brought, a reload must not add it again.
+  const [importing, setImporting] = useState(prepared !== null);
   useEffect(() => {
-    if (window.location.hash) window.history.replaceState(window.history.state, "", window.location.pathname);
-  }, []);
+    if (window.location.hash && !importing) window.history.replaceState(window.history.state, "", window.location.pathname);
+  }, [importing]);
   // A field shows its problem once it has been left, or after Save was pressed.
   const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
   const [showAll, setShowAll] = useState(false);
   const [imported, setImported] = useState<string | null>(null);
-  const [importing, setImporting] = useState(false);
   const importNote = useRef<HTMLParagraphElement>(null);
   // The import box closes, so the keyboard goes to what it did.
   useEffect(() => importNote.current?.focus(), [imported]);
@@ -297,7 +300,8 @@ export default function NewRunPage() {
           <section className="panel" aria-labelledby="list-h">
             <div className="panel-head"><h2 id="list-h">Winners</h2></div>
             <div className="panel-body stack">
-              <ImportWinners open={importing} onOpen={openImport} onAdd={addList} />
+              {prepared && importing ? <p>This list came with the link you opened. Check it like any other: nothing is added until you say so, and nothing is paid here.</p> : null}
+              <ImportWinners open={importing} given={prepared?.list} onOpen={openImport} onAdd={addList} />
               {imported ? <p role="status" tabIndex={-1} ref={importNote}>{imported}</p> : null}
               {onlyImporting ? null : (
                 <>
