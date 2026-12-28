@@ -47,18 +47,25 @@ export function ReceiptSkeleton() {
         <div className="slip-head" aria-hidden="true">
           <div style={{ flex: 1 }}>
             <Line width="45%" />
-            <div className="skel-line" style={{ height: 44 }}><Skeleton width="70%" height={30} /></div>
+            <div className="skel-line" style={{ height: 34 }}><Skeleton width="60%" height={24} /></div>
             <Line width="60%" />
-            <Line width={140} />
+            <div className="receipt-total">
+              <div className="skel-line" style={{ height: 20 }}><Skeleton width={80} height={12} /></div>
+              <div className="skel-line" style={{ height: 44 }}><Skeleton width={190} height={34} /></div>
+              <div className="skel-line" style={{ height: 28 }}><Skeleton width={150} height={16} /></div>
+            </div>
+            <div className="skel-line" style={{ height: 24, marginTop: 8 }}><Skeleton width={140} height={14} /></div>
           </div>
-          <div className="skel seal" style={{ width: 148, height: 148, borderRadius: "50%" }} />
+          <div className="skel seal" style={{ width: 120, height: 120, borderRadius: "50%" }} />
         </div>
         <div className="skel-figures two" aria-hidden="true">
-          <Skeleton height={46} />
-          <Skeleton height={46} />
+          <Skeleton height={57} />
+          <Skeleton height={57} />
         </div>
-        <TableRows rows={5} tall />
+        <div className="skel-phone-pad" aria-hidden="true" />
+        <TableRows rows={4} tall />
         <Line width="80%" />
+        <Line width="55%" />
         <h1 className="sr-only">Loading the receipt</h1>
       </section>
       <div className="row" aria-hidden="true">

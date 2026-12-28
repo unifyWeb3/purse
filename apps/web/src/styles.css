@@ -504,7 +504,8 @@ html:has(.pay-page) { scroll-padding-bottom: 128px; }
 .skel-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s4); }
 /* On phones the real rows are cards, much taller than table rows. */
 .skel-figures.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-@media (max-width: 600px) { .skel-figures { grid-template-columns: minmax(0, 1fr); } .skel-figures.two { grid-template-columns: repeat(2, minmax(0, 1fr)); } .skel-row { min-height: 150px; } .skel-table.tall .skel-row { min-height: 190px; } }
+@media (max-width: 600px) { .skel-figures { grid-template-columns: minmax(0, 1fr); } .skel-figures.two { grid-template-columns: repeat(2, minmax(0, 1fr)); } .skel-row { min-height: 150px; } .skel-table.tall .skel-row { min-height: 270px; } .skel-table.tall .skel-head { display: none; } .skel-phone-pad { display: block; height: 150px; } }
+@media (min-width: 601px) { .skel-table.tall .skel-row { min-height: 96px; } .skel-phone-pad { display: none; } }
 
 /* ---- Address check ---- */
 .address-page > div > p { max-width: 60ch; }
@@ -534,6 +535,12 @@ html:has(.pay-page) { scroll-padding-bottom: 128px; }
 .side-list > li.mine { border-bottom-color: var(--ink); }
 .side-list > li.mine > :first-child { font-weight: 700; }
 .sides-stage .claim-amount { font-size: 56px; line-height: 60px; }
+
+/* ---- Receipt: the total paid is what the eye lands on ---- */
+.receipt-total { margin: var(--s4) 0 var(--s3); }
+.receipt-total .pay-total + .lead { margin-top: 2px; color: var(--muted); }
+.figures.quiet dd { font-size: 16px; line-height: 24px; font-weight: 600; }
+@media (min-width: 1200px) { .status-cell .chip > span:last-child { white-space: nowrap; } }
 
 /* A receipt prints as a document. */
 @media print {
