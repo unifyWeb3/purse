@@ -2,7 +2,7 @@
 
 **Prize money with public proof.** Pay dollar-priced prizes in XLM, and publish a receipt that proves the rate.
 
-![Left: the front page, with a real receipt read from the contract. Right: what a winner without a wallet sees on a phone.](docs/images/purse.png)
+![Left: the front page, with a real receipt read from the contract. Right: what a winner sees on a phone when they open their claim link.](docs/images/purse.png)
 
 A hackathon promises "$400, paid in XLM". Someone then picks a rate off a website, converts by hand, and hopes no winner pasted an exchange address that needs a memo. This event's own rules (section 6) describe that job: prizes are "valued in U.S. dollars and paid in XLM" at "a publicly available market rate … on the day the prize is sent". Nothing records which rate was used.
 
