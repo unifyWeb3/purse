@@ -90,7 +90,7 @@ export default function Landing() {
           <div><dt>Stellar's bug bounty</dt><dd>A "USD value", turned into XLM on the day it is paid. <a className="block" href="https://stellar.org/grants-and-funding/bug-bounty">Rules, section 1.6 ↗</a></dd></div>
           <div><dt>NEAR Hackathon</dt><dd>$250,000, "fixed in USD and paid in NEAR". Purse pays only XLM. <a className="block" href="https://nearhackathon.com/HACKATHON.md">Rules ↗</a></dd></div>
         </dl>
-        <p className="small muted">From their own pages, read on 28 December 2026. None of them uses Purse.</p>
+        <p className="small muted">From their own pages, read on 28 December 2026. None of them uses Purse. Someone outside the project has tried it: <Link to="/r/1570">$600.00 of test money to three winners</Link>.</p>
       </section></Reveal>
 
       <Reveal><section aria-labelledby="know-h">

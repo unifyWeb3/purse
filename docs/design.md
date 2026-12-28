@@ -119,6 +119,9 @@ A whole run is never just "Paid" while a prize waits: it says "Paid, 1 waiting t
 - An error says what happened to the money first, then what to do.
 - **Unknown is not an error.** When a signed transaction isn't confirmed, the page says so, checks the network until it knows, and doesn't offer to repeat it. A reload or another tab goes on waiting.
 - **A result waits for its proof.** "Paid $100.00 to 3 winners" opens once the run was read again and holds the payment. Until then the page says "Payment confirmed. Reading the run again." and the button stays off.
+- **Held is not paid.** While a prize waits for its winner, the result says so: "Paid $70.00 to 2 winners, $30.00 waits for 1 more".
+- **A used claim link belongs to nobody.** The page says "your prize" only when it made or connected the account that has it. If another account was first, it says that; if the link is opened later, it doesn't guess (`lib/claimant.ts`).
+- **Short.** One idea per sentence, and no sentence the screen already shows. A long list goes behind "Show all".
 - A failed attempt says only that *this* payment wasn't sent. "Nobody was paid" needs a fresh look at the run.
 - A claim whose answer got lost is "not confirmed", and the page keeps looking.
 - Only errors interrupt a screen reader (`role="alert"`). Notices that are part of the page are plain text.
