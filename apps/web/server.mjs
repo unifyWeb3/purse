@@ -148,5 +148,5 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, () => {
   console.log(`Purse web listening on http://localhost:${PORT}`);
-  if (!process.env.CHANNELS_API_KEY) console.log("Passkey claims are off. Run `npm run relayer-key` once, then start again.");
+  if (!process.env.CHANNELS_API_KEY) console.log("No relayer key: this server sends passkey claims itself, from a throwaway testnet account.");
 });

@@ -38594,11 +38594,11 @@ function sha256OneShotCore(input, len, IV, outputLen, W, S) {
       word |= input[start + pos] << shift;
     if (len >= start && blockLen < 64)
       W[pos >>> 2] = word | 128 << shift;
-    const last = len - start < 56;
-    if (last)
+    const last2 = len - start < 56;
+    if (last2)
       W[15] = len * 8;
     sha256Compress(S, W);
-    if (last)
+    if (last2)
       break;
   }
   const out = new Uint8Array(outputLen);
@@ -54330,6 +54330,9 @@ function diagnosticEventsOfMeta(meta) {
 
 // ../../node_modules/@stellar/stellar-sdk/lib/esm/index.js
 init_xdr();
+init_keypair();
+init_transaction_builder();
+init_operation2();
 init_address();
 init_scval();
 
@@ -54552,12 +54555,82 @@ async function retryRead(step, delaysMs = [400, 1e3, 2500]) {
   return step();
 }
 
+// src/deployment.ts
+var deployment2 = testnet_default;
+
+// src/lib/friendbot.ts
+async function askFaucet(address, { fetchImpl = fetch, waitsMs }) {
+  const url = `${deployment2.friendbotUrl ?? "https://friendbot.stellar.org"}/?addr=${encodeURIComponent(address)}`;
+  const res = await retryRead(async () => {
+    const answer = await fetchImpl(url, { signal: AbortSignal.timeout(6e4) });
+    if (answer.status >= 500) throw new Error(`status ${answer.status}`);
+    return answer;
+  }, waitsMs);
+  if (res.ok) return "funded";
+  return res.status === 400 && /already funded/i.test(await res.text()) ? "already" : "no";
+}
+async function passOn(from, to) {
+  const server = new rpc_exports.Server(deployment2.rpcUrl);
+  const account = await retryRead(() => server.getAccount(from.publicKey()));
+  const tx = new TransactionBuilder(account, { fee: "100000", networkPassphrase: deployment2.networkPassphrase }).addOperation(Operation2.accountMerge({ destination: to })).setTimeout(60).build();
+  tx.sign(from);
+  const sent = await server.sendTransaction(tx);
+  return sent.status === "PENDING" && (await server.pollTransaction(sent.hash, { attempts: 30 })).status === "SUCCESS";
+}
+async function fundWithTestXlm(address, faucet = {}) {
+  try {
+    const asked = await askFaucet(address, faucet);
+    if (asked !== "already") return asked === "funded";
+    const helper = Keypair.random();
+    return await askFaucet(helper.publicKey(), faucet) === "funded" && await (faucet.pass ?? passOn)(helper, address);
+  } catch {
+    return false;
+  }
+}
+
+// server/ownSubmit.ts
+var INCLUSION_FEE_STROOPS = "1000000";
+function signsForItself(auth) {
+  try {
+    return auth.every((a) => xdr_exports.SorobanAuthorizationEntry.fromXdr(a, "base64").credentials.type !== "sorobanCredentialsSourceAccount");
+  } catch {
+    return false;
+  }
+}
+var payer = null;
+function feePayer() {
+  payer ??= (async () => {
+    const key = Keypair.random();
+    if (!await fundWithTestXlm(key.publicKey())) throw new Error("the testnet faucet didn't answer");
+    return key;
+  })();
+  payer.catch(() => payer = null);
+  return payer;
+}
+var last = Promise.resolve();
+function submitOurselves({ func, auth }) {
+  const send = async () => {
+    if (!signsForItself(auth)) throw new Error("a signature borrows the sender's authority");
+    const key = await feePayer();
+    const server = new rpc_exports.Server(deployment2.rpcUrl);
+    const account = await retryRead(() => server.getAccount(key.publicKey()));
+    const call = Operation2.invokeHostFunction({ func: xdr_exports.HostFunction.fromXdr(func, "base64"), auth: auth.map((a) => xdr_exports.SorobanAuthorizationEntry.fromXdr(a, "base64")) });
+    const tx = await server.prepareTransaction(new TransactionBuilder(account, { fee: INCLUSION_FEE_STROOPS, networkPassphrase: deployment2.networkPassphrase }).addOperation(call).setTimeout(45).build());
+    tx.sign(key);
+    const { status, hash: hash2 } = await server.sendTransaction(tx);
+    if (status !== "PENDING") throw new Error(`the network answered ${status}`);
+    const done = await server.pollTransaction(hash2, { attempts: 30 });
+    if (done.status !== "SUCCESS") throw new Error(`transaction ${hash2} ended as ${done.status}`);
+    return hash2;
+  };
+  const turn = last.then(send, send);
+  last = turn.catch(() => void 0);
+  return turn;
+}
+
 // src/constants.ts
 var CLAIM_ACCOUNT_WASM_HASH = "c514d35ea67eaea9bfc1fb3327854c0c06111bc1ddebd4fe217c504c1004b9e1";
 var WEBAUTHN_VERIFIER_ADDRESS = "CC7EKIHQP3TN4CARQDND6CEOY2UXLWWC2X5GHTD5NLAT7BG5GPZIOM3F";
-
-// src/deployment.ts
-var deployment2 = testnet_default;
 
 // server/relayPolicy.ts
 var MAX_PASSKEY_BYTES = 65 + 1023;
@@ -54658,6 +54731,8 @@ function json(status, body) {
     headers: { "content-type": "application/json", "cache-control": "no-store" }
   });
 }
+var RELAYER_PATIENCE_MS = 2e4;
+var RELAYER_LIMIT_MS = 52e3;
 var SEND_RATE_LIMIT = { limit: 20, windowMs: 10 * 60 * 1e3 };
 var MAX_SEND_BODY_BYTES = 32768;
 function buildRelayerParams(body) {
@@ -54680,7 +54755,6 @@ async function handleSend(request2, env, deps = {}) {
   }
   if (request2.method !== "POST") return json(405, { success: false, error: "method not allowed" });
   const apiKey = (env.CHANNELS_API_KEY ?? "").trim();
-  if (!apiKey) return json(503, { success: false, error: "relayer not configured" });
   const limiter = deps.limiter ?? (shared ??= createRateLimiter(SEND_RATE_LIMIT));
   const verdict = limiter.check(clientIp(request2.headers, deps.socketAddress));
   if (!verdict.ok) return json(429, { success: false, error: "Too many requests. Try again in a few minutes." });
@@ -54702,33 +54776,38 @@ async function handleSend(request2, env, deps = {}) {
     return json(502, { success: false, error: "Could not check this request. Try again." });
   }
   if (!sponsored) return json(403, { success: false, error: "This relayer only sponsors Purse claims." });
-  const upstreamUrl = (env.CHANNELS_BASE_URL ?? "").trim() || DEFAULT_CHANNELS_URL;
-  const init = {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-    body: JSON.stringify({ params: built.params })
+  const relay = async () => {
+    if (!apiKey) throw new Error("no relayer key");
+    const upstream = await fetchImpl((env.CHANNELS_BASE_URL ?? "").trim() || DEFAULT_CHANNELS_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({ params: built.params }),
+      signal: AbortSignal.timeout(RELAYER_LIMIT_MS)
+    });
+    if (upstream.status >= 400) log(request2, `relayer status ${upstream.status}, id ${upstreamId(upstream)}`);
+    if (upstream.status >= 500) throw new Error(`relayer status ${upstream.status}`);
+    return new Response(await upstream.text(), {
+      status: upstream.status,
+      headers: { "content-type": upstream.headers.get("content-type") ?? "application/json", "cache-control": "no-store" }
+    });
   };
-  let lastStatus = 0;
-  for (let attempt = 1; attempt <= 2; attempt++) {
-    try {
-      const upstream = await fetchImpl(upstreamUrl, init);
-      lastStatus = upstream.status;
-      if ([502, 503, 504].includes(upstream.status) && attempt === 1) {
-        log(request2, `upstream status ${upstream.status}, id ${upstreamId(upstream)}, retrying`);
-        continue;
-      }
-      if (upstream.status >= 400) log(request2, `upstream status ${upstream.status}, id ${upstreamId(upstream)} (attempt ${attempt})`);
-      const text = await upstream.text();
-      return new Response(text, {
-        status: upstream.status,
-        headers: { "content-type": upstream.headers.get("content-type") ?? "application/json", "cache-control": "no-store" }
-      });
-    } catch (e) {
-      log(request2, `upstream fetch failed (attempt ${attempt}): ${e instanceof Error ? e.name : "error"}`);
-      if (attempt === 2) return json(502, { success: false, error: "upstream fetch failed" });
-    }
+  const relayed = relay();
+  let timer;
+  const patience = new Promise((resolve) => timer = setTimeout(() => resolve(null), deps.patienceMs ?? RELAYER_PATIENCE_MS));
+  const first = await Promise.race([relayed.catch(() => null), patience]);
+  clearTimeout(timer);
+  if (first) return first;
+  const own = (deps.submit ?? submitOurselves)(built.params).then((hash2) => {
+    log(request2, "sent without the relayer");
+    return json(200, { success: true, data: { hash: hash2, status: "confirmed" } });
+  });
+  own.catch((e) => log(request2, `our own submission failed: ${e instanceof Error ? e.message.slice(0, 200) : "error"}`));
+  const accepted = relayed.then((res) => res.ok ? res : Promise.reject(new Error("refused by the relayer")));
+  try {
+    return await Promise.any([accepted, own]);
+  } catch {
+    return json(502, { success: false, error: "The network didn't take this request. Try again." });
   }
-  return json(502, { success: false, error: `upstream status ${lastStatus}` });
 }
 
 // server/entries/send.ts

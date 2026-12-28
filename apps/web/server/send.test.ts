@@ -54,15 +54,47 @@ describe("/api/send relayer proxy", () => {
     expect((upstream.mock.calls[0] as unknown as [string])[0]).toBe("https://example.test/relay/");
   });
 
-  it("503 without a key, 405 for other methods, 400 for bad bodies, 502 when upstream is down", async () => {
-    expect((await handleSend(post(valid), {}, deps())).status).toBe(503);
+  it("405 for other methods, 400 for bad bodies, 502 when nothing gets through", async () => {
     expect((await handleSend(new Request("http://x/api/send", { method: "PUT" }), { CHANNELS_API_KEY: "k" })).status).toBe(405);
     expect((await handleSend(post("{"), { CHANNELS_API_KEY: "k" }, deps())).status).toBe(400);
     expect((await handleSend(post({ nope: 1 }), { CHANNELS_API_KEY: "k" }, deps())).status).toBe(400);
     const down = vi.fn(async () => { throw new Error("boom k"); });
-    const res = await handleSend(post(valid), { CHANNELS_API_KEY: "k" }, deps(down));
+    const res = await handleSend(post(valid), { CHANNELS_API_KEY: "k" }, { ...deps(down), submit: down });
     expect(res.status).toBe(502);
-    expect(await res.text()).not.toContain("k\"");
+    expect(await res.text()).not.toContain("boom");
+  });
+
+  // On 28 December the relayer answered 504 twice in a row, and a winner without a wallet couldn't claim.
+  describe("when the relayer isn't enough", () => {
+    const env = { CHANNELS_API_KEY: "k" };
+    const sent = () => vi.fn(async () => "our-hash");
+    const ours = { success: true, data: { hash: "our-hash", status: "confirmed" } };
+
+    it("sends the call itself after a 5xx, a dropped connection, or without a key", async () => {
+      const failures = [async () => new Response("", { status: 504 }), async () => { throw new TypeError("fetch failed"); }];
+      for (const upstream of failures) {
+        const submit = sent();
+        const res = await handleSend(post(valid), env, { ...deps(upstream), submit });
+        expect(await res.json()).toEqual(ours);
+        expect(submit).toHaveBeenCalledWith(valid);
+      }
+      expect(await (await handleSend(post(valid), {}, { ...deps(), submit: sent() })).json()).toEqual(ours);
+    });
+
+    it("starts on its own when the relayer is slow, and takes whichever lands", async () => {
+      const never = () => new Promise<Response>(() => undefined);
+      expect(await (await handleSend(post(valid), env, { ...deps(never), submit: sent(), patienceMs: 5 })).json()).toEqual(ours);
+      const late = () => new Promise<Response>((r) => setTimeout(() => r(new Response('{"success":true,"data":{"hash":"relayed"}}')), 30));
+      const broken = async () => { throw new Error("already claimed"); };
+      expect(await (await handleSend(post(valid), env, { ...deps(late), submit: broken, patienceMs: 5 })).json()).toEqual({ success: true, data: { hash: "relayed" } });
+    });
+
+    it("leaves a refusal by the relayer as it is, and never sends what the policy doesn't allow", async () => {
+      const submit = sent();
+      expect((await handleSend(post(valid), env, { ...deps(async () => new Response("{}", { status: 400 })), submit })).status).toBe(400);
+      expect((await handleSend(post({ func: "AAAA", auth: [] }), {}, { ...deps(), submit })).status).toBe(403);
+      expect(submit).not.toHaveBeenCalled();
+    });
   });
 
   it("GET health never reveals the key", async () => {

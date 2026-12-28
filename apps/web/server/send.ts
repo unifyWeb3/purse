@@ -1,3 +1,4 @@
+import { submitOurselves, type SignedCall } from "./ownSubmit";
 import { isSponsoredCall, type CodeHashOf } from "./relayPolicy";
 import { clientIp, createRateLimiter, type RateLimiter } from "./rateLimit";
 
@@ -5,6 +6,9 @@ import { clientIp, createRateLimiter, type RateLimiter } from "./rateLimit";
  * /api/send: same-origin relayer proxy for Smart Account Kit. Takes {func, auth[]},
  * checks it against the sponsorship policy, and forwards it to OpenZeppelin Channels
  * with the Bearer key added server-side. The key is never logged or returned.
+ *
+ * A winner without a wallet has no other way in, so the relayer isn't the only one: when it fails,
+ * is slow or isn't set up, this server sends the same call itself (ownSubmit.ts).
  */
 export const DEFAULT_CHANNELS_URL = "https://channels.openzeppelin.com/testnet/";
 
@@ -19,6 +23,11 @@ function json(status: number, body: unknown): Response {
     headers: { "content-type": "application/json", "cache-control": "no-store" },
   });
 }
+
+/** The relayer usually needs 5 to 15 seconds. After this we start on our own as well. */
+export const RELAYER_PATIENCE_MS = 20_000;
+/** The host ends a request after 60 seconds. */
+const RELAYER_LIMIT_MS = 52_000;
 
 /** A claim needs two calls and sending the prize on needs one more. */
 export const SEND_RATE_LIMIT = { limit: 20, windowMs: 10 * 60 * 1000 } as const;
@@ -40,6 +49,8 @@ export interface SendDeps {
   socketAddress?: string | null;
   fetchImpl?: typeof fetch;
   codeHashOf?: CodeHashOf;
+  submit?: (call: SignedCall) => Promise<string>;
+  patienceMs?: number;
 }
 
 let shared: RateLimiter | null = null;
@@ -62,8 +73,6 @@ export async function handleSend(
   if (request.method !== "POST") return json(405, { success: false, error: "method not allowed" });
 
   const apiKey = (env.CHANNELS_API_KEY ?? "").trim();
-  if (!apiKey) return json(503, { success: false, error: "relayer not configured" });
-
   const limiter = deps.limiter ?? (shared ??= createRateLimiter(SEND_RATE_LIMIT));
   const verdict = limiter.check(clientIp(request.headers, deps.socketAddress));
   if (!verdict.ok) return json(429, { success: false, error: "Too many requests. Try again in a few minutes." });
@@ -87,33 +96,38 @@ export async function handleSend(
   }
   if (!sponsored) return json(403, { success: false, error: "This relayer only sponsors Purse claims." });
 
-  const upstreamUrl = (env.CHANNELS_BASE_URL ?? "").trim() || DEFAULT_CHANNELS_URL;
-  // One retry on a network failure or an upstream 502/503/504. A repeated
-  // submit is safe: a duplicate claim or deploy fails on-chain without moving funds.
-  const init = {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-    body: JSON.stringify({ params: built.params }),
+  /** The relayer's answer. A refusal (4xx) is an answer too; anything else that isn't one is thrown. */
+  const relay = async (): Promise<Response> => {
+    if (!apiKey) throw new Error("no relayer key");
+    const upstream = await fetchImpl((env.CHANNELS_BASE_URL ?? "").trim() || DEFAULT_CHANNELS_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({ params: built.params }),
+      signal: AbortSignal.timeout(RELAYER_LIMIT_MS),
+    });
+    if (upstream.status >= 400) log(request, `relayer status ${upstream.status}, id ${upstreamId(upstream)}`);
+    if (upstream.status >= 500) throw new Error(`relayer status ${upstream.status}`);
+    return new Response(await upstream.text(), {
+      status: upstream.status,
+      headers: { "content-type": upstream.headers.get("content-type") ?? "application/json", "cache-control": "no-store" },
+    });
   };
-  let lastStatus = 0;
-  for (let attempt = 1; attempt <= 2; attempt++) {
-    try {
-      const upstream = await fetchImpl(upstreamUrl, init);
-      lastStatus = upstream.status;
-      if ([502, 503, 504].includes(upstream.status) && attempt === 1) {
-        log(request, `upstream status ${upstream.status}, id ${upstreamId(upstream)}, retrying`);
-        continue;
-      }
-      if (upstream.status >= 400) log(request, `upstream status ${upstream.status}, id ${upstreamId(upstream)} (attempt ${attempt})`);
-      const text = await upstream.text();
-      return new Response(text, {
-        status: upstream.status,
-        headers: { "content-type": upstream.headers.get("content-type") ?? "application/json", "cache-control": "no-store" },
-      });
-    } catch (e) {
-      log(request, `upstream fetch failed (attempt ${attempt}): ${e instanceof Error ? e.name : "error"}`);
-      if (attempt === 2) return json(502, { success: false, error: "upstream fetch failed" });
-    }
+  const relayed = relay();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const patience = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), deps.patienceMs ?? RELAYER_PATIENCE_MS)));
+  const first = await Promise.race([relayed.catch(() => null), patience]);
+  clearTimeout(timer);
+  if (first) return first;
+
+  const own = (deps.submit ?? submitOurselves)(built.params).then((hash) => {
+    log(request, "sent without the relayer");
+    return json(200, { success: true, data: { hash, status: "confirmed" } });
+  });
+  own.catch((e) => log(request, `our own submission failed: ${e instanceof Error ? e.message.slice(0, 200) : "error"}`));
+  const accepted = relayed.then((res) => (res.ok ? res : Promise.reject(new Error("refused by the relayer"))));
+  try {
+    return await Promise.any([accepted, own]);
+  } catch {
+    return json(502, { success: false, error: "The network didn't take this request. Try again." });
   }
-  return json(502, { success: false, error: `upstream status ${lastStatus}` });
 }

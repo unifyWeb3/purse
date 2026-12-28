@@ -114,7 +114,7 @@ when they are old or disagree, and stores everything needed to recompute each am
   link; a person reviews the list and signs. ([details](https://purse-lime.vercel.app/llms.txt))
 
 **Built on Stellar:** a Soroban contract, Reflector and RedStone, the XLM asset contract with muxed addresses,
-passkey accounts through Smart Account Kit, fees sponsored by OpenZeppelin's relayer, and SEP-7 pay links. Without the
+passkey accounts through Smart Account Kit, fees sponsored by OpenZeppelin's relayer (when it is down or slow, our own server sends the same call), and SEP-7 pay links. Without the
 oracles there is no provable rate; without the passkey accounts, a winner without a wallet can't be paid.
 
 ## Verify it yourself
@@ -192,7 +192,7 @@ Apart from the tests by people, these are our own runs. Runs below 1001 are on t
 <details>
 <summary>Smaller ones</summary>
 
-- A passkey claim is two transactions and usually takes under a minute. The slowest we saw took 76 seconds.
+- A passkey claim is two transactions and usually takes 20 to 40 seconds. The slowest we saw took 76.
 - No claim has been made more than a day after its payment on testnet. Contract tests cover 90 days.
 - If four other people save a run while your wallet is open, yours fails and has to be repeated, for a small fee.
 - Anyone can pay, fix or claim the shared demo runs.
@@ -216,7 +216,7 @@ npm run demo     # one command: saves, checks and pays a real testnet run
 | Command | What it does |
 | --- | --- |
 | `npm run build && npm start` | The whole app at http://localhost:3000, with its own test organizer |
-| `npm run relayer-key` | Once, optional: a free testnet key so passkey claims work on your copy |
+| `npm run relayer-key` | Once, optional: a free key, so your copy uses the relayer first, as the live site does |
 | `npm run smoke` | Read-only checks of the live contract and every transaction above |
 | `npm run oracle-age` | How old RedStone's price got in the last week, against the contract's limit |
 | `npm run mcp` | The five read-only tools for an MCP client on your computer |
