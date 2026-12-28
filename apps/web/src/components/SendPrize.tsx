@@ -32,7 +32,7 @@ export function SendPrize({ account, mine, kit: openKit }: { account: string; /*
     setBusy(true);
     let sending = false;
     try {
-      const check = await checkDestination({ destination: parsed.destination, label: "", deadline: 0 }, { horizonUrl: deployment.horizonUrl });
+      const check = await checkDestination({ destination: parsed.destination, label: "", deadline: 0 });
       if (check.status !== "ready") {
         setError(check.status === "blocked" ? `${check.detail} Nothing was sent.` : "Could not check that address. Nothing was sent. Try again.");
         return;

@@ -124,7 +124,7 @@ export function createDemoOps(secret: string): DemoOps | null {
     setDestination: (runId, entryIndex, destination) =>
       inTurn(() => client.setDestination({ organizer, runId, entryIndex, destination })),
     canFundRun: () => hasDemoFunds(organizer),
-    check: (destination, entry) => checkDestination({ destination, label: entry.label, deadline: entry.deadline }, { horizonUrl: deployment.horizonUrl }),
+    check: (destination, entry) => checkDestination({ destination, label: entry.label, deadline: entry.deadline }),
     now: () => Math.floor(Date.now() / 1000),
   };
 }

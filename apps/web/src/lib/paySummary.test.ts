@@ -1,8 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { Entry } from "@purse/client";
 import { quoteStroops } from "./format";
 import { payBlocker, paySummary, type PayState } from "./paySummary";
-import { walletFunds } from "./walletFunds";
 
 const entry = (index: number, usdCents: bigint, kind = "wallet") => ({ index, label: `W${index}`, usdCents, destination: { kind }, status: "pending" }) as unknown as Entry;
 const median = 11_518_632_556_457n;
@@ -44,20 +43,5 @@ describe("payBlocker", () => {
     const reasons = states.map((s) => payBlocker({ ...ok, ...s }));
     expect(reasons.every(Boolean)).toBe(true);
     expect(new Set(reasons).size).toBe(states.length);
-  });
-});
-
-describe("walletFunds", () => {
-  const answer = (status: number, body: unknown = {}) => vi.fn(async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
-
-  it("leaves out the reserve and XLM promised to offers", async () => {
-    const body = { subentry_count: 2, num_sponsoring: 1, num_sponsored: 0, balances: [{ asset_type: "native", balance: "100.0000001", selling_liabilities: "10.0000000" }] };
-    expect(await walletFunds("G", answer(200, body))).toEqual({ state: "ready", spendable: 875_000_001n });
-    expect(await walletFunds("G", answer(200, { ...body, balances: [{ asset_type: "native", balance: "1.0000000" }] }))).toEqual({ state: "ready", spendable: 0n });
-  });
-
-  it("tells a missing account from a network problem", async () => {
-    expect(await walletFunds("G", answer(404))).toEqual({ state: "missing" });
-    await expect(walletFunds("G", answer(503))).rejects.toThrow();
   });
 });

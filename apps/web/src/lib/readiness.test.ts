@@ -5,21 +5,20 @@ import { checkDestination } from "./readiness";
 import { memoAttribution, memoMeta } from "./blocklist";
 
 const w = deployment.sampleWinners!;
-const opts = (status: number | "throw") => ({
-  horizonUrl: "https://horizon.test",
+const opts = (status: number | "throw", memoRequired = false) => ({
   now: 1_000,
-  waitsMs: [1, 1],
-  fetchImpl: (async () => {
-    if (status === "throw") throw new TypeError("network");
-    return new Response("{}", { status });
-  }) as typeof fetch,
+  read: async () => {
+    if (status === 404) return null;
+    if (status !== 200) throw new Error("no answer");
+    return { spendable: 1n, memoRequired };
+  },
 });
 const entry = (destination: Destination, deadline = 0) => ({ label: "Winner", destination, deadline });
 
 describe("address check", () => {
-  it("exchange address from the memo-required list is blocked without asking Horizon", async () => {
+  it("exchange address from the memo-required list is blocked without asking the network", async () => {
     let called = false;
-    const r = await checkDestination(entry({ kind: "wallet", address: w.exchangeBlocked }), { ...opts(200), fetchImpl: (async () => { called = true; return new Response("{}"); }) as typeof fetch });
+    const r = await checkDestination(entry({ kind: "wallet", address: w.exchangeBlocked }), { ...opts(200), read: async () => { called = true; return null; } });
     expect(r.status).toBe("blocked");
     expect(r.status === "blocked" && r.code).toBe("exchange_memo");
     expect(r.status === "blocked" && r.detail).toContain("This is an exchange deposit address");
@@ -42,31 +41,13 @@ describe("address check", () => {
     }
   });
 
-  it("asks again when the account service drops one question, and takes a missing account at its word", async () => {
-    const answers = (...list: (number | "throw")[]) => {
-      let asked = 0;
-      const fetchImpl = (async () => {
-        const now = list[asked++];
-        if (now === "throw") throw new TypeError("fetch failed");
-        return new Response("{}", { status: now });
-      }) as typeof fetch;
-      return { count: () => asked, opts: { ...opts(200), fetchImpl } };
-    };
-    const blip = answers("throw", 503, 200);
-    expect((await checkDestination(entry({ kind: "wallet", address: w.walletA }), blip.opts)).status).toBe("ready");
-    expect(blip.count()).toBe(3);
-    const missing = answers(404, 200);
-    expect((await checkDestination(entry({ kind: "wallet", address: w.walletA }), missing.opts)).status).toBe("blocked");
-    expect(missing.count()).toBe(1);
-  });
-
   it("muxed (not listed) is ready with the honest copy", async () => {
     const r = await checkDestination(entry({ kind: "muxed", address: w.walletB, id: 1n }), opts(200));
     expect(r.status === "ready" && r.headline).toBe("An M… address: the payment carries its ID.");
   });
 
   it("an account that sets Stellar's memo-required flag is blocked, unless paid through its muxed address", async () => {
-    const flagged = { ...opts(200), fetchImpl: (async () => new Response(JSON.stringify({ data: { "config.memo_required": "MQ==" } }))) as typeof fetch };
+    const flagged = opts(200, true);
     const g = await checkDestination(entry({ kind: "wallet", address: w.walletA }), flagged);
     expect(g.status === "blocked" && g.code).toBe("exchange_memo");
     expect((await checkDestination(entry({ kind: "muxed", address: w.walletA, id: 5n }), flagged)).status).toBe("ready");

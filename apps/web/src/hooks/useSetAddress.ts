@@ -1,6 +1,5 @@
 import { useState } from "react";
 import type { Destination, Entry, Run } from "@purse/client";
-import { deployment } from "../deployment";
 import { createSignedPurseClient, isDeploymentUnavailable } from "../lib/client";
 import { DemoApiError, fixDemoAddress } from "../lib/demoApi";
 import { isDemoRun } from "../lib/demoRuns";
@@ -25,7 +24,7 @@ export function useSetAddress(run: Run, entry: Entry) {
     setBusy("checking");
     let signer: WalletSigner | null = null;
     try {
-      const check = await checkDestination({ destination, label: entry.label, deadline: 0 }, { horizonUrl: deployment.horizonUrl });
+      const check = await checkDestination({ destination, label: entry.label, deadline: 0 });
       if (check.status === "blocked") return no(`${check.detail} Nothing was changed.`);
       if (check.status !== "ready") return no("Could not check that address, so nothing was changed. Try again.");
 

@@ -161,7 +161,7 @@ export function cheats(world: World = network): Cheat[] {
       enforcedBy: "app",
       because: `Only this site stops it, with a list of ${deployment.memoList?.count} known addresses from ${deployment.memoList?.snapshotDate}. The contract has no such list, so someone who calls it directly could still make this mistake, and an address missing from the list can still need a memo.`,
       run: async () => {
-        const ask = (address: string) => world.check({ destination: { kind: "wallet", address }, label: "", deadline: 0 }, { horizonUrl: deployment.horizonUrl });
+        const ask = (address: string) => world.check({ destination: { kind: "wallet", address }, label: "", deadline: 0 });
         const [mine, exchange] = await Promise.all([ask(sample.walletA), ask(sample.exchangeBlocked)]);
         if (mine.status === "error") throw new Error("the address couldn't be checked");
         return {

@@ -42,7 +42,7 @@ export default function AddressPage() {
       return;
     }
     setState({ kind: "checking", address: read.address });
-    const result = await checkDestination({ destination: read.destination, label: "", deadline: 0 }, { horizonUrl: deployment.horizonUrl });
+    const result = await checkDestination({ destination: read.destination, label: "", deadline: 0 });
     if (turn !== latest.current) return; // a newer question was asked meanwhile
     setState({ kind: "answer", verdict: accountVerdict(read, result), address: read.address, retry: result.status === "error" ? raw : undefined });
   }, []);

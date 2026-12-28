@@ -8,11 +8,11 @@ import { checkDestination } from "./readiness";
 const w = deployment.sampleWinners!;
 const G = Keypair.random().publicKey();
 const horizon = (status: number | "throw") => ({
-  horizonUrl: "https://horizon.test",
-  fetchImpl: (async () => {
-    if (status === "throw") throw new TypeError("network");
-    return new Response("{}", { status });
-  }) as typeof fetch,
+  read: async () => {
+    if (status === 404) return null;
+    if (status !== 200) throw new Error("no answer");
+    return { spendable: 1n, memoRequired: false };
+  },
 });
 
 async function answer(address: string, status: number | "throw") {

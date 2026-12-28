@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Run } from "@purse/client";
-import { deployment } from "../deployment";
 import { checkDestination, type CheckResult } from "../lib/readiness";
 
 function destinationKey(d: Run["entries"][number]["destination"]): string {
@@ -58,7 +57,7 @@ export function useChecks(run: Run | null): {
       });
       await Promise.all(
         targets.map(async (entry) => {
-          const result = await checkDestination(entry, { horizonUrl: deployment.horizonUrl });
+          const result = await checkDestination(entry);
           if (result.status !== "error") recent.set(destinationKey(entry.destination), { result, at: Date.now() });
           if (mine === seq.current) setResults((prev) => ({ ...prev, [entry.index]: result }));
         }),

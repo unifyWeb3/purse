@@ -86,7 +86,7 @@ export const TOOLS: Tool[] = [
     run: async (args, world) => {
       const parsed = parseAddressInput(text(args, "address", 100));
       if (!parsed.ok) throw new ToolError("That isn't a Stellar address. It should start with G or M.");
-      const result = await world.check({ destination: parsed.destination, label: "", deadline: 0 }, { horizonUrl: deployment.horizonUrl });
+      const result = await world.check({ destination: parsed.destination, label: "", deadline: 0 });
       if (result.status === "error" || result.status === "checking") throw new ToolError("Stellar testnet didn't answer, so the address wasn't checked. Try again.");
       const canReceive = result.status === "ready";
       return {

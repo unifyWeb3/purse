@@ -1,6 +1,5 @@
 import { useState } from "react";
 import type { Entry, Run } from "@purse/client";
-import { deployment } from "../deployment";
 import { parseAddressInput } from "../lib/address";
 import { buildReplyLink } from "../lib/addressReply";
 import { shortAddress } from "../lib/format";
@@ -23,7 +22,7 @@ export function ChooseAddress({ run, entry, secret }: { run: Run; entry: Entry; 
     if (!parsed.ok) return setError("Enter a Stellar address that starts with G or M.");
     setBusy(true);
     try {
-      const result = await checkDestination({ destination: parsed.destination, label: entry.label, deadline: 0 }, { horizonUrl: deployment.horizonUrl });
+      const result = await checkDestination({ destination: parsed.destination, label: entry.label, deadline: 0 });
       if (result.status === "blocked") return setError(result.detail);
       if (result.status !== "ready") return setError("Could not check that address. Try again.");
       const address = value.trim();

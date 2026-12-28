@@ -54338,6 +54338,7 @@ init_spec();
 
 // ../../node_modules/@stellar/stellar-sdk/lib/esm/index.js
 init_xdr();
+init_keypair();
 init_fee_bump_transaction2();
 init_transaction_builder();
 init_strkey();
@@ -54613,16 +54614,16 @@ var UnexpectedAuthorizationError = class extends Error {
   }
 };
 var AmountMovedError = class extends Error {
-  constructor(stroops) {
+  constructor(stroops2) {
     super("Not signed: the amount is higher than the one shown");
-    this.stroops = stroops;
+    this.stroops = stroops2;
     this.name = "AmountMovedError";
   }
 };
 var FeeTooHighError = class extends Error {
-  constructor(stroops) {
+  constructor(stroops2) {
     super("Not signed: the network fee is far above normal");
-    this.stroops = stroops;
+    this.stroops = stroops2;
     this.name = "FeeTooHighError";
   }
 };
@@ -55447,10 +55448,10 @@ function parseUsdToCents(input) {
   }
   return { ok: true, cents };
 }
-function formatXlm(stroops, minFractionDigits = XLM_DECIMALS) {
-  if (stroops === null || stroops === void 0) return "unavailable";
-  const negative = stroops < 0n;
-  const abs = absBigint(stroops);
+function formatXlm(stroops2, minFractionDigits = XLM_DECIMALS) {
+  if (stroops2 === null || stroops2 === void 0) return "unavailable";
+  const negative = stroops2 < 0n;
+  const abs = absBigint(stroops2);
   const whole = groupDigits((abs / STROOPS_PER_XLM).toString());
   let frac = (abs % STROOPS_PER_XLM).toString().padStart(XLM_DECIMALS, "0");
   if (minFractionDigits < XLM_DECIMALS) {
@@ -56803,6 +56804,62 @@ function buildPrefillLink(name, winners) {
   return absoluteAppUrl(`/new#${new URLSearchParams({ run: name, list: listText(winners) }).toString()}`);
 }
 
+// src/lib/account.ts
+var MEMO_FLAG = "config.memo_required";
+var WAITS_MS = [400, 1200];
+function spendable(balance, selling, reserves) {
+  const free = balance - selling - BigInt(reserves) * STROOPS_PER_XLM / 2n;
+  return free > 0n ? free : 0n;
+}
+function accountFromLedger(entries2) {
+  const account = entries2.find((e) => e.type === "account")?.account;
+  if (!account) return null;
+  const flag = entries2.find((e) => e.type === "data")?.data.dataValue.value;
+  const v1 = account.ext.type === "v1" ? account.ext.v1 : null;
+  const v2 = v1?.ext.type === "v2" ? v1.ext.v2 : null;
+  return {
+    spendable: spendable(account.balance, v1?.liabilities.selling ?? 0n, 2 + account.numSubEntries + (v2?.numSponsoring ?? 0) - (v2?.numSponsored ?? 0)),
+    memoRequired: flag !== void 0 && new TextDecoder().decode(flag) === "1"
+  };
+}
+async function fromRpc(address) {
+  const accountId = Keypair.fromPublicKey(address).xdrAccountId();
+  const { entries: entries2 } = await new rpc_exports.Server(deployment2.rpcUrl).getLedgerEntries(
+    xdr_exports.LedgerKey.account(new xdr_exports.LedgerKeyAccount({ accountId })),
+    xdr_exports.LedgerKey.data(new xdr_exports.LedgerKeyData({ accountId, dataName: MEMO_FLAG }))
+  );
+  return accountFromLedger(entries2.map((e) => e.val));
+}
+var stroops = (xlm) => {
+  const [whole, frac = ""] = xlm.split(".");
+  return BigInt(whole) * STROOPS_PER_XLM + BigInt(frac.padEnd(7, "0").slice(0, 7));
+};
+function accountFromHorizon(a) {
+  const native = a.balances.find((b) => b.asset_type === "native");
+  if (!native) throw new Error("Horizon returned no XLM balance");
+  return {
+    spendable: spendable(stroops(native.balance), stroops(native.selling_liabilities ?? "0"), 2 + a.subentry_count + (a.num_sponsoring ?? 0) - (a.num_sponsored ?? 0)),
+    memoRequired: a.data?.[MEMO_FLAG] === "MQ=="
+  };
+}
+async function fromHorizon(address) {
+  const res = await fetch(`${deployment2.horizonUrl}/accounts/${encodeURIComponent(address)}`, { headers: { Accept: "application/json" } });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Horizon answered ${res.status}`);
+  return accountFromHorizon(await res.json());
+}
+async function readAccount(address, sources = [fromRpc, fromHorizon], waitsMs = WAITS_MS) {
+  let failure;
+  for (const source of sources) {
+    try {
+      return await retryRead(() => source(address), waitsMs);
+    } catch (e) {
+      failure = e;
+    }
+  }
+  throw failure;
+}
+
 // src/lib/readiness.ts
 var BLOCKED_EXCHANGE_DETAIL = "This is an exchange deposit address. It needs a memo, which this payment can't carry, so the money could be lost. Ask for a personal wallet address.";
 var BLOCKED_MEMO_FLAG_DETAIL = "This account says it needs a memo, which this payment can't carry. Ask for its M\u2026 address or a personal wallet address.";
@@ -56813,9 +56870,8 @@ var CHECK_ERROR_DETAIL = "The testnet account service didn't answer, so this win
 function nowSeconds(opts) {
   return opts?.now ?? Math.floor(Date.now() / 1e3);
 }
-async function checkDestination(entry, opts) {
+async function checkDestination(entry, opts = {}) {
   const destination = entry.destination;
-  const fetchImpl = opts.fetchImpl ?? fetch;
   if (destination.kind === "claim") {
     const deadline = entry.deadline;
     if (!Number.isFinite(deadline) || deadline <= 0) {
@@ -56861,13 +56917,8 @@ async function checkDestination(entry, opts) {
     };
   }
   try {
-    const url = `${opts.horizonUrl.replace(/\/+$/, "")}/accounts/${encodeURIComponent(destination.address)}`;
-    const res = await retryRead(async () => {
-      const answer = await fetchImpl(url, { headers: { Accept: "application/json" } });
-      if (!answer.ok && answer.status !== 404) throw new NoAnswer(answer.status);
-      return answer;
-    }, opts.waitsMs);
-    if (res.status === 404) {
+    const account = await (opts.read ?? readAccount)(destination.address);
+    if (account === null) {
       return {
         status: "blocked",
         code: "account_not_found",
@@ -56883,8 +56934,7 @@ async function checkDestination(entry, opts) {
         detail: `Pays account ${shortAddress(destination.address)} with ID ${destination.id.toString()} in the transfer, so the receiver can tell whose money it is.`
       };
     }
-    const account = await res.json();
-    if (account.data?.["config.memo_required"] === "MQ==") {
+    if (account.memoRequired) {
       return {
         status: "blocked",
         code: "exchange_memo",
@@ -56898,21 +56948,15 @@ async function checkDestination(entry, opts) {
       headline: "Ready",
       detail: "Account exists on testnet and can receive XLM."
     };
-  } catch (e) {
+  } catch {
     return {
       status: "error",
       code: "network",
       headline: CHECK_ERROR_HEADLINE,
-      detail: e instanceof NoAnswer ? `${CHECK_ERROR_DETAIL} The account service answered with status ${e.status}.` : CHECK_ERROR_DETAIL
+      detail: CHECK_ERROR_DETAIL
     };
   }
 }
-var NoAnswer = class extends Error {
-  constructor(status) {
-    super(`status ${status}`);
-    this.status = status;
-  }
-};
 
 // src/lib/refusal.ts
 function ageAt(observedAt, ts) {
@@ -57135,7 +57179,7 @@ var TOOLS = [
     run: async (args, world) => {
       const parsed = parseAddressInput(text(args, "address", 100));
       if (!parsed.ok) throw new ToolError("That isn't a Stellar address. It should start with G or M.");
-      const result = await world.check({ destination: parsed.destination, label: "", deadline: 0 }, { horizonUrl: deployment2.horizonUrl });
+      const result = await world.check({ destination: parsed.destination, label: "", deadline: 0 });
       if (result.status === "error" || result.status === "checking") throw new ToolError("Stellar testnet didn't answer, so the address wasn't checked. Try again.");
       const canReceive = result.status === "ready";
       return {

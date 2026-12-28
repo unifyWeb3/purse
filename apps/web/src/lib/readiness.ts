@@ -1,4 +1,5 @@
-import { retryRead, type Destination, type Entry } from "@purse/client";
+import type { Destination, Entry } from "@purse/client";
+import { readAccount } from "./account";
 import { formatUtcDeadline, shortAddress } from "./format";
 import { isMemoRequiredAddress, memoEntryFor } from "./memoList";
 import { underlyingAccount } from "./address";
@@ -39,12 +40,10 @@ export type CheckResult =
     };
 
 export interface CheckOptions {
-  horizonUrl: string;
-  fetchImpl?: typeof fetch;
   /** Unix seconds; defaults to current clock. */
   now?: number;
-  /** Pauses between tries when the account service doesn't answer. */
-  waitsMs?: readonly number[];
+  /** Looks an account up. Only tests change it. */
+  read?: typeof readAccount;
 }
 
 export function isReady(result: CheckResult | undefined): result is Extract<CheckResult, { status: "ready" }> {
@@ -64,10 +63,9 @@ function nowSeconds(opts?: { now?: number }): number {
  */
 export async function checkDestination(
   entry: Pick<Entry, "destination" | "label" | "deadline">,
-  opts: CheckOptions,
+  opts: CheckOptions = {},
 ): Promise<CheckResult> {
   const destination: Destination = entry.destination;
-  const fetchImpl = opts.fetchImpl ?? fetch;
 
   if (destination.kind === "claim") {
     const deadline = entry.deadline;
@@ -118,16 +116,10 @@ export async function checkDestination(
     };
   }
 
-  // Ask Horizon whether the account exists: one missing account would fail the whole payment round.
+  // Does the account exist? One missing account would fail the whole payment round.
   try {
-    const url = `${opts.horizonUrl.replace(/\/+$/, "")}/accounts/${encodeURIComponent(destination.address)}`;
-    // A dropped connection or a busy service often answers a moment later.
-    const res = await retryRead(async () => {
-      const answer = await fetchImpl(url, { headers: { Accept: "application/json" } });
-      if (!answer.ok && answer.status !== 404) throw new NoAnswer(answer.status);
-      return answer;
-    }, opts.waitsMs);
-    if (res.status === 404) {
+    const account = await (opts.read ?? readAccount)(destination.address);
+    if (account === null) {
       return {
         status: "blocked",
         code: "account_not_found",
@@ -144,8 +136,7 @@ export async function checkDestination(
         detail: `Pays account ${shortAddress(destination.address)} with ID ${destination.id.toString()} in the transfer, so the receiver can tell whose money it is.`,
       };
     }
-    const account = (await res.json()) as { data?: Record<string, string> };
-    if (account.data?.["config.memo_required"] === "MQ==") {
+    if (account.memoRequired) {
       return {
         status: "blocked",
         code: "exchange_memo",
@@ -159,19 +150,12 @@ export async function checkDestination(
       headline: "Ready",
       detail: "Account exists on testnet and can receive XLM.",
     };
-  } catch (e) {
+  } catch {
     return {
       status: "error",
       code: "network",
       headline: CHECK_ERROR_HEADLINE,
-      detail: e instanceof NoAnswer ? `${CHECK_ERROR_DETAIL} The account service answered with status ${e.status}.` : CHECK_ERROR_DETAIL,
+      detail: CHECK_ERROR_DETAIL,
     };
-  }
-}
-
-/** The account service answered, but not about the account. */
-class NoAnswer extends Error {
-  constructor(readonly status: number) {
-    super(`status ${status}`);
   }
 }

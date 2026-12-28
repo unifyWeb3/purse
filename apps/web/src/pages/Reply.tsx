@@ -3,7 +3,6 @@ import { Link, useLocation, useParams } from "react-router-dom";
 import type { Entry, Run } from "@purse/client";
 import { RunGate } from "../components/RunGate";
 import { BackLink, Chip, Notice, TxLink, useTitle } from "../components/ui";
-import { deployment } from "../deployment";
 import { useSetAddress } from "../hooks/useSetAddress";
 import { useWallet } from "../hooks/useWallet";
 import { addressText, judgeReply, parseReply, type AddressReply, type ReplyVerdict } from "../lib/addressReply";
@@ -74,7 +73,7 @@ function Approve({ run, entry, reply, onApproved }: { run: Run; entry: Entry; re
   useEffect(() => {
     let live = true;
     setCheck({ status: "checking" });
-    void checkDestination({ destination: reply.destination, label: entry.label, deadline: 0 }, { horizonUrl: deployment.horizonUrl }).then((c) => live && setCheck(c));
+    void checkDestination({ destination: reply.destination, label: entry.label, deadline: 0 }).then((c) => live && setCheck(c));
     return () => {
       live = false;
     };

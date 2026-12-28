@@ -53,7 +53,7 @@ async function main() {
   ];
 
   console.log("1. Check the addresses");
-  const checks = await Promise.all(winners.map((w) => checkDestination({ destination: w.destination, label: w.label, deadline: w.deadline ?? 0 }, { horizonUrl: deployment.horizonUrl })));
+  const checks = await Promise.all(winners.map((w) => checkDestination({ destination: w.destination, label: w.label, deadline: w.deadline ?? 0 })));
   checks.forEach((c, i) => console.log(`   ${winners[i].label.padEnd(14)} ${formatUsdCents(winners[i].usdCents).padStart(7)}  ${c.status.padEnd(8)} ${c.detail}`));
   assert.ok(!checks.some((c) => c.status === "error"), "an address couldn't be checked, so nothing was saved or paid; try again");
   const ready = checks.flatMap((c, i) => (isReady(c) ? [i] : []));
