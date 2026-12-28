@@ -4,6 +4,7 @@ import type { Load } from "../hooks/data";
 import { destinationText, nameClass, runName, runStatus } from "../lib/entryView";
 import { formatRate, formatUsdCents, formatUtcDeadline, formatXlm, pluralize } from "../lib/format";
 import { sharedFigures, sidesFacts, winnerChip, winnerSentence, type SidesFacts } from "../lib/twoSides";
+import { useReveal } from "./Reveal";
 import { Seal } from "./Seal";
 import { Chip, Skeleton } from "./ui";
 
@@ -85,6 +86,7 @@ function WinnerSide({ run, facts }: { run: Run; facts: SidesFacts }) {
 export function TwoSides({ load }: { load: Load<Run | null> }) {
   const [side, setSide] = useState<Side>("winner");
   const tabs = useRef<Record<Side, HTMLButtonElement | null>>({ organizer: null, winner: null });
+  const reveal = useReveal<HTMLElement>();
   if (load.state === "error" || load.state === "undeployed") return null;
   const run = load.state === "ready" ? load.data : null;
   const facts = run ? sidesFacts(run) : null;
@@ -99,7 +101,7 @@ export function TwoSides({ load }: { load: Load<Run | null> }) {
   }
 
   return (
-    <section aria-labelledby="sides-h" className="sides">
+    <section aria-labelledby="sides-h" className="sides reveal" ref={reveal}>
       <div className="stack">
         <h2 id="sides-h" className="h1">One prize, seen from both sides</h2>
         <p className="lead">The same real payment on testnet, as the organizer made it and as the winner reads it. Every figure is the same on both.</p>

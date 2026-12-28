@@ -1,3 +1,4 @@
+import { useLayoutEffect } from "react";
 import { Link } from "react-router-dom";
 import type { Run } from "@purse/client";
 import { demoRunId, deployment, isDeploymentReady, refusalRunId } from "../deployment";
@@ -6,6 +7,8 @@ import { CheckReceipt } from "../components/CheckReceipt";
 import { NotLive } from "../components/Layout";
 import { limitsSentence, LivePrices } from "../components/Oracle";
 import { OpenPurse, ShutPurse } from "../components/Purse";
+import { Reveal } from "../components/Reveal";
+import { motionAllowed } from "../lib/motion";
 import { TwoSides } from "../components/TwoSides";
 import { RunSlip } from "../components/RunSlip";
 import { Seal } from "../components/Seal";
@@ -20,11 +23,24 @@ export default function Landing() {
   const { load, reload } = useRun(runId);
   const example = load.state === "ready" ? load.data : null;
 
+  // Things below the fold come up as they are reached. The hidden start state exists only under this
+  // class, so it is added only when it is certain they will be shown (before the first paint).
+  useLayoutEffect(() => {
+    if (!motionAllowed(window)) return;
+    const root = document.documentElement;
+    root.classList.add("js-motion");
+    return () => root.classList.remove("js-motion");
+  }, []);
+
   return (
     <div className="landing">
       <section className="hero">
         <div className="hero-text">
-          <h1>Prize money with public proof</h1>
+          <h1>
+            <span className="line"><span className="line-in" style={{ "--i": 0 } as React.CSSProperties}>Prize money</span></span>{" "}
+            <span className="line"><span className="line-in" style={{ "--i": 1 } as React.CSSProperties}>with public</span></span>{" "}
+            <span className="line"><span className="line-in" style={{ "--i": 2 } as React.CSSProperties}>proof</span></span>
+          </h1>
           <p className="lead">Pay hackathon, grant and bounty winners in dollars, paid in XLM at a rate two live prices set. Winners see exactly what they got, and anyone can check it.</p>
           {isDeploymentReady() ? (
             <>
@@ -49,11 +65,11 @@ export default function Landing() {
 
       {runId !== null ? <TwoSides load={load} /> : null}
 
-      {example ? <CheckReceipt run={example} title="Change one payment and the seal won't match" /> : null}
+      {example && example.receipts[0]?.payouts[0] ? <Reveal><CheckReceipt run={example} title="Change one payment and the seal won't match" /></Reveal> : null}
 
       <HowItWorks run={example} loading={load.state === "loading"} />
 
-      <section className="refuse" aria-labelledby="rate-h">
+      <Reveal><section className="refuse" aria-labelledby="rate-h">
         <ShutPurse className="refuse-art" />
         <div className="stack">
           <h2 id="rate-h" className="h1">If the price can't be trusted, the purse stays shut</h2>
@@ -63,9 +79,9 @@ export default function Landing() {
           </p>
           <LivePrices load={rate.load} reading={rate.reading} onRefresh={rate.refresh} />
         </div>
-      </section>
+      </section></Reveal>
 
-      <section aria-labelledby="know-h">
+      <Reveal><section aria-labelledby="know-h">
         <h2 id="know-h" className="h2">Before you use it</h2>
         <dl className="columns">
           <div><dt>What it costs</dt><dd>Purse takes nothing. Your wallet pays the network's fee and shows it before you sign. It grows with the list, and with how busy the network is.</dd></div>
@@ -73,7 +89,7 @@ export default function Landing() {
           <div><dt>What is public</dt><dd>Everything in a run: names, amounts, addresses and times. Use nicknames.</dd></div>
           <div><dt>What it isn't yet</dt><dd>Testnet only, and not audited by anyone outside the project.</dd></div>
         </dl>
-      </section>
+      </section></Reveal>
     </div>
   );
 }
@@ -98,7 +114,7 @@ function HowItWorks({ run, loading }: { run: Run | null; loading: boolean }) {
     <section aria-labelledby="how-h">
       <h2 id="how-h" className="h1">A payout in four steps</h2>
       <ol className="steps">
-        <li>
+        <Reveal as="li" index={0}>
           <div className="step-show" aria-hidden="true" hidden={!show}>
             <ul className="plain-list step-list">
               {(run?.entries ?? []).slice(0, 4).map((e) => (
@@ -108,8 +124,8 @@ function HowItWorks({ run, loading }: { run: Run | null; loading: boolean }) {
           </div>
           <h3>1. List winners</h3>
           <p>Type them, or paste a spreadsheet with a name, a dollar amount and an address.</p>
-        </li>
-        <li>
+        </Reveal>
+        <Reveal as="li" index={1}>
           <div className="step-show" aria-hidden="true" hidden={!show}>
             <div className="stack">
               <Chip tone="ok">Ada O. is ready</Chip>
@@ -118,8 +134,8 @@ function HowItWorks({ run, loading }: { run: Run | null; loading: boolean }) {
           </div>
           <h3>2. Check addresses</h3>
           <p>Exchange deposit addresses and accounts that don't exist are stopped before any money moves.</p>
-        </li>
-        <li>
+        </Reveal>
+        <Reveal as="li" index={2}>
           <div className="step-show" aria-hidden="true" hidden={!show}>
             {proof ? (
               <dl className="midpoint num">
@@ -131,12 +147,12 @@ function HowItWorks({ run, loading }: { run: Run | null; loading: boolean }) {
           </div>
           <h3>3. Pay</h3>
           <p>Your wallet signs once for up to 20 winners, and nobody can be paid twice. A winner without a wallet gets a link and claims with a fingerprint.</p>
-        </li>
-        <li>
+        </Reveal>
+        <Reveal as="li" index={3}>
           <div className="step-show" aria-hidden="true" hidden={!show}>{run && run.receipts.length > 0 ? <Seal run={run} size={148} line={0.45} /> : null}</div>
           <h3>4. Share the receipt</h3>
           <p>Every amount, the rate behind it and every transaction, on a public page with its own seal.</p>
-        </li>
+        </Reveal>
       </ol>
     </section>
   );

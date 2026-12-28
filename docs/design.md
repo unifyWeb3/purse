@@ -134,6 +134,7 @@ A whole run is never just "Paid" while a prize waits: it says "Paid, 1 waiting t
 
 ## Motion, keyboard and print
 
+- The front page moves each thing once: the headline's lines rise out of a mask (900 ms, 90 ms apart) and the sections below the fold come up 22 px as they are reached (800 ms, 80 ms apart). The hidden start state exists only under `html.js-motion`, which the page adds before its first paint after checking that the visitor hasn't asked for less motion and that the browser has `IntersectionObserver`. Without script, with reduced motion, or if anything fails, everything is simply visible. The headline starts with the top of its letters showing, so it is on screen in the first frame, and its line boxes carry padding so descenders are never cut. Largest paint was measured on the production build, five runs each way: it is the purse picture either way, and the times overlap.
 - Tokens: `--ease`, `--fast` (160 ms), `--slow` (280 ms). Buttons and links change colour or press 1 px; nothing lifts, glows or loops. An estimate that changes (the total, the XLM figure) settles: the new figure rises 3 px and fades in over 240 ms. A recorded number never does.
 
 - Motion says "still working" (a turning mark, a pulsing skeleton), or shows a receipt arriving: the paper rises and its seal is drawn once. All of it stops when the system asks for reduced motion.
@@ -145,11 +146,11 @@ A whole run is never just "Paid" while a prize waits: it says "Paid, 1 waiting t
 
 | Screen | Its one job | Primary action |
 | --- | --- | --- |
-| Front page | Show what Purse does with a real receipt, let anyone break a copy of it, and let them try a payout at once | Try the demo |
+| Front page | Show what Purse does with a real receipt, one prize seen from both sides (organizer and winner, the same figures, chosen with a tab list), let anyone break a copy of it, and let them try a payout at once | Try the demo |
 | Pay winners | Turn a list of winners into a saved run. The list is on the left; a summary with the total stays in view on the right, and on phones as a bar at the bottom | Connect wallet, then Save run |
 | Address check | Say whether one pasted address can receive a prize, without a wallet | Check address |
-| Pay (after the address check) | Show exactly what leaves the wallet, then pay | Pay N winners, $ |
-| Receipt | Prove who got what, and the rate behind it | none; Copy link, CSV, Print |
+| Pay (after the address check) | Winners on the left; on the right a summary that stays in view (dollars paid, XLM leaving the wallet, held for claim links, fee, rate) and the one button. Each row follows the real payment: checking, ready, paying (before the wallet signs), confirming (after), paid or held. One payment is one transaction, so its rows move together. The result says what was paid and what is still to pay, then what to do next | Pay N winners, $ |
+| Receipt | Prove who got what, and the rate behind it. The total paid comes first, in the large figure, with the XLM under it | none; Copy link, CSV, Print |
 | Claim | Get the prize to a winner with no wallet | Claim my prize, then Send with passkey |
 
 The demo is not a separate design. It is the same four steps with a test organizer, so what a visitor learns there is what they use for their own list.

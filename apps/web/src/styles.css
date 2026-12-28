@@ -542,6 +542,17 @@ html:has(.pay-page) { scroll-padding-bottom: 128px; }
 .figures.quiet dd { font-size: 16px; line-height: 24px; font-weight: 600; }
 @media (min-width: 1200px) { .status-cell .chip > span:last-child { white-space: nowrap; } }
 
+/* ---- Front page motion: each thing once. The hidden state exists only under .js-motion, which the page adds after checking that motion is welcome ---- */
+:root { --out: cubic-bezier(0.16, 1, 0.3, 1); }
+/* The lines of the headline are boxes that clip. The padding keeps descenders (y, p) whole. */
+.hero h1 .line { display: block; overflow: hidden; padding: 0.06em 0 0.16em; margin: -0.06em 0 -0.16em; }
+.hero h1 .line-in { display: block; }
+.js-motion .hero h1 .line-in { animation: line-up 900ms var(--out) both; animation-delay: calc(var(--i) * 90ms); }
+/* It starts with the top of the letters already showing, so the headline is on screen in the first frame. */
+@keyframes line-up { from { transform: translateY(60%); } }
+.js-motion .reveal { transition: opacity 800ms var(--out), transform 800ms var(--out); transition-delay: calc(var(--i, 0) * 80ms); }
+.js-motion .reveal:not(.in) { opacity: 0; transform: translateY(22px); }
+
 /* A receipt prints as a document. */
 @media print {
   #root { zoom: 0.7; } /* the whole table on an A4 page */
