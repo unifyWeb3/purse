@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Keypair } from "@stellar/stellar-sdk";
 import type { NewEntry } from "@purse/client";
 import { claimPubkeyHexForSecret } from "../lib/claim";
 import { buildClaimLink, rememberClaimLink } from "../lib/claimLinks";
-import { BackLink, Notice, RunSteps, useTitle } from "../components/ui";
+import { BackLink, Notice, RunSteps, Settle, useTitle } from "../components/ui";
+import { YourRuns } from "../components/YourRuns";
+import { primaryAction, saveDisabledReason } from "../lib/saveState";
 import { NotLive } from "../components/Layout";
 import { useWallet } from "../hooks/useWallet";
 import { isDeploymentReady } from "../deployment";
@@ -51,7 +53,7 @@ function buildEntries(rows: Row[]): { entries: NewEntry[]; secrets: Map<number, 
 }
 
 export default function NewRunPage() {
-  useTitle("New run");
+  useTitle("Pay winners");
   const navigate = useNavigate();
   const wallet = useWallet();
   const [draft] = useState(readDraft);
@@ -201,17 +203,55 @@ export default function NewRunPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const walletReady = wallet.address !== null;
+  const reason = saveDisabledReason({ saving, hasWallet: walletReady, hasAmount: total > 0n, importing });
+  const action = primaryAction({ hasWallet: walletReady, importing });
+  const winnerCount = rows.filter((r) => !untouched(r)).length;
+  const xlmText = total === 0n ? "no amounts yet" : estimate !== null ? `about ${formatXlmRounded(estimate)} XLM` : rate.load.state === "loading" ? "reading…" : "unavailable";
+
+  // On a narrow screen the summary is far below the list. A bar keeps the total and the button in
+  // reach, and goes away when the summary itself (or the footer, which it would cover) is in view.
+  const summary = useRef<HTMLElement>(null);
+  const [bar, setBar] = useState(false);
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") return;
+    const watched = [summary.current, document.querySelector(".footer")].filter((el): el is Element => el !== null);
+    const inView = new Set<Element>();
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        if (e.isIntersecting) inView.add(e.target);
+        else inView.delete(e.target);
+      }
+      setBar(inView.size === 0);
+    });
+    watched.forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, []);
+
+  /** The button that moves the run forward. Without a wallet that is connecting; Save waits beside it. */
+  function buttons(where: "summary" | "bar"): ReactNode {
+    const connect = (
+      <button type="button" className="btn primary" onClick={() => void wallet.connect()} disabled={wallet.busy}>{wallet.busy ? "Connecting…" : "Connect wallet"}</button>
+    );
+    const saveButton = (
+      <button type="button" className={action === "save" ? "btn primary" : "btn"} onClick={() => void save()} disabled={reason !== null} aria-describedby="save-reason">{saving ? "Saving…" : "Save run"}</button>
+    );
+    // The bar has room for one button: the one to press next.
+    if (where === "bar") return walletReady || importing ? saveButton : connect;
+    return <>{walletReady ? null : connect}{saveButton}</>;
+  }
+
   if (!isDeploymentReady()) {
-    return <div className="stack"><BackLink to="/">Front page</BackLink><h1 className="big">New payout run</h1><NotLive /></div>;
+    return <div className="stack"><BackLink to="/">Front page</BackLink><h1 className="big">Pay winners</h1><NotLive /></div>;
   }
 
   return (
-    <div className="stack-lg">
+    <div className="stack-lg pay-page">
       <BackLink to="/">Front page</BackLink>
       <div className="stack">
         <RunSteps current={1} />
         <div>
-          <h1 className="big">New payout run</h1>
+          <h1 className="big">Pay winners</h1>
           <p className="muted">List the winners and their prizes in dollars. They are paid in XLM at the price when you pay. Saving pays nobody.</p>
         </div>
       </div>
@@ -222,103 +262,121 @@ export default function NewRunPage() {
         </Notice>
       ) : null}
 
-      {/* Locked while saving: a change made now would not be in the run that was signed. */}
-      <fieldset className="plain stack-lg" disabled={saving}>
-        <section className="panel" aria-labelledby="name-h">
-          <div className="panel-head"><h2 id="name-h">What are the prizes for?</h2></div>
-          <div className="panel-body field">
-            <label htmlFor="run-name">Run name</label>
-            <input id="run-name" type="text" value={name} maxLength={100} placeholder="Spring Hackathon prizes" aria-invalid={showAll && nameProblem ? true : undefined} aria-describedby="run-name-help" onChange={(e) => setName(e.target.value)} />
-            <span id="run-name-help" className={showAll && nameProblem ? "err" : "hint"}>{showAll && nameProblem ? nameProblem : "Winners see this name when they claim, and it is on the public receipt."}</span>
-          </div>
-        </section>
+      <div className="pay-grid">
+        {/* Locked while saving: a change made now would not be in the run that was signed. */}
+        <fieldset className="plain stack-lg pay-main" disabled={saving}>
+          <section className="panel" aria-labelledby="name-h">
+            <div className="panel-head"><h2 id="name-h">What are the prizes for?</h2></div>
+            <div className="panel-body field">
+              <label htmlFor="run-name">Run name</label>
+              <input id="run-name" type="text" value={name} maxLength={100} placeholder="Spring Hackathon prizes" aria-invalid={showAll && nameProblem ? true : undefined} aria-describedby="run-name-help" onChange={(e) => setName(e.target.value)} />
+              <span id="run-name-help" className={showAll && nameProblem ? "err" : "hint"}>{showAll && nameProblem ? nameProblem : "Winners see this name when they claim, and it is on the public receipt."}</span>
+            </div>
+          </section>
 
-        <section className="panel" aria-labelledby="list-h">
-          <div className="panel-head"><h2 id="list-h">Winners</h2></div>
-          <div className="panel-body stack">
-            <ImportWinners open={importing} onOpen={openImport} onAdd={addList} />
-            {imported ? <p role="status" tabIndex={-1} ref={importNote}>{imported}</p> : null}
-            {onlyImporting ? null : (
-              <>
-                <div>
-                  {rows.map((row, i) => (
-                    <WinnerRow
-                      key={row.key}
-                      number={i + 1}
-                      row={row}
-                      errors={shown(row, i)}
-                      warnings={warnings[i]}
-                      onChange={(patch) => update(row.key, patch)}
-                      onLeave={(field) => leave(row.key, field)}
-                      onRemove={rows.length > 1 ? () => setRows((rs) => rs.filter((r) => r.key !== row.key)) : null}
-                    />
-                  ))}
-                </div>
-                <div className="row">
-                  <button type="button" className="btn" onClick={() => setRows((rs) => [...rs, blank()])} disabled={rows.length >= MAX_WINNERS}>Add a winner</button>
-                  {rows.length >= MAX_WINNERS ? <span className="muted small">A run holds at most {MAX_WINNERS} winners.</span> : null}
-                </div>
-              </>
-            )}
-          </div>
-        </section>
+          <section className="panel" aria-labelledby="list-h">
+            <div className="panel-head"><h2 id="list-h">Winners</h2></div>
+            <div className="panel-body stack">
+              <ImportWinners open={importing} onOpen={openImport} onAdd={addList} />
+              {imported ? <p role="status" tabIndex={-1} ref={importNote}>{imported}</p> : null}
+              {onlyImporting ? null : (
+                <>
+                  <div>
+                    {rows.map((row, i) => (
+                      <WinnerRow
+                        key={row.key}
+                        number={i + 1}
+                        row={row}
+                        errors={shown(row, i)}
+                        warnings={warnings[i]}
+                        onChange={(patch) => update(row.key, patch)}
+                        onLeave={(field) => leave(row.key, field)}
+                        onRemove={rows.length > 1 ? () => setRows((rs) => rs.filter((r) => r.key !== row.key)) : null}
+                      />
+                    ))}
+                  </div>
+                  <div className="row">
+                    <button type="button" className="btn" onClick={() => setRows((rs) => [...rs, blank()])} disabled={rows.length >= MAX_WINNERS}>Add a winner</button>
+                    {rows.length >= MAX_WINNERS ? <span className="muted small">A run holds at most {MAX_WINNERS} winners.</span> : null}
+                  </div>
+                </>
+              )}
+            </div>
+          </section>
 
-        <section className="panel" aria-labelledby="save-h">
-          <div className="panel-head"><h2 id="save-h">Save the run</h2></div>
-          <div className="panel-body stack">
-            {onlyImporting ? null : (
-              <dl className="figures summary" aria-label="Summary">
-                <div><dt>Winners</dt><dd>{rows.length}{claims > 0 ? <span className="meta block">{claims} by claim link</span> : null}</dd></div>
-                <div><dt>Prizes</dt><dd>{formatUsdCents(total)}{uncounted > 0 && total > 0n ? <span className="meta block">{uncounted} more without a valid amount</span> : null}</dd></div>
-                <div><dt>At the price right now</dt><dd>{total === 0n ? <span className="muted">no amounts yet</span> : estimate !== null ? `about ${formatXlmRounded(estimate)} XLM` : <span className="muted">{rate.load.state === "loading" ? "reading…" : "unavailable"}</span>}</dd></div>
-                <div><dt>Your wallet can spend</dt><dd>{funds?.state === "missing" ? "0 XLM" : spendable !== null ? `${formatXlmRounded(spendable)} XLM` : <span className="muted">{wallet.address === null ? "no wallet connected" : funds?.state === "loading" ? "reading…" : "unavailable"}</span>}</dd></div>
-              </dl>
-            )}
+          <p>Everything in a run is public and can't be deleted: its name, labels, amounts, addresses, your wallet's address, and when each prize was paid or claimed. Use nicknames, not real names.</p>
+        </fieldset>
 
-            {wallet.address === null ? (
-              <Notice tone="accent" title="Connect a wallet to save" action={<button type="button" className="btn" onClick={() => void wallet.connect()} disabled={wallet.busy}>{wallet.busy ? "Connecting…" : "Connect wallet"}</button>}>
-                Your wallet signs the run. Varial (formerly Freighter), Albedo, Hana and Rabet work; set the wallet to Testnet first. No extension? Albedo runs in the browser.
-              </Notice>
-            ) : funds?.state === "missing" ? (
-              <Notice tone="warn" title="This wallet isn't on testnet yet" action={<GetTestXlm address={wallet.address} onFunded={refreshFunds} />}>
-                It needs test XLM to save and pay a run. It's free, and it isn't real money.
-              </Notice>
-            ) : spendable !== null && estimate !== null && spendable < estimate ? (
-              <Notice tone="warn" title="Not enough XLM to pay everyone yet" action={<GetTestXlm address={wallet.address} onFunded={refreshFunds} />}>
-                You can save the run now and top up before you pay. The testnet faucet adds 10,000 test XLM at a time.
-              </Notice>
-            ) : (
-              <p className="muted small">Organizer wallet: <span className="mono">{wallet.address}</span></p>
-            )}
-            {wallet.error ? <p className="err" role="alert">{wallet.error}</p> : null}
+        <aside className="pay-aside" ref={summary} aria-labelledby="save-h">
+          <div className="panel pay-summary">
+            <div className="panel-body stack">
+              <h2 id="save-h" className="sr-only">Summary</h2>
+              {onlyImporting ? <p className="muted">Add the list to see the total.</p> : (
+                <>
+                  <div>
+                    <p className="small muted" id="total-h">Prizes in total</p>
+                    <p className="pay-total num" aria-labelledby="total-h"><Settle value={formatUsdCents(total)}>{formatUsdCents(total)}</Settle></p>
+                    {uncounted > 0 && total > 0n ? <p className="hint">{uncounted} more without a valid amount</p> : null}
+                  </div>
+                  <dl className="summary-list" aria-label="Summary">
+                    <div><dt>Winners</dt><dd>{winnerCount}{claims > 0 ? <span className="meta block">{claims} by claim link</span> : null}</dd></div>
+                    <div><dt>At the price right now</dt><dd>{total === 0n || estimate === null ? <span className="muted">{xlmText}</span> : <Settle value={xlmText}>{xlmText}</Settle>}</dd></div>
+                    <div><dt>Your wallet can spend</dt><dd>{funds?.state === "missing" ? "0 XLM" : spendable !== null ? `${formatXlmRounded(spendable)} XLM` : <span className="muted">{wallet.address === null ? "no wallet connected" : funds?.state === "loading" ? "reading…" : "unavailable"}</span>}</dd></div>
+                    <div><dt>Wallet</dt><dd>{wallet.address === null ? <span className="muted">not connected</span> : <span className="mono">{wallet.address}</span>}</dd></div>
+                  </dl>
+                </>
+              )}
 
-            <p>Everything in a run is public and can't be deleted: its name, labels, amounts, addresses, your wallet's address, and when each prize was paid or claimed. Use nicknames, not real names.</p>
-
-            {waiting === "this" ? (
-              <Notice tone="warn" title="Waiting for the network">
-                Your wallet signed this run. Keep this page open until it's saved, usually a few seconds{claims > 0 ? ": the claim links exist only here" : ""}.
-              </Notice>
-            ) : waiting === "earlier" ? (
-              <Notice tone="warn" title="Checking a run you already signed">
-                You signed a run before this page was reloaded, or in another tab. The form is locked until it's certain whether that run was saved, so it can't be saved twice.
-              </Notice>
-            ) : null}
-            {saveError ? (
-              <Notice tone="bad" title="Run not saved" action={saveError.topUp && wallet.address ? <GetTestXlm address={wallet.address} onFunded={() => { setSaveError(null); refreshFunds(); }} /> : undefined}>
-                {saveError.message}
-              </Notice>
-            ) : null}
-            <div className="row">
-              <button type="button" className={importing ? "btn" : "btn primary"} onClick={() => void save()} disabled={saving}>{saving ? "Saving…" : "Save run"}</button>
-              {showAll && toFix > 0 ? (
-                <span className="err" role="alert">{pluralize(toFix, "thing")} to fix above before saving.</span>
-              ) : claims > 0 ? (
-                <span className="muted small">Claim links are shown once, on the next page. Copy them there.</span>
+              {wallet.address === null ? (
+                <p className="hint">Your wallet signs the run. Varial (formerly Freighter), Albedo, Hana and Rabet work; set the wallet to Testnet first. No extension? Albedo runs in the browser.</p>
+              ) : funds?.state === "missing" ? (
+                <Notice tone="warn" title="This wallet isn't on testnet yet" action={<GetTestXlm address={wallet.address} onFunded={refreshFunds} />}>
+                  It needs test XLM to save and pay a run. It's free, and it isn't real money.
+                </Notice>
+              ) : spendable !== null && estimate !== null && spendable < estimate ? (
+                <Notice tone="warn" title="Not enough XLM to pay everyone yet" action={<GetTestXlm address={wallet.address} onFunded={refreshFunds} />}>
+                  You can save the run now and top up before you pay. The testnet faucet adds 10,000 test XLM at a time.
+                </Notice>
               ) : null}
+              {wallet.error ? <p className="err" role="alert">{wallet.error}</p> : null}
+
+              {waiting === "this" ? (
+                <Notice tone="warn" title="Waiting for the network">
+                  Your wallet signed this run. Keep this page open until it's saved, usually a few seconds{claims > 0 ? ": the claim links exist only here" : ""}.
+                </Notice>
+              ) : waiting === "earlier" ? (
+                <Notice tone="warn" title="Checking a run you already signed">
+                  You signed a run before this page was reloaded, or in another tab. The form is locked until it's certain whether that run was saved, so it can't be saved twice.
+                </Notice>
+              ) : null}
+              {saveError ? (
+                <Notice tone="bad" title="Run not saved" action={saveError.topUp && wallet.address ? <GetTestXlm address={wallet.address} onFunded={() => { setSaveError(null); refreshFunds(); }} /> : undefined}>
+                  {saveError.message}
+                </Notice>
+              ) : null}
+
+              <div className="pay-actions">{buttons("summary")}</div>
+              <div className="pay-reason">
+                <p id="save-reason" role="status" className="hint">{reason}</p>
+                {showAll && toFix > 0 ? <p className="err" role="alert">{pluralize(toFix, "thing")} to fix before saving.</p> : null}
+                {claims > 0 ? <p className="hint">Claim links are shown once, on the next page. Copy them there.</p> : null}
+              </div>
             </div>
           </div>
-        </section>
-      </fieldset>
+        </aside>
+      </div>
+
+      <YourRuns />
+
+      {/* Below 1000 px: the total and the next button stay in reach until the summary itself is on screen. */}
+      <div className={bar ? "paybar" : "paybar away"}>
+        <div className="paybar-total">
+          <span className="small muted">Prizes in total</span>
+          <span className="pay-total num"><Settle value={formatUsdCents(total)}>{formatUsdCents(total)}</Settle></span>
+          <span className="small muted paybar-reason" aria-hidden="true">{reason}</span>
+        </div>
+        {buttons("bar")}
+      </div>
     </div>
   );
 }

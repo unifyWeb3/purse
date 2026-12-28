@@ -1,6 +1,7 @@
 import { Link, useParams } from "react-router-dom";
 import { contractForRun, type Entry, type Run } from "@purse/client";
 import { RunGate } from "../components/RunGate";
+import { ReceiptSkeleton } from "../components/Skeletons";
 import { RateTable } from "../components/Oracle";
 import { ConservationLine } from "../components/Conservation";
 import { ReclaimButton } from "../components/Reclaim";
@@ -222,7 +223,7 @@ export function Receipt({ run, reload }: { run: Run; reload: () => void }) {
 export default function ReceiptPage() {
   const { runId } = useParams();
   return (
-    <RunGate param={runId}>
+    <RunGate param={runId} skeleton={<ReceiptSkeleton />}>
       {(run, reload) => <Receipt run={run} reload={reload} />}
     </RunGate>
   );

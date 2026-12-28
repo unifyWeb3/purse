@@ -6,13 +6,13 @@ import { parseRunIdParam } from "../lib/client";
 import { NotLive } from "./Layout";
 import { Notice, SkeletonRows } from "./ui";
 
-/** Loads a run by URL param and renders every non-success state. */
-export function RunGate({ param, children }: { param: string | undefined; children: (run: Run, reload: () => void) => ReactNode }) {
+/** Loads a run by URL param and renders every non-success state. `skeleton` is drawn while it loads, in the shape of the page. */
+export function RunGate({ param, children, skeleton }: { param: string | undefined; children: (run: Run, reload: () => void) => ReactNode; skeleton?: ReactNode }) {
   const runId = parseRunIdParam(param);
   const { load, reload } = useRun(runId);
 
   if (runId === null) return <NoRun />;
-  if (load.state === "loading") return <><h1 className="sr-only">Loading the run</h1><SkeletonRows rows={5} /></>;
+  if (load.state === "loading") return <>{skeleton ?? <><h1 className="sr-only">Loading the run</h1><SkeletonRows rows={5} /></>}</>;
   if (load.state === "undeployed") return <NotLive />;
   if (load.state === "error") {
     return (
