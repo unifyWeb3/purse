@@ -146,6 +146,8 @@ export interface PurseClientOptions {
   signTransaction?: SignTransaction;
   /** For key-based signers: rebuild and resend a transaction the network certainly did not apply. */
   resendRejected?: boolean;
+  /** How long a transaction may wait for the network. Default 300, because a person has to approve it first. */
+  timeoutInSeconds?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -448,6 +450,13 @@ function txHashOf(sent: any): string | null {
 
 const RESEND_DELAY_MS = 5_000;
 
+/**
+ * The most we offer for a place in a ledger: 0.15 XLM. When ledgers are full the network takes the best
+ * offers and everyone pays what the lowest of them offered; otherwise the price is the minimum, 0.00001.
+ * With the minimum as our offer, saves waited five minutes and were dropped (testnet, 28 December 2026).
+ */
+const MAX_INCLUSION_FEE_STROOPS = "1500000";
+
 /** The network included the transaction and it failed, so nothing it did was kept. */
 export class TransactionFailedError extends Error {
   constructor(readonly txHash: string) {
@@ -553,13 +562,17 @@ export class PurseClient {
       }
       return { signedTxXdr: res.signedTxXdr };
     };
-    return new GeneratedClient({
+    const gen: any = new GeneratedClient({
       contractId: this.contractFor(runId),
       rpcUrl: this.config.rpcUrl,
       networkPassphrase: this.config.networkPassphrase,
       publicKey,
       signTransaction: signer,
     } as any);
+    const options = { fee: MAX_INCLUSION_FEE_STROOPS, timeoutInSeconds: this.options.timeoutInSeconds ?? 300 };
+    return new Proxy(gen, {
+      get: (target, name) => (typeof target[name] === "function" ? (args: unknown) => target[name](args, options) : target[name]),
+    });
   }
 
   private async read<T>(call: () => Promise<any>): Promise<T> {

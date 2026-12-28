@@ -6,7 +6,7 @@ import { deployment } from "../src/index";
 import { allowNextRunNumbers } from "../src/runNumbers";
 
 // The real save of run 1001. On testnet (27 Dec 2026) saves changed this way went through after one, two and
-// three other saves had taken their number, also with 40 winners in each, and left the other runs as they were.
+// three other saves had taken their number, and left the other runs as they were.
 const text = readFileSync(new URL("./fixtures/create-run-1001.xdr", import.meta.url), "utf8").trim();
 const envelope = TransactionBuilder.fromXDR(text, Networks.TESTNET).toEnvelope();
 function simulated(): SorobanDataBuilder {
@@ -22,7 +22,7 @@ test("a save may also use the next three run numbers, with room and fee for the 
   allowNextRunNumbers(data, deployment.contractId);
   const after = data.build();
   assert.deepEqual(numbers(data.getReadWrite()), [1001n, 1002n, 1003n, 1004n]);
-  assert.equal(after.resources.writeBytes - before.resources.writeBytes, 65_536);
+  assert.equal(after.resources.writeBytes - before.resources.writeBytes, 20_480);
   assert.ok(after.resources.instructions > before.resources.instructions);
   assert.equal(BigInt(after.resourceFee.toString()) - BigInt(before.resourceFee.toString()), 1_000_000n);
   assert.deepEqual(data.getReadOnly().length, before.resources.footprint.readOnly.length);

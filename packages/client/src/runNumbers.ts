@@ -2,11 +2,15 @@ import { Address, nativeToScVal, scValToNative, type SorobanDataBuilder, xdr } f
 
 /** How many other saves may land between simulating ours and the network taking it. */
 const AHEAD = 3;
-/** The other runs come back in our transaction and count as written, though nothing in them changes. */
-const EXTRA_WRITE_BYTES = 64 * 1024;
+/**
+ * The other runs come back in our transaction and count as written, though nothing in them changes.
+ * This is room for three ordinary runs or one of 40 winners. It was 64 KB at first, 23% of all a ledger
+ * can write: on 28 December 2026, with testnet's ledgers nearly full, such saves were never taken.
+ */
+const EXTRA_WRITE_BYTES = 20 * 1024;
 /** The most a transaction may write on this network. */
 const MAX_WRITE_BYTES = 132_096;
-const EXTRA_INSTRUCTIONS = 10_000_000;
+const EXTRA_INSTRUCTIONS = 5_000_000;
 /** 0.1 XLM. What isn't used is refunded. */
 const EXTRA_FEE_STROOPS = 1_000_000n;
 
