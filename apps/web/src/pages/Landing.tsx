@@ -31,6 +31,7 @@ export default function Landing() {
                 <Link to="/demo" className="btn primary">Try the demo</Link>
                 <Link to="/new" className="btn">Pay your winners</Link>
               </div>
+              <p>Been sent a prize? <Link to="/receive">Open it here</Link>.</p>
               <p className="small muted">Stellar testnet, so no real money. The demo takes two minutes and no wallet.</p>
             </>
           ) : (

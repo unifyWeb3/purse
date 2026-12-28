@@ -21,6 +21,7 @@ import { useWalletFunds } from "../hooks/useWalletFunds";
 import { createWalletSigner } from "../lib/wallet";
 import { followSave, saveRun, type SaveSteps } from "../lib/deliver";
 import { readDraft, writeDraft } from "../lib/draft";
+import { parseRequest } from "../lib/request";
 import { settle } from "../lib/settle";
 import { addPending, pendingSave, removePending, type SignedTx } from "../lib/pending";
 import { GetTestXlm } from "../components/GetTestXlm";
@@ -57,8 +58,19 @@ export default function NewRunPage() {
   const navigate = useNavigate();
   const wallet = useWallet();
   const [draft] = useState(readDraft);
+  // Someone's request link: one more winner, after whatever was typed here before.
+  const [asked, setAsked] = useState(() => parseRequest(window.location.hash));
   const [name, setName] = useState(draft?.name ?? "");
-  const [rows, setRows] = useState<Row[]>(() => draft?.rows.map((r) => ({ ...blank(), ...r })) ?? [blank()]);
+  const [rows, setRows] = useState<Row[]>(() => {
+    const typed = draft?.rows.map((r) => ({ ...blank(), ...r })) ?? [];
+    if (!asked || typed.length >= MAX_WINNERS) return typed.length > 0 ? typed : [blank()];
+    const { label, usd, address } = asked.request;
+    return [...typed.filter((r) => !untouched(r)), { ...blank(), label, usd, address }];
+  });
+  // The rows hold it from here on, so a reload must not add it again.
+  useEffect(() => {
+    if (window.location.hash) window.history.replaceState(window.history.state, "", window.location.pathname);
+  }, []);
   // A field shows its problem once it has been left, or after Save was pressed.
   const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
   const [showAll, setShowAll] = useState(false);
@@ -259,6 +271,14 @@ export default function NewRunPage() {
       {savedEarlier !== null ? (
         <Notice tone="accent" title={`Run #${savedEarlier} was saved`} action={<Link to={`/run/${savedEarlier}/check`} className="btn">Open run #{savedEarlier.toString()}</Link>}>
           You signed it before this page was reloaded, or in another tab. If it has claim links you didn't copy, make new ones there before you pay.
+        </Notice>
+      ) : null}
+
+      {asked ? (
+        <Notice tone="accent" title={asked.request.label ? `${asked.request.label} asks to be paid` : "Someone asks to be paid"} action={<button type="button" className="btn" onClick={() => setAsked(null)}>Got it</button>}>
+          {asked.request.note ? <p>Their note: “{asked.request.note}”</p> : null}
+          <p>Their winner row is filled in below{draft ? ", after the list you had started" : ""}. Anyone can make such a link, so check that you owe this prize and that the address is theirs.</p>
+          {asked.left.length > 0 ? <p className="caution">The link had something wrong with {asked.left.join(" and ")}, so that was left empty. Ask them for it.</p> : null}
         </Notice>
       ) : null}
 

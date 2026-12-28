@@ -255,7 +255,8 @@ details > summary + * { margin-top: var(--s3); }
 .hero h1 { font-family: var(--display); font-weight: 500; font-size: 86px; line-height: 1.06; letter-spacing: -0.035em; text-wrap: wrap; max-width: 7.2em; }
 .hero-text > * + * { margin-top: var(--s5); }
 .hero-text .lead { max-width: 27em; }
-.hero-text .row + .small { margin-top: var(--s4); max-width: 24em; }
+.hero-text .row ~ p { margin-top: var(--s4); }
+.hero-text .row ~ .small { margin-top: var(--s2); max-width: 24em; }
 
 /* One width decides the drawing; the paper stands in its mouth, with its foot below the front rim. */
 .purse-open { --w: 640px; position: relative; width: var(--w); margin: 0 calc((540px - var(--w)) / 2); padding-bottom: calc(var(--w) * 0.41); }

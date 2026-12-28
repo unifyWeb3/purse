@@ -54576,7 +54576,7 @@ var FeeTooHighError = class extends Error {
     this.name = "FeeTooHighError";
   }
 };
-var MAX_PAYMENT_FEE = 250000000n;
+var MAX_TIGHT_FEE = 250000000n;
 var MAX_FEE = 1000000000n;
 function assertExpectedAuthorization(transactionXdr, expected) {
   const tx = TransactionBuilder.fromXDR(transactionXdr, expected.networkPassphrase);
@@ -54587,7 +54587,13 @@ function assertExpectedAuthorization(transactionXdr, expected) {
   if (auth.length !== 1) throw new UnexpectedAuthorizationError(`${auth.length} authorizations instead of one`);
   const root = buildInvocationTree(auth[0].rootInvocation);
   if (root.type !== "execute" || root.args.source !== expected.contractId) throw new UnexpectedAuthorizationError("a call to another contract");
-  if (BigInt(tx.fee) > (root.args.function === "pay_run" ? MAX_PAYMENT_FEE : MAX_FEE)) throw new FeeTooHighError(BigInt(tx.fee));
+  const tight = root.args.function === "pay_run" || root.args.function === "claim";
+  if (BigInt(tx.fee) > (tight ? MAX_TIGHT_FEE : MAX_FEE)) throw new FeeTooHighError(BigInt(tx.fee));
+  if (expected.claim !== void 0 !== (root.args.function === "claim")) throw new UnexpectedAuthorizationError(`a call to ${String(root.args.function)}`);
+  if (expected.claim) {
+    const [runId, entryIndex, destination] = root.args.args ?? [];
+    if (runId !== expected.claim.runId || entryIndex !== expected.claim.entryIndex || destination !== expected.organizer) throw new UnexpectedAuthorizationError("a claim for another prize or another wallet");
+  }
   if (root.invocations.length === 0) return;
   const [transfer, ...more] = root.invocations;
   const [from, to, amount] = transfer.args.args ?? [];
@@ -55017,6 +55023,7 @@ async function retryRead(step, delaysMs = [400, 1e3, 2500]) {
   }
   return step();
 }
+var claimCall = (gen, p) => gen.claim({ run_id: BigInt(p.runId), entry_index: p.entryIndex, destination: p.destination, signature: Buffer5.from(p.signature) }, { fee: MAX_INCLUSION_FEE_STROOPS });
 var PurseClient = class {
   contractId;
   config;
@@ -55059,7 +55066,7 @@ var PurseClient = class {
     if (contractId === this.contractId) return this.gen;
     return new Client2({ contractId, rpcUrl: this.config.rpcUrl, networkPassphrase: this.config.networkPassphrase });
   }
-  genForSigner(publicKey, runId, payment2) {
+  genForSigner(publicKey, runId, expect) {
     if (!this.options.signTransaction) {
       throw new Error("PurseClient: signTransaction option is required for signing methods");
     }
@@ -55069,7 +55076,7 @@ var PurseClient = class {
         organizer: publicKey,
         xlmSac: this.config.xlmSac,
         networkPassphrase: this.config.networkPassphrase,
-        ...payment2
+        ...expect
       });
       const res = await this.options.signTransaction(xdr2, {
         address: signOpts?.address ?? publicKey,
@@ -55106,8 +55113,8 @@ var PurseClient = class {
    * certainly did not apply is rebuilt and sent again, up to three tries in all. An
    * unknown outcome (a timeout) is never sent again.
    */
-  async submit(publicKey, call, runId, payment2 = {}) {
-    const gen = this.genForSigner(publicKey, runId, payment2);
+  async submit(publicKey, call, runId, expect = {}) {
+    const gen = this.genForSigner(publicKey, runId, expect);
     const tries = this.resendRejected ? 3 : 1;
     for (let attempt = 1; ; attempt++) {
       const tx = await retryRead(() => call(gen));
@@ -55174,27 +55181,27 @@ var PurseClient = class {
     return { stroops: toBigInt(result, "reclaimed stroops"), txHash };
   }
   /**
-   * Submit a claim. The transaction
-   * source/signer is `source` (or the client's `publicKey`), while the claim
-   * destination's own authorization must still be satisfied (e.g. by the
-   * smart-account kit in the browser). Useful for tests where destination is
-   * the signing G-account.
+   * Claim a prize into a wallet its owner already has. The wallet is both the destination and the
+   * transaction's source, so one signature covers the contract's check and the network fee.
+   * (A winner without a wallet claims with a passkey, through Smart Account Kit and the relayer.)
    */
   async claim(params) {
-    const source = params.source ?? this.options.publicKey;
-    if (!source) throw new Error("PurseClient.claim: source (or publicKey option) is required");
-    const signature = typeof params.signature === "string" ? hexToBytes2(params.signature, 64) : params.signature;
-    const { result, txHash } = await this.submit(
-      source,
-      (gen) => gen.claim({
-        run_id: BigInt(params.runId),
-        entry_index: Number(params.entryIndex),
-        destination: params.destination,
-        signature: Buffer5.from(signature)
-      }),
-      BigInt(params.runId)
-    );
+    const { result, txHash } = await this.submit(params.destination, (gen) => claimCall(gen, params), BigInt(params.runId), {
+      claim: { runId: BigInt(params.runId), entryIndex: params.entryIndex }
+    });
     return { stroops: toBigInt(result, "claimed stroops"), txHash };
+  }
+  /** The most a claim into this wallet can cost, in stroops. Simulates it, so a claim that can't work fails here. */
+  async claimFee(params) {
+    const gen = new Client2({
+      contractId: this.contractFor(BigInt(params.runId)),
+      rpcUrl: this.config.rpcUrl,
+      networkPassphrase: this.config.networkPassphrase,
+      publicKey: params.destination
+    });
+    const tx = await retryRead(() => claimCall(gen, params));
+    void tx.result;
+    return BigInt(tx.built.fee);
   }
   /**
    * Organizer-only: replace the destination of a Pending entry (for example a
@@ -55287,6 +55294,45 @@ function underlyingAccount(destination) {
       return destination.address;
     default:
       return null;
+  }
+}
+
+// src/lib/addressReply.ts
+var ADDRESS_MESSAGE_PREFIX = "purse-address-v1";
+function addressMessage(runId, entryIndex, address) {
+  if (!Number.isInteger(entryIndex) || entryIndex < 0 || entryIndex > 4294967295) throw new RangeError("entry index out of range");
+  const text = new TextEncoder();
+  const head = text.encode(ADDRESS_MESSAGE_PREFIX + contractForRun(runId).contractId);
+  const tail = text.encode(address);
+  const message = new Uint8Array(head.length + 12 + tail.length);
+  const view = new DataView(message.buffer);
+  message.set(head);
+  view.setBigUint64(head.length, runId);
+  view.setUint32(head.length + 8, entryIndex);
+  message.set(tail, head.length + 12);
+  return message;
+}
+function parseReply(fragment) {
+  const [address, hex, ...rest] = fragment.replace(/^#/, "").split(".");
+  if (rest.length > 0 || !/^[0-9a-f]{128}$/.test(hex ?? "")) return null;
+  const parsed = parseAddressInput(address);
+  return parsed.ok ? { address, destination: parsed.destination, signature: hexToBytes2(hex) } : null;
+}
+var sameAddress = (a, b) => a.kind === "wallet" ? b.kind === "wallet" && a.address === b.address : a.kind === "muxed" && b.kind === "muxed" && a.address === b.address && a.id === b.id;
+function judgeReply(run, entryIndex, reply) {
+  const entry = run.entries[entryIndex];
+  if (!entry) return "no-prize";
+  if (sameAddress(entry.destination, reply.destination)) return entry.status === "pending" ? "done" : "too-late";
+  if (entry.status !== "pending") return "too-late";
+  if (entry.destination.kind !== "claim") return "has-address";
+  return signedByClaimKey(run.id, entryIndex, reply, entry.destination.pubkeyHex) ? "ok" : "not-signed";
+}
+function signedByClaimKey(runId, entryIndex, reply, claimPubkeyHex) {
+  try {
+    const key = Keypair.fromPublicKey(StrKey.encodeEd25519PublicKey(Buffer.from(hexToBytes2(claimPubkeyHex, 32))));
+    return key.verify(Buffer.from(addressMessage(runId, entryIndex, reply.address)), Buffer.from(reply.signature));
+  } catch {
+    return false;
   }
 }
 
@@ -56796,9 +56842,14 @@ async function fixAction(ops, body) {
   if ("response" in loaded) return loaded.response;
   const entry = loaded.run.entries[idx];
   if (!entry || entry.status !== "pending") return json(409, { error: "entry_not_pending" });
-  const current = await ops.check(entry.destination, { label: entry.label, deadline: entry.deadline });
-  if (current.status === "error") return json(502, { error: "upstream_error" });
-  if (current.status !== "blocked") return json(409, { error: "entry_not_blocked" });
+  if (body.proof !== void 0) {
+    const reply = typeof body.proof === "string" ? parseReply(`${address}.${body.proof}`) : null;
+    if (!reply || judgeReply(loaded.run, idx, reply) !== "ok") return json(403, { error: "reply_not_valid" });
+  } else {
+    const current = await ops.check(entry.destination, { label: entry.label, deadline: entry.deadline });
+    if (current.status === "error") return json(502, { error: "upstream_error" });
+    if (current.status !== "blocked") return json(409, { error: "entry_not_blocked" });
+  }
   const next = await ops.check(parsed.destination, { label: entry.label, deadline: 0 });
   if (next.status === "error") return json(502, { error: "upstream_error" });
   if (next.status !== "ready") return json(422, { error: "address_not_ready" });
