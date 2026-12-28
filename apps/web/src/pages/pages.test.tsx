@@ -14,6 +14,7 @@ import { demoDraft } from "../lib/demoStart";
 import { CheckView } from "./Check";
 import { ClaimView } from "./Claim";
 import { PayView } from "./Pay";
+import ProofPage from "./Proof";
 import { Receipt } from "./Receipt";
 import { ReplyView } from "./Reply";
 
@@ -210,5 +211,20 @@ describe("a winner's reply, as the organizer sees it", () => {
       expect(said).toMatch(says);
       expect(said).not.toMatch(/approve/i);
     }
+  });
+});
+
+describe("the proof page", () => {
+  const html = renderToStaticMarkup(<MemoryRouter><ProofPage /></MemoryRouter>);
+
+  it("links every transaction in deployments/testnet.json, and no other", () => {
+    const linked = [...html.matchAll(/\/tx\/([0-9a-f]{64})/g)].map((m) => m[1]);
+    const listed = JSON.stringify(deployment).replace(/"wasmHash":"[0-9a-f]{64}"/g, "").match(/"[0-9a-f]{64}"/g)!.map((h) => h.slice(1, -1));
+    expect(new Set(linked)).toEqual(new Set(listed));
+  });
+
+  it("claims nothing before something was tried", () => {
+    expect(html.match(/Not tried yet\./g)).toHaveLength(5);
+    expect(html).not.toMatch(/Stopped|were stopped/);
   });
 });

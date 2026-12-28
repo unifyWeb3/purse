@@ -465,6 +465,14 @@ export class TransactionFailedError extends Error {
   }
 }
 
+/** The contract itself stopped a call. The network answered; this isn't a connection problem. */
+export class ContractRefusedError extends Error {
+  constructor(readonly detail: string) {
+    super("The contract stopped this call");
+    this.name = "ContractRefusedError";
+  }
+}
+
 /**
  * True only when a transaction certainly had no effect: it failed on-chain (for
  * example a price moved between simulation and execution), or the network refused
@@ -712,15 +720,26 @@ export class PurseClient {
 
   /** The most a claim into this wallet can cost, in stroops. Simulates it, so a claim that can't work fails here. */
   async claimFee(params: ClaimParams): Promise<bigint> {
-    const gen: any = new GeneratedClient({
-      contractId: this.contractFor(BigInt(params.runId)),
-      rpcUrl: this.config.rpcUrl,
-      networkPassphrase: this.config.networkPassphrase,
-      publicKey: params.destination,
-    } as any);
-    const tx: any = await retryRead(() => claimCall(gen, params));
-    void tx.result; // throws when the contract would turn the claim down
+    const tx = await this.simulate(params.runId, params.destination, (gen) => claimCall(gen, params));
     return BigInt(tx.built.fee);
+  }
+
+  /** What the contract would answer to this claim right now. Signs and sends nothing. */
+  async tryClaim(params: ClaimParams): Promise<bigint> {
+    return toBigInt((await this.simulate(params.runId, params.destination, (gen) => claimCall(gen, params))).result, "claimed stroops");
+  }
+
+  /** What the contract would answer to this payment right now. Signs and sends nothing. */
+  async tryPay(params: { organizer: string; runId: bigint; entryIndices: number[] }): Promise<PayOutcome> {
+    return normalizePayOutcome((await this.simulate(params.runId, params.organizer, (gen) => gen.pay_run({ run_id: params.runId, entry_indices: params.entryIndices }))).result);
+  }
+
+  /** Run a call on the network without sending it. Throws ContractRefusedError when the contract stops it. */
+  private async simulate(runId: bigint, publicKey: string, call: (gen: any) => Promise<any>): Promise<any> {
+    const gen = new GeneratedClient({ contractId: this.contractFor(runId), rpcUrl: this.config.rpcUrl, networkPassphrase: this.config.networkPassphrase, publicKey } as any);
+    const tx = await retryRead(() => call(gen));
+    if (tx.simulation && rpc.Api.isSimulationError(tx.simulation)) throw new ContractRefusedError(tx.simulation.error);
+    return tx;
   }
 
   /**

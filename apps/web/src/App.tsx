@@ -8,6 +8,7 @@ import DemoPage from "./pages/Demo";
 import Landing from "./pages/Landing";
 import NewRunPage from "./pages/NewRun";
 import PayPage from "./pages/Pay";
+import ProofPage from "./pages/Proof";
 import ReceiptPage from "./pages/Receipt";
 import ReceivePage from "./pages/Receive";
 import ReplyPage from "./pages/Reply";
@@ -39,6 +40,7 @@ export default function App() {
         <Route path="/r/:runId" element={<ReceiptPage />} />
         <Route path="/run/:runId/check" element={<CheckPage />} />
         <Route path="/run/:runId/pay" element={<PayPage />} />
+        <Route path="/proof" element={<ProofPage />} />
         <Route path="/receive" element={<ReceivePage />} />
         <Route path="/reply/:runId/:entryIndex" element={<ReplyPage />} />
         <Route path="/c/:runId/:entryIndex" element={<ClaimPage />} />

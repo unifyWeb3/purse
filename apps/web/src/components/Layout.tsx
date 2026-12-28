@@ -34,11 +34,12 @@ export function Layout() {
   const winner = pathname.startsWith("/c/");
   const example = deployment.demoRunId ? `/r/${deployment.demoRunId}` : null;
   // The pages of a payout (/run/...) belong to "Pay winners".
-  const links = [
+  const links: { to: string; text: string; current: boolean; /** How it leaves a narrow screen; the footer has it then. */ narrow?: string }[] = [
     { to: "/new", text: "Pay winners", current: pathname === "/new" || pathname.startsWith("/run/") },
     { to: "/receive", text: "Receive", current: pathname === "/receive" },
     { to: "/address", text: "Address check", current: pathname === "/address" },
-    ...(example ? [{ to: example, text: "Example receipt", current: pathname === example, wideOnly: true }] : []),
+    { to: "/proof", text: "Proof", current: pathname === "/proof", narrow: "nav-proof" },
+    ...(example ? [{ to: example, text: "Example receipt", current: pathname === example, narrow: "nav-wide" }] : []),
   ];
   return (
     <>
@@ -52,7 +53,7 @@ export function Layout() {
           {winner ? null : (
             <nav className="nav" aria-label="Main">
               {links.map((l) => (
-                <Link key={l.to} to={l.to} className={l.wideOnly ? "nav-wide" : undefined} aria-current={l.current ? "page" : undefined}>{l.text}</Link>
+                <Link key={l.to} to={l.to} className={l.narrow} aria-current={l.current ? "page" : undefined}>{l.text}</Link>
               ))}
             </nav>
           )}
@@ -64,6 +65,7 @@ export function Layout() {
       <footer className="footer">
         <div className="wrap">
           <span>Stellar testnet only. No real money.</span>
+          {winner ? null : <Link to="/proof">Proof</Link>}
           {example ? <Link to={example} className="foot-example">Example receipt</Link> : null}
           <span>Contract <ContractLink id={deployedContractId()} /></span>
           <a href="/licenses.txt">Licences</a>

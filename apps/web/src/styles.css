@@ -317,6 +317,15 @@ details > summary + * { margin-top: var(--s3); }
 .claim-below { margin-top: var(--s6); }
 .wide { width: 100%; }
 
+/* Proof: each cheat with its honest twin, what happened, and who stops it. */
+.cheats { display: grid; gap: var(--s4); }
+.cheat { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--s4) var(--s6); }
+.cheat-result { background: var(--wash); border-radius: var(--radius); padding: var(--s4); min-height: 172px; }
+.outcome { display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 2px var(--s3); }
+.cheat-why { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: var(--s3); display: grid; gap: 4px; }
+.panel ul:not(.plain-list) { padding-left: 20px; display: grid; gap: 6px; }
+.tx-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: var(--s5); }
+
 /* Winner's side: choices, facts before a signature, money in. */
 .stack-xl > * + * { margin-top: var(--s8); }
 .grow { flex: 1; min-width: 0; }
@@ -358,6 +367,8 @@ details > summary + * { margin-top: var(--s3); }
   .refuse-art { margin: -24px 0 0 -108px; }
 }
 @media (max-width: 860px) {
+  .cheat { grid-template-columns: minmax(0, 1fr); }
+  .cheat-result { min-height: 0; }
   .receive-hero, .receive-grid { grid-template-columns: minmax(0, 1fr); }
   .receive-art { display: none; }
   .steps.three { grid-template-columns: minmax(0, 1fr); }
@@ -375,6 +386,7 @@ details > summary + * { margin-top: var(--s3); }
   .builder-row + .builder-row .remove { margin-top: 0; }
 }
 @media (max-width: 600px) {
+  .outcome { grid-template-columns: minmax(0, 1fr); }
   .wrap { padding: 0 var(--s4); }
   main { padding-top: var(--s5); }
   .landing > * + * { margin-top: 72px; }
@@ -457,10 +469,11 @@ details > summary:active { color: var(--green); }
 .foot-example { display: none; }
 @media (max-width: 760px) {
   .topbar .wrap { flex-wrap: wrap; min-height: 56px; row-gap: 0; }
-  .nav { flex: 1 0 100%; order: 3; gap: 0 var(--s4); font-size: 15px; }
+  .nav { flex: 1 0 100%; order: 3; justify-content: space-between; max-width: 400px; gap: 0 var(--s2); font-size: 15px; }
   .nav-wide { display: none !important; }
   .foot-example { display: inline-flex; }
 }
+@media (max-width: 350px) { .nav-proof { display: none !important; } }
 
 /* ---- Pay winners: the list on the left, a summary that stays in view on the right ---- */
 .pay-grid > * + * { margin-top: var(--s6); }
