@@ -93,9 +93,12 @@ export function CheckView({ run, reload, saving }: { run: Run; reload: () => voi
             {saving ? (
               <Chip tone="muted" busy>{saving === "slow" ? "Still saving. The network is slower than usual" : "Saving this run on Stellar, a few seconds"}</Chip>
             ) : sum.ready.length > 0 && sum.checking.length === 0 ? (
-              <Link to={`/run/${id}/pay`} className="btn primary">
-                Pay {pluralize(sum.ready.length, "winner")}, {formatUsdCents(sum.readyCents)}
-              </Link>
+              <span className="row">
+                <Link to={`/run/${id}/fund`} className="small">Add funds first</Link>
+                <Link to={`/run/${id}/pay`} className="btn primary">
+                  Pay {pluralize(sum.ready.length, "winner")}, {formatUsdCents(sum.readyCents)}
+                </Link>
+              </span>
             ) : null}
           </div>
         </section>

@@ -35,6 +35,7 @@ function TableRows({ rows, tall }: { rows: number; tall?: boolean }) {
           <Skeleton width="30%" height={16} className="wide-only" />
         </div>
       ))}
+      {tall ? <div className="skel-foot"><Skeleton width={90} height={20} /><Skeleton width={120} height={20} /></div> : null}
     </div>
   );
 }

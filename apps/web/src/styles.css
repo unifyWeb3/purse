@@ -117,7 +117,6 @@ p.caution { font-size: 16px; line-height: 24px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font: 600 28px/32px var(--display); letter-spacing: -0.02em; text-decoration: none; }
 .brand svg { width: 30px; height: 30px; }
 .spacer { flex: 1; }
-.actions { display: flex; gap: var(--s5); align-items: center; font-weight: 600; white-space: nowrap; }
 
 /* Buttons. Ink means "act here"; there is one primary button per screen. */
 .btn {
@@ -153,7 +152,6 @@ p > .btn.link { display: inline; min-height: 0; line-height: inherit; }
 .rule { border-top: 1px solid var(--line); }
 .slip { position: relative; border: 1px solid var(--ink); border-radius: 2px; padding: calc(var(--s5) + 14px) var(--s5) var(--s5); }
 .slip::before { content: ""; position: absolute; inset: 5px 6px auto; height: 14px; background: var(--iris); -webkit-mask: url("./art/ribbon.svg") repeat-x 50% 0 / 60px 14px; mask: url("./art/ribbon.svg") repeat-x 50% 0 / 60px 14px; }
-.slip-narrow { max-width: 520px; }
 .slip-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--s4); }
 .slip-head > :first-child { min-width: 0; }
 .slip-head .seal { flex: none; }
@@ -310,7 +308,9 @@ details > summary + * { margin-top: var(--s3); }
 
 /* Claim: the purse is shut until the prize is claimed. */
 .claim .claim-head { display: flow-root; margin-bottom: var(--s4); }
-.claim-head img { float: right; width: 168px; height: 140px; margin: -52px -8px 0 var(--s3); }
+.claim-purse { position: relative; display: block; width: 168px; aspect-ratio: 168 / 140; }
+.claim-purse img { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity 200ms var(--ease); }
+.claim-head .claim-purse { float: right; height: 140px; margin: -52px -8px 0 var(--s3); }
 .claim .slip { padding-top: 40px; }
 .claim-wrap { max-width: 520px; margin: 0 auto; }
 .claim-amount { font: 500 64px/68px var(--display); letter-spacing: -0.03em; overflow-wrap: anywhere; }
@@ -348,6 +348,8 @@ details > summary + * { margin-top: var(--s3); }
 .money-list > li > :first-child { min-width: 0; overflow-wrap: anywhere; }
 .money-list .amount { display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
 .money-list .in { white-space: nowrap; }
+.proof-line { margin-top: var(--s4); }
+.money-list > li.arrive { animation: settle 240ms var(--ease) both; }
 .receive-hero { display: grid; grid-template-columns: minmax(0, 1fr) 460px; gap: var(--s6); align-items: center; }
 .receive-art { width: 600px; height: 400px; margin: -56px 0 -56px -92px; max-width: none; }
 .receive-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s5); align-items: start; }
@@ -392,7 +394,6 @@ details > summary + * { margin-top: var(--s3); }
   .landing > * + * { margin-top: 72px; }
   .hero h1 { font-size: clamp(44px, 14.4vw, 56px); }
   .topbar .wrap { gap: var(--s2); }
-  .actions .btn { padding: 9px 14px; }
   .big, .h1 { font-size: 30px; line-height: 34px; }
   .proof-text { padding: var(--s5) var(--s4); }
   .purse-open { --w: clamp(470px, 150vw, 600px); }
@@ -519,35 +520,36 @@ html:has(.pay-page) { scroll-padding-bottom: 128px; }
 .skel-figures.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 600px) { .skel-figures { grid-template-columns: minmax(0, 1fr); } .skel-figures.two { grid-template-columns: repeat(2, minmax(0, 1fr)); } .skel-row { min-height: 150px; } .skel-table.tall .skel-row { min-height: 270px; } .skel-table.tall .skel-head { display: none; } .skel-phone-pad { display: block; height: 150px; } }
 @media (min-width: 601px) { .skel-table.tall .skel-row { min-height: 96px; } .skel-phone-pad { display: none; } }
+/* The total row under the table: on a phone it is part of the cards. */
+.skel-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); min-height: 59px; border-top: 1px solid var(--ink); }
+@media (max-width: 600px) { .skel-foot { display: none; } }
 
 /* ---- Address check ---- */
 .address-page > div > p { max-width: 60ch; }
 .answer { min-height: 200px; }
 .answer-panel .panel-body > .lead { font-weight: 600; }
 
-/* ---- Front page: one prize, two sides ---- */
-.sides > * + * { margin-top: var(--s5); }
-.sides-switch { display: inline-flex; border: 1px solid var(--ink); border-radius: var(--radius); overflow: hidden; }
-.sides-tab { font: inherit; font-weight: 600; color: var(--ink); background: var(--sheet); border: 0; padding: 9px 24px; min-height: 44px; cursor: pointer; transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease); }
-.sides-tab + .sides-tab { border-left: 1px solid var(--ink); }
-.sides-tab:hover { background: var(--wash); }
-.sides-tab:active { background: #dfe7dd; }
-.sides-tab[aria-selected="true"] { background: var(--ink); color: #fff; }
-.sides-tab:focus-visible { outline-offset: -5px; outline-color: #fff; }
-.sides-tab[aria-selected="false"]:focus-visible { outline-color: var(--ink); }
-.sides-stage { display: grid; }
-.sides-panel { grid-area: 1 / 1; min-width: 0; opacity: 0; transform: translateY(6px); visibility: hidden; transition: opacity var(--slow) var(--ease), transform var(--slow) var(--ease), visibility 0s linear var(--slow); }
-.sides-panel[data-on="true"] { opacity: 1; transform: none; visibility: visible; transition-delay: 0s; }
-.side { height: 100%; }
-.side:not(.slip) { background: var(--sheet); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--s5); }
-.side.slip { padding-top: calc(var(--s5) + 14px); }
-.side-cols { display: grid; gap: var(--s5); }
-@media (min-width: 900px) { .side-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s6); } }
-.side-list > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--s4); padding: var(--s2) 0; border-bottom: 1px solid var(--line); }
-.side-list > li > :nth-child(3) { grid-column: 1 / -1; }
-.side-list > li.mine { border-bottom-color: var(--ink); }
-.side-list > li.mine > :first-child { font-weight: 700; }
-.sides-stage .claim-amount { font-size: 56px; line-height: 60px; }
+/* ---- Front page: one prize, two sides. The figures in the middle of the slip stay still while the sides flip ---- */
+.sides-grid { display: grid; gap: var(--s6); align-items: center; }
+@media (min-width: 860px) { .sides-grid { grid-template-columns: minmax(0, 1fr) 480px; gap: var(--s8); } }
+.sides-switch { position: relative; display: inline-grid; grid-template-columns: 1fr 1fr; width: 280px; max-width: 100%; border: 1px solid var(--ink); border-radius: var(--radius); background: var(--sheet); padding: 3px; }
+.sides-thumb { position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 3px); border-radius: 4px; background: var(--ink); transition: transform var(--fast) var(--ease), background-color var(--fast) var(--ease); }
+.sides-switch[data-side="winner"] .sides-thumb { transform: translateX(100%); }
+.sides-switch:has(.sides-tab[aria-selected="true"]:active) .sides-thumb { background: #0a1712; }
+.sides-tab { position: relative; font: inherit; font-weight: 600; color: var(--ink); background: transparent; border: 0; border-radius: 4px; padding: 0 var(--s4); min-height: 44px; cursor: pointer; transition: color var(--fast) var(--ease), background-color var(--fast) var(--ease); }
+.sides-tab[aria-selected="true"] { color: #fff; }
+.sides-tab[aria-selected="false"]:hover { background: var(--wash); }
+.sides-tab[aria-selected="false"]:active { background: #dfe7dd; }
+.sides-tab:focus-visible { outline-offset: 1px; }
+.sides-does, .sides-stage { display: grid; }
+.sides-part { grid-area: 1 / 1; min-width: 0; opacity: 0; transform: translateY(6px); visibility: hidden; transition: opacity var(--fast) var(--ease), transform var(--fast) var(--ease), visibility 0s linear var(--fast); }
+.sides-part[data-on="true"] { opacity: 1; transform: none; visibility: visible; transition-delay: 0s; transition-duration: 240ms; }
+.sides-slip { max-width: 480px; width: 100%; justify-self: center; }
+.sides-slip > * + * { margin-top: var(--s4); }
+.sides-core { padding: var(--s3) 0; border-block: 1px solid var(--line); }
+.sides-core .claim-amount { font-size: 64px; line-height: 68px; }
+.side-next { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: var(--s4); align-items: center; }
+.side-next .claim-purse { width: 112px; }
 
 /* ---- Receipt: the total paid is what the eye lands on ---- */
 .receipt-total { margin: var(--s4) 0 var(--s3); }
@@ -565,6 +567,21 @@ html:has(.pay-page) { scroll-padding-bottom: 128px; }
 @keyframes line-up { from { transform: translateY(60%); } }
 .js-motion .reveal { transition: opacity 800ms var(--out), transform 800ms var(--out); transition-delay: calc(var(--i, 0) * 80ms); }
 .js-motion .reveal:not(.in) { opacity: 0; transform: translateY(22px); }
+
+/* ---- After a payment: what to do next, as a short numbered list ---- */
+.next-steps { list-style: none; padding: 0; counter-reset: step; }
+.next-steps > li { counter-increment: step; position: relative; padding: 0 0 var(--s5) 44px; }
+.next-steps > li + li { padding-top: var(--s5); border-top: 1px solid var(--line); }
+.next-steps > li:last-child { padding-bottom: 0; }
+.next-steps > li::before { content: counter(step); position: absolute; left: 0; top: 2px; width: 28px; height: 28px; border: 1px solid var(--ink); border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; font-weight: 600; }
+.next-steps > li + li::before { top: calc(var(--s5) + 2px); }
+.next-steps .h3 { margin-bottom: 2px; }
+.next-steps .row { margin-top: var(--s3); }
+.next-steps .next-row { margin-top: 0; }
+.next-row { padding: var(--s2) 0; }
+/* The summary's figures keep their room: a value never breaks after its number. */
+.pay-summary .summary-list dt { flex: 1 1 0; min-width: 0; }
+.pay-summary .summary-list dd:not(:has(.mono)) { flex: none; white-space: nowrap; }
 
 /* A receipt prints as a document. */
 @media print {

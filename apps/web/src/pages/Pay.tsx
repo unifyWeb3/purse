@@ -9,7 +9,7 @@ import { RunSlip } from "../components/RunSlip";
 import { NotLive } from "../components/Layout";
 import { BackLink, Chip, CopyButton, DestinationText, Notice, RunSteps, Settle, Skeleton, TxLink, useTitle } from "../components/ui";
 import { ClaimLinkRow, CopyAllLinks } from "../components/ClaimLinkRow";
-import { canFundClaims } from "../lib/claimLinks";
+import { canFundClaims, claimLinkFor } from "../lib/claimLinks";
 import { isDemoRun } from "../lib/demoRuns";
 import { useRate } from "../hooks/data";
 import { useChecks } from "../hooks/useChecks";
@@ -190,7 +190,7 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
   const paidHeading = useRef<HTMLHeadingElement>(null);
   const partPaid = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (lastPaidTx) (done ? paidHeading : partPaid).current?.focus();
+    if (lastPaidTx) paidHeading.current?.focus();
   }, [state, done, lastPaidTx]); // the result appears once the run has been read again
 
   const payment = paymentPhase({ paying, signed, slow: confirming });
@@ -202,31 +202,7 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
   const fixOnly = sum.ready.length === 0 && sum.checking.length === 0 && sum.blocked.length > 0;
   const said = announcement({ phase: payment, round: summary.winners, checking: sum.checking.length, demo: isDemoOrganizer, text: reasonText });
 
-  if (done) {
-    const showHeld = () => document.getElementById("held")?.focus();
-    return (
-      <div className="stack-lg">
-        <div className="row between"><BackLink to="/">Front page</BackLink><span className="muted small">{origin.label}</span></div>
-        <RunSteps current={4} />
-        <div className="stack">
-          <h1 className="big" tabIndex={-1} ref={paidHeading}>{headline.title}</h1>
-          <p>Every winner is paid{held.length > 0 ? " or can claim" : ""}.{lastPaidTx ? <> Payment confirmed: <TxLink hash={lastPaidTx} />.</> : null}</p>
-        </div>
-        <div className="slip-narrow"><RunSlip run={run} /></div>
-        <section className="stack" aria-labelledby="next-h">
-          <h2 id="next-h" className="h3">What to do next</h2>
-          <div className="row">
-            {held.length > 0 ? <button type="button" className="btn primary" onClick={showHeld}>{held.length === 1 ? "Send the claim link" : "Send the claim links"}</button> : null}
-            <Link to={`/r/${id}`} className={held.length > 0 ? "btn" : "btn primary"}>Open receipt</Link>
-            <CopyButton text={() => `${window.location.origin}/r/${id}`} label="Copy receipt link" small={false} />
-          </div>
-        </section>
-        {alreadyPaid ? <AlreadyPaid /> : null}
-        {held.length > 0 ? <HeldPrizes run={run} held={held} /> : null}
-      </div>
-    );
-  }
-
+  const rows = run.entries.filter((e) => e.status === "pending" || justPaid.has(e.index));
   const connectButton = (primary: boolean) => (
     <button type="button" className={primary ? "btn primary" : "btn"} onClick={() => void wallet.connect()} disabled={wallet.busy}>{wallet.busy ? "Connecting…" : "Connect wallet"}</button>
   );
@@ -242,7 +218,144 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
   /** The button to press next. Without a wallet that is connecting; Pay waits beside it. */
   const next = (where: "summary" | "bar") =>
     fixOnly ? fixLink : where === "bar" ? (needWallet ? connectButton(true) : payButton) : <>{needWallet ? connectButton(true) : null}{payButton}</>;
-  const rows = run.entries.filter((e) => e.status === "pending" || justPaid.has(e.index));
+
+  const tablePanel = (
+    <section className="panel" aria-labelledby="s2">
+      <div className="panel-head"><h2 id="s2">Who gets paid</h2></div>
+      <div className="table-wrap">
+        <table aria-label="Payment preview" className="cards-narrow">
+          <thead>
+            <tr><th scope="col">Winner</th><th scope="col" className="num">USD</th><th scope="col" className="num">XLM, about</th><th scope="col">Where it goes</th><th scope="col">Status</th></tr>
+          </thead>
+          <tbody>
+            {rows.map((e) => {
+              const r = results[e.index];
+              const ready = isReady(r);
+              const phase = rowPhase({ entry: e, check: r, inRound: thisRound.some((t) => t.index === e.index), claim: e.destination.kind === "claim", payment });
+              const mark = ROW_LABEL[phase];
+              return (
+                <tr key={e.index}>
+                  <td data-label="Winner" className="lead-cell">{e.label}</td>
+                  <td className="num usd" data-label="USD">{formatUsdCents(e.usdCents)}</td>
+                  <td className="num" data-label="XLM, about">{e.stroops > 0n ? formatXlmRounded(e.stroops) : ready && fresh ? formatXlmRounded(quoteStroops(e.usdCents, fresh.medianPrice)) : <span className="muted">{!ready ? "none" : rate.load.state === "loading" ? "reading…" : "unavailable"}</span>}</td>
+                  <td data-label="Where it goes"><DestinationText entry={e} /></td>
+                  <td data-label="Status"><Chip tone={mark.tone} busy={mark.busy}>{mark.label}</Chip></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {summary.winners > 0 && summary.leftOut.length > 0 ? (
+        <div className="panel-body rule">
+          <p>
+            <strong>Left out: {pluralize(summary.leftOut.length, "winner")}, {formatUsdCents(summary.leftOut.reduce((a, e) => a + e.cents, 0n))}</strong> ({nameList(summary.leftOut)}). They stay unpaid. <Link to={`/run/${id}/check`}>Fix their addresses</Link> and pay them in a later round.
+          </p>
+        </div>
+      ) : null}
+      {summary.later > 0 ? <p className="panel-body rule muted">Winners are paid {MAX_WINNERS_PER_ROUND} at a time. The other {summary.later} come right after this payment, and nobody is paid twice.</p> : null}
+    </section>
+  );
+  const notices = (
+    <>
+    {!isDemoOrganizer && wallet.address === null ? (
+      <p className="hint">This run belongs to a wallet account. Payments are signed in your wallet.{wallet.error ? <span className="err block">{wallet.error}</span> : null}</p>
+    ) : !isDemoOrganizer && wallet.address !== run.organizer ? (
+      <Notice tone="warn" title="This wallet didn't create the run" action={<button type="button" className="btn" onClick={() => void wallet.connect()} disabled={wallet.busy}>Connect another wallet</button>}>Connect the wallet that created this run to pay it.</Notice>
+    ) : null}
+    {confirming ? (
+      <Notice tone="warn" title="Checking whether the payment went through">
+        The network was slow to answer. This page shows the result as soon as it's certain, usually within a few minutes. Don't pay these winners another way in the meantime.
+      </Notice>
+    ) : null}
+    {error ? <Notice tone="bad" title="This payment wasn't completed">{error}</Notice> : null}
+    {topUp || short ? (
+      wallet.address ? <Notice tone="warn" title="The wallet needs more XLM" action={<GetTestXlm address={wallet.address} onFunded={() => { setError(null); setTopUp(false); refreshFunds(); }} />}>The testnet faucet adds 10,000 test XLM at a time. It's free, and it isn't real money.</Notice> : null
+    ) : null}
+
+    </>
+  );
+  const claimsFund = claimsToFund.length > 0 ? (
+    <Notice tone="warn" title={claimsToFund.length === 1 ? "Save the claim link before you pay" : "Save the claim links before you pay"}>
+      {claimsToFund.map((e) => (
+        <ClaimLinkRow key={e.index} run={run} entry={e} onReplaced={() => { setLinksSaved(false); reload(); }} />
+      ))}
+      <CopyAllLinks run={run} entries={claimsToFund} />
+      <label className="check gap-top">
+        <input type="checkbox" checked={linksSaved && linksHere} disabled={!linksHere} onChange={(ev) => setLinksSaved(ev.target.checked)} />
+        <span>I've saved {claimsToFund.length === 1 ? "it" : "them"}. Without the link, the prize stays locked until its deadline.</span>
+      </label>
+    </Notice>
+  ) : null;
+
+  // After a payment the page is about the result, and what to do with it.
+  if (done || lastPaidTx) {
+    const first = held.find((e) => claimLinkFor(run.id, e));
+    const stillUnpaid = waiting.length > 0;
+    return (
+      <div className="stack-lg pay-page">
+        <div className="row between"><BackLink to={done ? "/" : `/run/${id}/check`}>{done ? "Front page" : "Address check"}</BackLink><span className="muted small">{origin.label}</span></div>
+        <div className="stack">
+          <RunSteps current={done ? 4 : 3} />
+          <div>
+            <h1 className="big" tabIndex={-1} ref={paidHeading}>{headline.title}</h1>
+            <p>
+              {done ? <>Every winner is paid{held.length > 0 ? " or can claim" : ""}.</> : <>{pluralize(waiting.length, "winner")} still to be paid.</>}
+              {lastPaidTx ? <> Payment confirmed: <TxLink hash={lastPaidTx} />.</> : null}
+            </p>
+          </div>
+        </div>
+        {alreadyPaid ? <AlreadyPaid /> : null}
+        <div className="pay-grid">
+          <div className="stack-lg pay-main">
+            <section aria-labelledby="next-h" className="stack">
+              <h2 id="next-h" className="h2">What to do next</h2>
+              <ol className="next-steps">
+                {held.length > 0 ? (
+                  <li>
+                    <h3 className="h3">{held.length === 1 ? "Send the claim link" : "Send the claim links"}</h3>
+                    <p className="muted">Whoever opens a link first can claim that prize.</p>
+                    {held.map((e) => (
+                      <div key={e.index} className="row between next-row">
+                        <span>{e.label}, {formatUsdCents(e.usdCents)}</span>
+                        <ClaimLinkActions run={run} entry={e} primary={e === first ? (isDemoOrganizer ? "claim" : "copy") : undefined} />
+                      </div>
+                    ))}
+                  </li>
+                ) : null}
+                <li>
+                  <h3 className="h3">Open the receipt</h3>
+                  <p className="muted">The public page with the rate, the transactions and the seal.</p>
+                  <div className="row">
+                    <Link to={`/r/${id}`} className={first ? "btn" : "btn primary"}>Open receipt</Link>
+                    <CopyButton text={() => `${window.location.origin}/r/${id}`} label="Copy receipt link" small={false} />
+                  </div>
+                </li>
+                {stillUnpaid ? (
+                  <li>
+                    <h3 className="h3">Still to pay</h3>
+                    <p>{headline.rest}</p>
+                    <div className="row">
+                      {sum.ready.length > 0 ? <button type="button" className="btn" disabled={!canPay} onClick={pay} aria-describedby="pay-reason">{payLabel}</button> : null}
+                      {sum.checking.length === 0 && (sum.blocked.length > 0 || sum.errored.length > 0) ? (
+                        <Link to={`/run/${id}/check`} className="btn">{waiting.length === 1 ? `Fix ${waiting[0].label}'s address` : `Fix ${waiting.length} addresses`}</Link>
+                      ) : null}
+                    </div>
+                    {sum.ready.length > 0 || sum.checking.length > 0 ? <p id="pay-reason" className={blocker && !paying ? "caution small" : "hint"}>{reasonText}</p> : null}
+                  </li>
+                ) : null}
+              </ol>
+            </section>
+            {claimsFund}
+            {notices}
+          </div>
+          <aside className="pay-aside" aria-label="The receipt so far"><RunSlip run={run} /></aside>
+        </div>
+        {stillUnpaid ? tablePanel : null}
+        <p role="status" className="sr-only">{done ? "Every winner is paid." : "Payment confirmed."}{headline.rest ? ` ${headline.rest}` : ""}</p>
+      </div>
+    );
+  }
 
   return (
     <div className="stack-lg pay-page">
@@ -278,56 +391,11 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
 
       <div className="pay-grid">
         <div className="stack-lg pay-main">
-          <section className="panel" aria-labelledby="s2">
-            <div className="panel-head"><h2 id="s2">Who gets paid</h2></div>
-            <div className="table-wrap">
-              <table aria-label="Payment preview" className="cards-narrow">
-                <thead>
-                  <tr><th scope="col">Winner</th><th scope="col" className="num">USD</th><th scope="col" className="num">XLM, about</th><th scope="col">Where it goes</th><th scope="col">Status</th></tr>
-                </thead>
-                <tbody>
-                  {rows.map((e) => {
-                    const r = results[e.index];
-                    const ready = isReady(r);
-                    const phase = rowPhase({ entry: e, check: r, inRound: thisRound.some((t) => t.index === e.index), claim: e.destination.kind === "claim", payment });
-                    const mark = ROW_LABEL[phase];
-                    return (
-                      <tr key={e.index}>
-                        <td data-label="Winner" className="lead-cell">{e.label}</td>
-                        <td className="num usd" data-label="USD">{formatUsdCents(e.usdCents)}</td>
-                        <td className="num" data-label="XLM, about">{e.stroops > 0n ? formatXlmRounded(e.stroops) : ready && fresh ? formatXlmRounded(quoteStroops(e.usdCents, fresh.medianPrice)) : <span className="muted">{!ready ? "none" : rate.load.state === "loading" ? "reading…" : "unavailable"}</span>}</td>
-                        <td data-label="Where it goes"><DestinationText entry={e} /></td>
-                        <td data-label="Status"><Chip tone={mark.tone} busy={mark.busy}>{mark.label}</Chip></td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-            {summary.winners > 0 && summary.leftOut.length > 0 ? (
-              <div className="panel-body rule">
-                <p>
-                  <strong>Left out: {pluralize(summary.leftOut.length, "winner")}, {formatUsdCents(summary.leftOut.reduce((a, e) => a + e.cents, 0n))}</strong> ({nameList(summary.leftOut)}). They stay unpaid. <Link to={`/run/${id}/check`}>Fix their addresses</Link> and pay them in a later round.
-                </p>
-              </div>
-            ) : null}
-            {summary.later > 0 ? <p className="panel-body rule muted">Winners are paid {MAX_WINNERS_PER_ROUND} at a time. The other {summary.later} come right after this payment, and nobody is paid twice.</p> : null}
-          </section>
+          {tablePanel}
 
           {summary.winners > 0 || sum.checking.length > 0 ? <section className="panel" aria-label="The rate"><div className="panel-body"><LiveRate rate={rate} paying={paying} /></div></section> : null}
 
-          {claimsToFund.length > 0 ? (
-            <Notice tone="warn" title={claimsToFund.length === 1 ? "Save the claim link before you pay" : "Save the claim links before you pay"}>
-              {claimsToFund.map((e) => (
-                <ClaimLinkRow key={e.index} run={run} entry={e} onReplaced={() => { setLinksSaved(false); reload(); }} />
-              ))}
-              <CopyAllLinks run={run} entries={claimsToFund} />
-              <label className="check gap-top">
-                <input type="checkbox" checked={linksSaved && linksHere} disabled={!linksHere} onChange={(ev) => setLinksSaved(ev.target.checked)} />
-                <span>I've saved {claimsToFund.length === 1 ? "it" : "them"}. Without the link, the prize stays locked until its deadline.</span>
-              </label>
-            </Notice>
-          ) : null}
+          {claimsFund}
         </div>
 
         <aside className="pay-aside" ref={summaryEl} aria-labelledby="pay-sum-h">
@@ -353,23 +421,10 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
                 <p className="muted">{sum.checking.length > 0 ? "Checking the addresses first." : "Nobody is ready to be paid yet."}</p>
               )}
 
-              {!isDemoOrganizer && wallet.address === null ? (
-                <p className="hint">This run belongs to a wallet account. Payments are signed in your wallet.{wallet.error ? <span className="err block">{wallet.error}</span> : null}</p>
-              ) : !isDemoOrganizer && wallet.address !== run.organizer ? (
-                <Notice tone="warn" title="This wallet didn't create the run" action={<button type="button" className="btn" onClick={() => void wallet.connect()} disabled={wallet.busy}>Connect another wallet</button>}>Connect the wallet that created this run to pay it.</Notice>
-              ) : null}
-              {confirming ? (
-                <Notice tone="warn" title="Checking whether the payment went through">
-                  The network was slow to answer. This page shows the result as soon as it's certain, usually within a few minutes. Don't pay these winners another way in the meantime.
-                </Notice>
-              ) : null}
-              {error ? <Notice tone="bad" title="This payment wasn't completed">{error}</Notice> : null}
-              {topUp || short ? (
-                wallet.address ? <Notice tone="warn" title="The wallet needs more XLM" action={<GetTestXlm address={wallet.address} onFunded={() => { setError(null); setTopUp(false); refreshFunds(); }} />}>The testnet faucet adds 10,000 test XLM at a time. It's free, and it isn't real money.</Notice> : null
-              ) : null}
+              {notices}
 
               <div className="pay-actions">{next("summary")}</div>
-              <p id="pay-reason" className={blocker && !paying ? "caution" : "hint"}>{reasonText}</p>
+              <p id="pay-reason" className={blocker && !paying ? "caution" : "hint"}>{reasonText}{short && !paying ? <> <Link to={`/run/${id}/fund`}>Add funds</Link></> : null}</p>
               {/* One line for a screen reader, changing once per state. */}
               <p role="status" className="sr-only">{said}</p>
             </div>

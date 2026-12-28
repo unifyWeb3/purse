@@ -99,7 +99,7 @@ export function AccountLink({ address }: { address: string }) {
   return url ? <a className="mono nowrap" href={url} target="_blank" rel="noreferrer noopener" title={address}>{shortAddress(address)}</a> : <span className="mono">{shortAddress(address)}</span>;
 }
 
-export function CopyButton({ text, label = "Copy link", small = true }: { text: string | (() => string); label?: string; small?: boolean }) {
+export function CopyButton({ text, label = "Copy link", small = true, primary = false }: { text: string | (() => string); label?: string; small?: boolean; primary?: boolean }) {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
   async function copy() {
     try {
@@ -112,7 +112,7 @@ export function CopyButton({ text, label = "Copy link", small = true }: { text: 
   }
   return (
     <span className="copy">
-      <button type="button" className={`btn${small ? " small" : ""}`} onClick={copy}>
+      <button type="button" className={`btn${small ? " small" : ""}${primary ? " primary" : ""}`} onClick={copy}>
         {label}
       </button>
       <span aria-live="polite" className={state === "copied" ? "copy-ok" : "err"}>

@@ -1,4 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import type { Entry, Run } from "@purse/client";
 import { TwoSides } from "./TwoSides";
@@ -11,24 +12,25 @@ const run = {
   id: 1n, organizer: "G", name: "Spring", createdAt: 1, totalUsdCents: 3000n, status: "paid", entries: [entry(0)], refusals: [], receipt: null,
   receipts: [{ rate, payouts: [{ entryIndex: 0, usdCents: 3000n, stroops: 259_4361322n, status: "held" }], paidUsdCents: 3000n, paidStroops: 259_4361322n }],
 } as unknown as Run;
-const html = (load: Parameters<typeof TwoSides>[0]["load"]) => renderToStaticMarkup(<TwoSides load={load} />);
+const html = (load: Parameters<typeof TwoSides>[0]["load"]) => renderToStaticMarkup(<MemoryRouter><TwoSides load={load} /></MemoryRouter>);
 
 describe("one prize, two sides", () => {
-  it("shows the same dollars, XLM and rate on both sides", () => {
+  it("draws the dollars, XLM and rate once, between the two sides", () => {
     const page = html({ state: "ready", data: run });
-    const sides = page.split('role="tabpanel"').slice(1);
-    expect(sides).toHaveLength(2);
-    for (const side of sides) {
-      expect(side).toContain("$30.00");
-      expect(side).toContain("259.4361322 XLM");
-      expect(side).toContain("$0.11563539");
-    }
+    expect(page.match(/\$30\.00/g)).toHaveLength(1);
+    expect(page.match(/\$0\.11563539/g)).toHaveLength(2); // the shared line, and the midpoint on the organizer's side
+    const core = page.indexOf("sides-core");
+    expect(page.indexOf("You pay")).toBeLessThan(core);
+    expect(page.indexOf("A prize from")).toBeLessThan(core);
+    expect(page.indexOf("Left your wallet")).toBeGreaterThan(core);
+    expect(page.indexOf("waiting for you")).toBeGreaterThan(core);
   });
   it("is a tab list with one tab selected and the other side unreachable", () => {
     const page = html({ state: "ready", data: run });
     expect(page).toMatch(/role="tablist"/);
     expect(page.match(/aria-selected="true"/g)).toHaveLength(1);
-    expect(page).toMatch(/data-on="false" inert/);
+    expect(page.match(/data-on="false" inert/g)).toHaveLength(2);
+    expect(page.match(/role="tabpanel"/g)).toHaveLength(1);
   });
   it("is a skeleton while reading and gone when the network fails or nothing was paid", () => {
     expect(html({ state: "loading" })).toMatch(/Reading a real payment/);

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { AskForPrize } from "../components/AskForPrize";
 import { ShutPurse } from "../components/Purse";
@@ -133,6 +133,12 @@ function Received({ address, incoming, requests, look, onOther }: { address: str
     return parsed.ok && parsed.destination.address === address;
   });
   const prizes = incoming.state === "ready" ? incoming.prizes : [];
+  // The prizes there when the list first loaded just sit there. One that arrives later settles in, once.
+  const prizeKey = (p: ReceivedPrize, i: number) => `${p.txHash}-${i}`;
+  const [firstSeen, setFirstSeen] = useState<ReadonlySet<string> | null>(null);
+  useEffect(() => {
+    if (incoming.state === "ready" && firstSeen === null) setFirstSeen(new Set(incoming.prizes.map(prizeKey)));
+  }, [incoming, firstSeen]);
   const waiting = matchRequests(mine, prizes).filter((m) => m.paid === null);
   return (
     <>
@@ -177,7 +183,7 @@ function Received({ address, incoming, requests, look, onOther }: { address: str
         ) : (
           <>
             {/* One payment can hold several prizes for the same address, so the place in the list is part of the key. */}
-            <ul className="plain-list money-list">{prizes.slice(0, shown).map((p, i) => <PrizeRow key={`${p.txHash}-${i}`} prize={p} />)}</ul>
+            <ul className="plain-list money-list">{prizes.slice(0, shown).map((p, i) => <PrizeRow key={prizeKey(p, i)} prize={p} arrive={firstSeen !== null && !firstSeen.has(prizeKey(p, i))} />)}</ul>
             {prizes.length > shown ? <button type="button" className="btn gap-top" onClick={() => setShown((n) => n + PAGE)}>Show {Math.min(PAGE, prizes.length - shown)} more of {prizes.length}</button> : null}
           </>
         )}
@@ -186,9 +192,9 @@ function Received({ address, incoming, requests, look, onOther }: { address: str
   );
 }
 
-function PrizeRow({ prize: p }: { prize: ReceivedPrize }) {
+function PrizeRow({ prize: p, arrive }: { prize: ReceivedPrize; arrive: boolean }) {
   return (
-    <li>
+    <li className={arrive ? "arrive" : undefined}>
       <span>
         <strong>{p.label ?? `Prize in run ${p.runId}`}</strong>
         <span className="block small muted">{p.run ? runName(p.run) : `Run ${p.runId}`}, {formatUtcDateTime(p.at)}</span>
