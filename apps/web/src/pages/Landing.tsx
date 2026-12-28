@@ -6,6 +6,7 @@ import { CheckReceipt } from "../components/CheckReceipt";
 import { NotLive } from "../components/Layout";
 import { limitsSentence, LivePrices } from "../components/Oracle";
 import { OpenPurse, ShutPurse } from "../components/Purse";
+import { TwoSides } from "../components/TwoSides";
 import { RunSlip } from "../components/RunSlip";
 import { Seal } from "../components/Seal";
 import { Chip, Notice, SkeletonRows, useTitle } from "../components/ui";
@@ -24,7 +25,7 @@ export default function Landing() {
       <section className="hero">
         <div className="hero-text">
           <h1>Prize money with public proof</h1>
-          <p className="lead">For hackathons, grants and bounties that promise dollars and pay in XLM. Two live prices set the rate, and if they can't be trusted, nobody is paid. Winners without a wallet claim from a link.</p>
+          <p className="lead">Pay hackathon, grant and bounty winners in dollars, paid in XLM at a rate two live prices set. Winners see exactly what they got, and anyone can check it.</p>
           {isDeploymentReady() ? (
             <>
               <div className="row">
@@ -45,6 +46,8 @@ export default function Landing() {
           </div>
         ) : null}
       </section>
+
+      {runId !== null ? <TwoSides load={load} /> : null}
 
       {example ? <CheckReceipt run={example} title="Change one payment and the seal won't match" /> : null}
 
