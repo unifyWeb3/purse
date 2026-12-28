@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Entry, EntryStatus, Run } from "@purse/client";
 import { demoOrganizer } from "../deployment";
-import { runName, runStatus } from "./entryView";
+import { nameClass, runName, runStatus } from "./entryView";
 
 const run = (statuses: EntryStatus[], rounds: number, refusals = 0) =>
   ({
@@ -31,6 +31,15 @@ describe("runStatus", () => {
   it("tells an unpaid run from a refused one", () => {
     expect(runStatus(run(["pending"], 0)).label).toBe("Not paid yet");
     expect(runStatus(run(["pending"], 0, 1)).label).toBe("Refused, nobody paid");
+  });
+});
+
+describe("nameClass", () => {
+  it("sets a name the headline typeface can't spell in the text typeface", () => {
+    expect(nameClass("Stellar Hacks: Full Orbit \u2014 demo payout")).toBe("");
+    expect(nameClass("Fête des développeurs, 1º prêmio")).toBe("");
+    expect(nameClass("Ọjà Hackathon")).toBe(" text-face");
+    expect(nameClass("Łódź builders")).toBe(" text-face");
   });
 });
 

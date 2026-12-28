@@ -1,64 +1,70 @@
 import { Link } from "react-router-dom";
+import type { Run } from "@purse/client";
 import { demoRunId, deployment, isDeploymentReady, refusalRunId } from "../deployment";
-import { useRate, useRun } from "../hooks/data";
-import { limitsSentence, LivePrices } from "../components/Oracle";
+import { useRate, useRun, type Load } from "../hooks/data";
+import { CheckReceipt } from "../components/CheckReceipt";
 import { NotLive } from "../components/Layout";
+import { limitsSentence, LivePrices } from "../components/Oracle";
+import { OpenPurse, ShutPurse } from "../components/Purse";
 import { RunSlip } from "../components/RunSlip";
+import { Seal } from "../components/Seal";
+import { Chip, Notice, SkeletonRows, useTitle } from "../components/ui";
 import { YourRuns } from "../components/YourRuns";
-import { Notice, SkeletonRows, useTitle } from "../components/ui";
+import { formatRate, shortAddress } from "../lib/format";
 
 export default function Landing() {
   useTitle("Prize money with public proof");
   const rate = useRate(60_000);
   const refusal = refusalRunId();
+  const runId = isDeploymentReady() ? demoRunId() : null;
+  const { load, reload } = useRun(runId);
+  const example = load.state === "ready" ? load.data : null;
 
   return (
-    <div className="stack-lg">
-      <section className="band">
-        <div className="hero">
-          <div className="hero-text stack">
-            <h1>Prize money with public proof</h1>
-            <p className="lead">For hackathons, grants and bounties that promise dollars and pay in XLM. Two live prices set the rate, anyone can check the receipt, and winners without a wallet claim from a link.</p>
-            {isDeploymentReady() ? (
-              <>
-                <div className="row">
-                  <Link to="/demo" className="btn primary">Try the demo</Link>
-                  <Link to="/new" className="btn on-band">Pay your winners</Link>
-                </div>
-                <p className="small">Stellar testnet, so no real money. The demo takes two minutes and no wallet.</p>
-              </>
-            ) : (
-              <NotLive />
-            )}
-          </div>
-          <ExampleReceipt />
+    <div className="landing">
+      <section className="hero">
+        <div className="hero-text">
+          <h1>Prize money with public proof</h1>
+          <p className="lead">For hackathons, grants and bounties that promise dollars and pay in XLM. Two live prices set the rate, anyone can check the receipt, and winners without a wallet claim from a link.</p>
+          {isDeploymentReady() ? (
+            <>
+              <div className="row">
+                <Link to="/demo" className="btn primary">Try the demo</Link>
+                <Link to="/new" className="btn">Pay your winners</Link>
+              </div>
+              <p className="small muted">Stellar testnet, so no real money. The demo takes two minutes and no wallet.</p>
+            </>
+          ) : (
+            <NotLive />
+          )}
         </div>
+        {runId !== null ? (
+          <div>
+            <OpenPurse><ExampleReceipt load={load} reload={reload} /></OpenPurse>
+            <p className="small muted purse-caption">{example ? <>A real test payment, read from the contract just now. <Link to={`/r/${runId}`}>Open this receipt</Link></> : " "}</p>
+          </div>
+        ) : null}
       </section>
 
       <YourRuns />
 
-      <section className="section stack" aria-labelledby="how-h">
-        <h2 id="how-h" className="h2">How a payout works</h2>
-        <ol className="columns">
-          <li><h3>1. List winners</h3><p>Type them, or paste a spreadsheet with a name, a dollar amount and an address.</p></li>
-          <li><h3>2. Check addresses</h3><p>Exchange deposit addresses and accounts that don't exist are stopped before any money moves.</p></li>
-          <li><h3>3. Pay</h3><p>Your wallet signs once for up to 20 winners, and nobody can be paid twice. A winner without a wallet gets a link and claims with a fingerprint.</p></li>
-          <li><h3>4. Share the receipt</h3><p>Every amount, the rate behind it and every transaction, on a public page.</p></li>
-        </ol>
-      </section>
+      {example ? <CheckReceipt run={example} title="Change one number and the seal won't match" /> : null}
 
-      <section className="section panel" aria-labelledby="rate-h">
-        <div className="panel-head stack">
-          <h2 id="rate-h">If the price can't be trusted, nobody is paid</h2>
+      <HowItWorks run={example} loading={load.state === "loading"} />
+
+      <section className="refuse" aria-labelledby="rate-h">
+        <ShutPurse className="refuse-art" />
+        <div className="stack">
+          <h2 id="rate-h" className="h1">If the price can't be trusted, the purse stays shut</h2>
           <p>
             The contract reads two independent prices in the same transaction that pays. {limitsSentence(deployment.limits)} The refusal goes on record too.
             {refusal !== null ? <> <Link to={`/r/${refusal}`}>See a payment the contract refused</Link>.</> : null}
           </p>
+          <LivePrices load={rate.load} reading={rate.reading} onRefresh={rate.refresh} />
         </div>
-        <div className="panel-body"><LivePrices load={rate.load} reading={rate.reading} onRefresh={rate.refresh} /></div>
       </section>
 
-      <section className="section stack" aria-labelledby="know-h">
+      <section aria-labelledby="know-h">
         <h2 id="know-h" className="h2">Before you use it</h2>
         <dl className="columns">
           <div><dt>What it costs</dt><dd>Purse takes nothing. Your wallet pays the network's fee and shows it before you sign. It grows with the list, and with how busy the network is.</dd></div>
@@ -72,22 +78,65 @@ export default function Landing() {
 }
 
 /** A real run read from the contract, not a picture of one. */
-function ExampleReceipt() {
-  const runId = demoRunId();
-  const { load, reload } = useRun(isDeploymentReady() ? runId : null);
-  if (!isDeploymentReady() || runId === null) return null;
-  if (load.state === "ready" && load.data) {
-    return (
-      <div className="stack">
-        <RunSlip run={load.data} />
-        <p className="small">A real test payment, read from the contract just now. <Link to={`/r/${runId}`}>Open this receipt</Link></p>
-      </div>
-    );
-  }
-  if (load.state === "loading") return <div className="slip stack"><p className="small muted">Reading a real receipt from testnet…</p><SkeletonRows rows={11} /></div>;
+function ExampleReceipt({ load, reload }: { load: Load<Run | null>; reload: () => void }) {
+  if (load.state === "ready" && load.data) return <RunSlip run={load.data} short />;
+  if (load.state === "loading") return <div className="slip short stack"><p className="small muted">Reading a real receipt from testnet…</p><SkeletonRows rows={7} /></div>;
   return (
-    <Notice tone="warn" title="The example receipt couldn't be read" action={<button type="button" className="btn" onClick={reload}>Try again</button>}>
-      Stellar testnet didn't answer.
-    </Notice>
+    <div className="slip short stack">
+      <Notice tone="warn" title="The example receipt couldn't be read">Stellar testnet didn't answer.</Notice>
+      <button type="button" className="btn wide" onClick={reload}>Try again</button>
+    </div>
+  );
+}
+
+/** The four steps, each with the piece of the product it is about. The figures are the example receipt's. */
+function HowItWorks({ run, loading }: { run: Run | null; loading: boolean }) {
+  const proof = run?.receipts[0]?.rate;
+  const show = run !== null || loading;
+  return (
+    <section aria-labelledby="how-h">
+      <h2 id="how-h" className="h1">A payout in four steps</h2>
+      <ol className="steps">
+        <li>
+          <div className="step-show" aria-hidden="true" hidden={!show}>
+            <ul className="plain-list step-list">
+              {(run?.entries ?? []).slice(0, 4).map((e) => (
+                <li key={e.index} className="nowrap">{e.label}, {Number(e.usdCents) / 100}, {e.destination.kind === "claim" ? "claim" : shortAddress(e.destination.address, 3, 3)}</li>
+              ))}
+            </ul>
+          </div>
+          <h3>1. List winners</h3>
+          <p>Type them, or paste a spreadsheet with a name, a dollar amount and an address.</p>
+        </li>
+        <li>
+          <div className="step-show" aria-hidden="true" hidden={!show}>
+            <div className="stack">
+              <Chip tone="ok">Ada O. is ready</Chip>
+              <Chip tone="bad">Chidi E. gave an exchange address. It needs a memo, or the money is lost</Chip>
+            </div>
+          </div>
+          <h3>2. Check addresses</h3>
+          <p>Exchange deposit addresses and accounts that don't exist are stopped before any money moves.</p>
+        </li>
+        <li>
+          <div className="step-show" aria-hidden="true" hidden={!show}>
+            {proof ? (
+              <dl className="midpoint num">
+                <div><dt>Reflector</dt><dd>${formatRate(proof.reflectorPrice)}</dd></div>
+                <div className="mid"><dt>Midpoint</dt><dd>${formatRate(proof.medianPrice)}</dd></div>
+                <div><dt>RedStone</dt><dd>${formatRate(proof.redstonePrice)}</dd></div>
+              </dl>
+            ) : null}
+          </div>
+          <h3>3. Pay</h3>
+          <p>Your wallet signs once for up to 20 winners, and nobody can be paid twice. A winner without a wallet gets a link and claims with a fingerprint.</p>
+        </li>
+        <li>
+          <div className="step-show" aria-hidden="true" hidden={!show}>{run && run.receipts.length > 0 ? <Seal run={run} size={148} line={0.45} /> : null}</div>
+          <h3>4. Share the receipt</h3>
+          <p>Every amount, the rate behind it and every transaction, on a public page with its own seal.</p>
+        </li>
+      </ol>
+    </section>
   );
 }

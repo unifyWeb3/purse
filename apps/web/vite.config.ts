@@ -17,7 +17,7 @@ const siteLicenses: Plugin = {
       }
     }
     const font = fs.readFileSync(new URL("./src/fonts/OFL.txt", import.meta.url), "utf8");
-    const notices = `${licenseNotices(dirs, "Third-party code included in this site.")}\nThe typeface, Public Sans:\n\n${font}`;
+    const notices = `${licenseNotices(dirs, "Third-party code included in this site.")}\nThe typefaces, Public Sans and Bodoni Moda:\n\n${font}`;
     this.emitFile({ type: "asset", fileName: "licenses.txt", source: notices });
   },
 };

@@ -54569,17 +54569,25 @@ var AmountMovedError = class extends Error {
     this.name = "AmountMovedError";
   }
 };
-var MAX_FEE_STROOPS = 150000000n;
+var FeeTooHighError = class extends Error {
+  constructor(stroops) {
+    super("Not signed: the network fee is far above normal");
+    this.stroops = stroops;
+    this.name = "FeeTooHighError";
+  }
+};
+var MAX_PAYMENT_FEE = 250000000n;
+var MAX_FEE = 1000000000n;
 function assertExpectedAuthorization(transactionXdr, expected) {
   const tx = TransactionBuilder.fromXDR(transactionXdr, expected.networkPassphrase);
   if (tx instanceof FeeBumpTransaction2) throw new UnexpectedAuthorizationError("a fee-bump transaction");
-  if (BigInt(tx.fee) > MAX_FEE_STROOPS) throw new UnexpectedAuthorizationError(`a network fee of up to ${Math.round(Number(tx.fee) / 1e7)} XLM`);
   const [operation, ...others] = tx.operations;
   if (others.length > 0 || operation?.type !== "invokeHostFunction") throw new UnexpectedAuthorizationError("more than one operation");
   const auth = operation.auth ?? [];
   if (auth.length !== 1) throw new UnexpectedAuthorizationError(`${auth.length} authorizations instead of one`);
   const root = buildInvocationTree(auth[0].rootInvocation);
   if (root.type !== "execute" || root.args.source !== expected.contractId) throw new UnexpectedAuthorizationError("a call to another contract");
+  if (BigInt(tx.fee) > (root.args.function === "pay_run" ? MAX_PAYMENT_FEE : MAX_FEE)) throw new FeeTooHighError(BigInt(tx.fee));
   if (root.invocations.length === 0) return;
   const [transfer, ...more] = root.invocations;
   const [from, to, amount] = transfer.args.args ?? [];

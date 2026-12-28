@@ -4,17 +4,18 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light" />
-    <meta name="theme-color" content="#f6b72c" />
+    <meta name="theme-color" content="#eff2ec" />
     <meta name="description" content="For hackathons, grants and bounties that promise dollars and pay in XLM. Two live prices set the rate, anyone can check the receipt, and winners without a wallet claim from a link. Stellar testnet." />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="preload" href="/src/fonts/public-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/src/fonts/bodoni-moda-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preconnect" href="https://soroban-testnet.stellar.org" crossorigin />
     <title>Purse: prize money with public proof</title>
   </head>
   <body>
     <div id="root">
       <!-- Shown until the app has loaded, in the app's own styles, so a phone paints at once. -->
-      <header class="topbar"><div class="wrap"><span class="brand"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M3 12h22l-1.6 9.2A5 5 0 0 1 18.5 25h-9a5 5 0 0 1-4.9-3.8z" fill="#1b1d18" /><path d="M3.8 12C4.6 7.6 8.8 5 14 5s9.4 2.6 10.2 7" fill="none" stroke="#1b1d18" stroke-width="2.4" /><circle cx="12.2" cy="4" r="2" fill="#1b1d18" /><circle cx="15.8" cy="4" r="2" fill="#1b1d18" /></svg>Purse</span></div></header>
+      <div class="ribbon thin"></div><header class="topbar"><div class="wrap"><span class="brand"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M3 12h22l-1.6 9.2A5 5 0 0 1 18.5 25h-9a5 5 0 0 1-4.9-3.8z" fill="#e0563a" stroke="#10231d" stroke-width="1.4" /><path d="M3.8 12C4.6 7.6 8.8 5 14 5s9.4 2.6 10.2 7" fill="none" stroke="#10231d" stroke-width="2.4" /><circle cx="12.2" cy="4" r="2" fill="#10231d" /><circle cx="15.8" cy="4" r="2" fill="#10231d" /></svg>Purse</span></div></header>
       <main><div class="wrap"><p>Loading…</p><noscript>Purse needs JavaScript to read the network.</noscript></div></main>
     </div>
     <script type="module" src="/src/main.tsx"></script>

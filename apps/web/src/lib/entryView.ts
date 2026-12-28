@@ -15,6 +15,11 @@ export function runName(run: Pick<Run, "id" | "name" | "organizer">): string {
   return isDemoOrSeeded(run) || isRecordedRun(run.id) ? run.name.replace(/\u2014/g, "-") : run.name;
 }
 
+/** The headline typeface has no letters beyond Western Europe's. A name that needs them (Ọjà, Łódź) is set in the text typeface whole, not letter by letter. */
+export function nameClass(name: string): string {
+  return /^[\u0020-\u00ff\u2013\u2014\u2018-\u201d\u2026]*$/.test(name) ? "" : " text-face";
+}
+
 /** Short destination text for tables (never invents data). */
 export function destinationText(entry: Pick<Entry, "destination">): string {
   const d = entry.destination;

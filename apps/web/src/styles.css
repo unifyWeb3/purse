@@ -12,6 +12,13 @@
   font-display: swap;
   unicode-range: U+100-24F, U+259, U+2BC, U+2C7, U+2DD, U+300-301, U+303-304, U+308-309, U+323, U+1E00-1EFF, U+20A6;
 }
+/* Headlines and the largest amounts. A typeface cut for engraving: thin strokes that need size. */
+@font-face {
+  font-family: "Bodoni Moda";
+  src: url("./fonts/bodoni-moda-latin.woff2") format("woff2");
+  font-weight: 500 600;
+  font-display: swap;
+}
 /* Arial stretched to Public Sans's width, so the page doesn't jump when the font arrives. */
 @font-face {
   font-family: "Public Sans Fallback";
@@ -20,21 +27,23 @@
 }
 
 :root {
-  --page: #f2f4f1;
+  --page: #eff2ec;
   --sheet: #ffffff;
-  --wash: #f2f4f1;
-  --ink: #1b1d18;
-  --muted: #5a6058;
-  --line: #d9ddd6;
-  --field: #7c8279; /* 3:1 or better on a sheet */
-  --prize: #f6b72c; /* the brand band, and prizes waiting to be claimed. Never a button. */
-  --prize-pale: #fdf0cf;
+  --wash: #f1f4ee;
+  --ink: #10231d; /* the engraver's green-black */
+  --muted: #51605a;
+  --line: #d2dbd2;
+  --field: #73837b; /* 3:1 or better on a sheet */
+  --prize: #e8b93c; /* gold: prizes waiting to be claimed */
+  --prize-pale: #faf0d3;
+  --green: #0b5f4e; /* the inks of the seal and the ribbon */
+  --iris: linear-gradient(90deg, #0b5f4e, #1f7f5c 35%, #7f8a2c 68%, #b98a16);
   --ok: #1a6f38;
-  --ok-pale: #e4f1e7;
-  --warn: #8f4a00;
-  --bad: #b3261e;
-  --bad-pale: #fae6e4;
-  --radius: 8px;
+  --ok-pale: #e2efe5;
+  --warn: #8a4600;
+  --bad: #a3151c;
+  --bad-pale: #f8e5e3;
+  --radius: 6px;
   --s1: 4px;
   --s2: 8px;
   --s3: 12px;
@@ -43,6 +52,8 @@
   --s6: 32px;
   --s7: 48px;
   --s8: 64px;
+  --s9: 112px;
+  --display: "Bodoni Moda", "Bodoni 72", Didot, Georgia, serif;
   --font: "Public Sans", "Public Sans Fallback", system-ui, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   accent-color: var(--ink);
@@ -77,8 +88,10 @@ main:focus, [tabindex="-1"]:focus { outline: none; }
 .skip:focus { top: var(--s2); }
 
 /* Text */
-.big { font-size: 32px; line-height: 38px; letter-spacing: -0.015em; overflow-wrap: anywhere; }
-.h2 { font-size: 24px; line-height: 30px; letter-spacing: -0.01em; }
+.big, .h1 { font-family: var(--display); font-weight: 500; font-size: 40px; line-height: 44px; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.text-face { font-family: var(--font) !important; font-weight: 700 !important; } /* for names with letters Bodoni Moda lacks */
+.big + .muted, .big + p { margin-top: 6px; }
+.h2 { font-family: var(--display); font-weight: 600; font-size: 28px; line-height: 34px; letter-spacing: -0.01em; }
 .h3 { font-size: 18px; line-height: 26px; }
 .lead { font-size: 18px; line-height: 28px; }
 .muted { color: var(--muted); }
@@ -95,14 +108,15 @@ p.caution { font-size: 16px; line-height: 24px; }
 .copy > span:not(:empty) { margin-left: var(--s2); }
 .copy-ok { color: var(--ok); font-size: 14px; }
 
-/* The band: marigold across the page. The header is always on it; the landing and claim pages go on in it. */
-.topbar, .band { background: var(--prize); }
-.topbar .wrap { display: flex; align-items: center; gap: var(--s4); min-height: 64px; }
-.brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-size: 24px; font-weight: 800; letter-spacing: -0.01em; text-decoration: none; }
-.brand svg { width: 28px; height: 28px; }
+/* The ribbon: engine-turned line work printed in inks that run into each other, on the edge of every page. */
+.ribbon { height: 28px; background: var(--iris); -webkit-mask: url("./art/ribbon.svg") repeat-x 0 0 / 120px 28px; mask: url("./art/ribbon.svg") repeat-x 0 0 / 120px 28px; }
+.ribbon, .slip::before { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.ribbon.thin { height: 14px; -webkit-mask-size: 60px 14px; mask-size: 60px 14px; }
+.topbar .wrap { display: flex; align-items: center; gap: var(--s4); min-height: 72px; }
+.brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font: 600 28px/32px var(--display); letter-spacing: -0.02em; text-decoration: none; }
+.brand svg { width: 30px; height: 30px; }
 .spacer { flex: 1; }
-.actions { display: flex; gap: var(--s4); align-items: center; font-weight: 600; }
-.band { margin: calc(-1 * var(--s6)) calc(50% - 50vw) 0; padding: var(--s6) calc(50vw - 50%) var(--s7); }
+.actions { display: flex; gap: var(--s5); align-items: center; font-weight: 600; white-space: nowrap; }
 
 /* Buttons. Ink means "act here"; there is one primary button per screen. */
 .btn {
@@ -112,14 +126,12 @@ p.caution { font-size: 16px; line-height: 24px; }
 }
 .btn:hover:not(:disabled) { background: var(--wash); box-shadow: inset 0 0 0 1px var(--ink); }
 .btn.primary { background: var(--ink); color: #fff; }
-.btn.primary:hover:not(:disabled) { background: #3a3e35; box-shadow: none; }
+.btn.primary:hover:not(:disabled) { background: #28443a; box-shadow: none; }
 .btn.small { min-height: 36px; padding: 5px 14px; font-size: 14px; line-height: 20px; }
-.btn:disabled, .btn.primary:disabled { background: #e1e4de; border-color: #e1e4de; color: var(--muted); cursor: not-allowed; }
+.btn:disabled, .btn.primary:disabled { background: #dde4dc; border-color: #dde4dc; color: var(--muted); cursor: not-allowed; }
 .btn.link { background: none; border: none; padding: 0; min-height: 32px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .btn.link:hover:not(:disabled) { background: none; box-shadow: none; text-decoration-thickness: 2px; }
 p > .btn.link { display: inline; min-height: 0; line-height: inherit; }
-.btn.on-band { background: transparent; }
-.btn.on-band:hover:not(:disabled) { background: #ffffff40; }
 
 /* Status: a mark with its own shape, and a word. */
 .chip { display: inline-flex; align-items: flex-start; gap: 6px; line-height: 24px; }
@@ -129,7 +141,7 @@ p > .btn.link { display: inline; min-height: 0; line-height: inherit; }
 .tag { border: 1px solid currentColor; border-radius: 4px; padding: 0 6px; font-size: 14px; line-height: 22px; white-space: nowrap; }
 @keyframes turn { to { transform: rotate(360deg); } }
 
-/* Sheets hold content. A slip is a sheet with a torn edge: only for what the contract has recorded. */
+/* Sheets hold content. A slip is a sheet with the ribbon and a seal: only for what the contract has recorded. */
 .panel, .slip { background: var(--sheet); }
 .panel { border: 1px solid var(--line); border-radius: var(--radius); }
 .panel-head { padding: 20px var(--s5) var(--s3); }
@@ -137,17 +149,21 @@ p > .btn.link { display: inline; min-height: 0; line-height: inherit; }
 .panel-head + .panel-body { padding-top: 0; }
 .panel h2 { font-size: 18px; line-height: 26px; }
 .rule { border-top: 1px solid var(--line); }
-.slip {
-  --tear: radial-gradient(circle at 8px 100%, transparent 4.5px, #000 5px);
-  -webkit-mask: var(--tear) repeat-x 0 0 / 16px 100%; mask: var(--tear) repeat-x 0 0 / 16px 100%;
-  border-radius: 6px 6px 0 0; padding: var(--s5) var(--s5) 36px;
-}
+.slip { position: relative; border: 1px solid var(--ink); border-radius: 2px; padding: calc(var(--s5) + 14px) var(--s5) var(--s5); }
+.slip::before { content: ""; position: absolute; inset: 5px 6px auto; height: 14px; background: var(--iris); -webkit-mask: url("./art/ribbon.svg") repeat-x 50% 0 / 60px 14px; mask: url("./art/ribbon.svg") repeat-x 50% 0 / 60px 14px; }
 .slip-narrow { max-width: 520px; }
-.slip-top { display: flex; justify-content: space-between; gap: var(--s2) var(--s4); flex-wrap: wrap; }
+.slip-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--s4); }
+.slip-head > :first-child { min-width: 0; }
+.slip-head .seal { flex: none; }
+.slip-head .chip { margin-top: var(--s2); }
+.slip-name { font: 600 20px/26px var(--display); letter-spacing: -0.01em; margin: 2px 0 4px; overflow-wrap: anywhere; }
 .slip-row { display: grid; grid-template-columns: 1fr auto; gap: 0 var(--s4); padding: 10px 0; border-bottom: 1px solid var(--line); }
 .slip-row > :nth-child(even) { text-align: right; }
 .slip-row > :first-child { overflow-wrap: anywhere; }
+.slip.short { padding: 32px 20px 20px; }
+.slip.short .slip-row { padding: 5px 0; }
 .slip-total { display: flex; justify-content: space-between; gap: var(--s4); padding: var(--s3) 0 6px; font-size: 18px; line-height: 28px; font-weight: 800; border-bottom: 3px double var(--ink); }
+.seal { display: block; }
 
 /* Tables */
 .table-wrap { overflow-x: auto; }
@@ -186,7 +202,7 @@ dialog::backdrop { background: #1b1d18a6; }
 .wallet-list { display: grid; gap: var(--s2); margin: var(--s4) 0 var(--s2); }
 .wallet-list .btn { width: 100%; justify-content: space-between; min-height: 52px; }
 
-.skel { background: #e1e4de; border-radius: 4px; height: 16px; animation: pulse 1.4s ease-in-out infinite; }
+.skel { background: #dde4dc; border-radius: 4px; height: 16px; animation: pulse 1.4s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.5; } }
 
 /* Forms */
@@ -230,30 +246,90 @@ details > summary + * { margin-top: var(--s3); }
 .checks li { display: flex; gap: var(--s2); }
 
 /* Landing */
-.hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 440px); gap: var(--s7) var(--s8); align-items: center; }
-.hero h1 { font-size: 64px; line-height: 66px; font-weight: 800; letter-spacing: -0.025em; }
-.hero-text .lead { max-width: 34em; }
-.columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s5); padding: 0; list-style: none; }
-.columns > * { border-top: 2px solid var(--ink); padding-top: var(--s3); }
-.h2 + .columns { margin-top: var(--s5); }
-.columns h3 { font-size: 18px; line-height: 26px; }
-.columns p, .columns dd { color: var(--muted); }
-.columns dt { font-weight: 700; }
-.section { margin-top: var(--s8) !important; }
+.landing { margin-top: -20px; }
+.landing > * + * { margin-top: var(--s9); }
+.h1 { max-width: 16em; }
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) 540px; gap: var(--s5); align-items: center; }
+.hero h1 { font-family: var(--display); font-weight: 500; font-size: 86px; line-height: 0.98; letter-spacing: -0.035em; text-wrap: wrap; max-width: 7.2em; }
+.hero-text > * + * { margin-top: var(--s5); }
+.hero-text .lead { max-width: 27em; }
+.hero-text .row + .small { margin-top: var(--s4); max-width: 24em; }
 
-/* Claim: the prize slip sits half on the band, like something just handed over. */
+/* One width decides the drawing; the paper stands in its mouth, with its foot below the front rim. */
+.purse-open { --w: 640px; position: relative; width: var(--w); margin: 0 calc((540px - var(--w)) / 2); padding-bottom: calc(var(--w) * 0.41); }
+.purse-open img { position: absolute; left: 0; bottom: 0; width: 100%; height: calc(var(--w) * 0.8); }
+.purse-paper { position: relative; z-index: 1; width: calc(var(--w) * 0.535); margin: 0 auto; animation: rise 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.purse-paper .slip { padding-bottom: calc(var(--w) * 0.09); }
+/* The mouth's shade on the paper, engraved like the rest. */
+.purse-paper .slip::after { content: ""; position: absolute; inset: auto 0 0; height: calc(var(--w) * 0.1); background: repeating-linear-gradient(var(--ink) 0 1px, transparent 1px 3px); -webkit-mask: linear-gradient(transparent, #000); mask: linear-gradient(transparent, #000); }
+.purse-open .purse-front { z-index: 2; pointer-events: none; }
+.purse-caption { text-align: center; position: relative; z-index: 3; }
+@keyframes rise { from { transform: translateY(120px); } }
+
+/* The paper for the altered copy. The word is always there; the lines under it only shift when something is wrong. */
+.proof { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); background: var(--sheet); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.proof-paper { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--s5); padding: var(--s6) var(--s5) var(--s5); background: #f6f9f4; border-right: 1px solid var(--line); }
+.proof-paper > :not(.paper-print) { position: relative; }
+.proof-text { padding: var(--s6); }
+.proof-row { display: flex; justify-content: space-between; gap: var(--s4); width: 100%; background: var(--sheet); border: 1px solid var(--ink); border-radius: 2px; padding: 8px 14px; }
+.paper-print { position: absolute; inset: 0; width: 100%; height: 100%; }
+.paper-print path { stroke: var(--green); stroke-width: 1; opacity: 0.3; }
+.paper-print text { font: 900 88px/1 var(--font); letter-spacing: -0.01em; }
+.paper-print .hidden-word { transition: transform 0.35s ease-out, stroke-width 0.35s ease-out; }
+.paper-print.altered path { stroke: var(--bad); opacity: 0.34; }
+.paper-print.altered .hidden-word { transform: translateY(2px); stroke-width: 2; opacity: 0.6; }
+.altered ~ .proof-row { border-color: var(--bad); color: var(--bad); }
+
+/* Four coupons on one sheet, with a perforation between them. */
+.steps { list-style: none; padding: 0; margin-top: var(--s6); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--sheet); border: 1px solid var(--ink); border-radius: 2px; }
+.steps > li { padding: var(--s5); }
+.steps > li + li { background: radial-gradient(circle, var(--ink) 1.3px, transparent 1.7px) 0 0 / 3px 9px repeat-y; }
+.steps h3 { font: 600 22px/28px var(--display); letter-spacing: -0.01em; margin-bottom: var(--s1); }
+.steps p { color: var(--muted); }
+.proof-row .was { display: block; font-size: 14px; line-height: 20px; }
+.proof-row > :last-child { text-align: right; }
+.step-show { height: 160px; margin-bottom: var(--s4); display: flex; align-items: center; justify-content: center; font-size: 14px; line-height: 20px; }
+.step-show[hidden] { display: none; }
+.step-show > * { width: 100%; }
+.step-show .seal { width: auto; }
+.step-list { font: 14px/30px var(--mono); }
+.midpoint > div { display: flex; justify-content: space-between; padding: 6px 0; color: var(--muted); }
+.midpoint .mid { border-block: 1px solid var(--ink); color: var(--ink); font-size: 16px; line-height: 24px; font-weight: 700; padding: var(--s2) 0; }
+
+.refuse { display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: var(--s7); align-items: center; }
+.refuse-art { width: 600px; height: 400px; margin: -40px 0 -40px -132px; max-width: none; }
+
+.columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s5); padding: 0; list-style: none; }
+.columns > * { border-top: 1px solid var(--ink); padding-top: var(--s3); }
+.h2 + .columns { margin-top: var(--s5); }
+.columns dd { color: var(--muted); }
+.columns dt { font-weight: 700; }
+
+/* Claim: the purse is shut until the prize is claimed. */
+.claim-head { display: flow-root; margin-bottom: var(--s4); }
+.claim-head img { float: right; width: 168px; height: 140px; margin: -52px -8px 0 var(--s3); }
+.claim .slip { padding-top: 40px; }
 .claim-wrap { max-width: 520px; margin: 0 auto; }
-.claim .band { padding-bottom: 112px; }
-.claim .slip { margin-top: -88px; padding: var(--s5) var(--s5) 40px; }
-.claim-amount { font-size: 48px; line-height: 52px; font-weight: 800; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.claim-amount { font: 500 64px/68px var(--display); letter-spacing: -0.03em; overflow-wrap: anywhere; }
 .claim-below { margin-top: var(--s6); }
 .wide { width: 100%; }
 
-.footer { border-top: 1px solid var(--line); padding: var(--s5) 0; color: var(--muted); font-size: 14px; line-height: 20px; }
+.footer { padding: var(--s5) 0; color: var(--muted); font-size: 14px; line-height: 20px; }
 .footer .wrap { display: flex; gap: var(--s2) var(--s5); flex-wrap: wrap; align-items: center; }
 
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
   .hero { grid-template-columns: minmax(0, 1fr); gap: var(--s6); }
+  .hero h1 { max-width: 8.4em; }
+  .purse-open { margin: 0; left: 50%; transform: translateX(-50%); }
+  .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .steps > li:nth-child(3) { background: none; }
+  .steps > li:nth-child(n + 3) { border-top: 1px dashed var(--ink); }
+  .refuse { grid-template-columns: minmax(0, 1fr); gap: var(--s5); }
+  .refuse-art { margin: -24px 0 0 -108px; }
+}
+@media (max-width: 860px) {
+  .proof { grid-template-columns: minmax(0, 1fr); }
+  .proof-paper { border-right: none; border-bottom: 1px solid var(--line); }
 }
 @media (max-width: 760px) {
   .builder-row { grid-template-columns: 1fr; gap: var(--s3); }
@@ -267,10 +343,17 @@ details > summary + * { margin-top: var(--s3); }
 @media (max-width: 600px) {
   .wrap { padding: 0 var(--s4); }
   main { padding-top: var(--s5); }
-  .band { margin-top: calc(-1 * var(--s5)); padding-top: var(--s4); }
-  .hero h1 { font-size: 40px; line-height: 44px; }
-  .big { font-size: 24px; line-height: 30px; }
-  .section { margin-top: var(--s7) !important; }
+  .landing > * + * { margin-top: 72px; }
+  .hero h1 { font-size: clamp(44px, 14.4vw, 56px); }
+  .topbar .wrap { gap: var(--s2); }
+  .actions .btn { padding: 9px 14px; }
+  .big, .h1 { font-size: 30px; line-height: 34px; }
+  .proof-text { padding: var(--s5) var(--s4); }
+  .purse-open { --w: clamp(470px, 150vw, 600px); }
+  .steps { grid-template-columns: minmax(0, 1fr); }
+  .steps > li + li { background: none; border-top: 1px dashed var(--ink); }
+  .step-show { height: auto; margin-bottom: var(--s5); }
+  .refuse-art { width: 450px; height: 300px; margin: 0 0 0 -81px; }
   .btn, .btn.small { min-height: 44px; }
   .btn.link:not(p > *), details > summary, .footer a, .back { min-height: 44px; }
   .footer a { display: inline-flex; align-items: center; }
@@ -314,9 +397,13 @@ details > summary + * { margin-top: var(--s3); }
 
 /* A receipt prints as a document. */
 @media print {
-  body { background: #fff; font-size: 12px; line-height: 18px; }
-  .topbar nav, .footer, .btn, .no-print, .run-steps, .skip { display: none !important; }
-  .topbar, .band { background: none; }
-  .slip { -webkit-mask: none; mask: none; padding: 0; }
+  #root { zoom: 0.7; } /* the whole table on an A4 page */
+  body { background: #fff; }
+  main { min-height: 0; padding: 0; }
+  .table-wrap { overflow: visible; }
+  .topbar nav, .footer, .btn, .no-print, .run-steps, .skip, .proof-paper { display: none !important; }
+  .ribbon.thin { display: none; }
+  tr, .panel, .proof { break-inside: avoid; }
+  .proof { display: block; }
   .panel { border: none; } .panel-head, .panel-body { padding-left: 0; padding-right: 0; }
 }

@@ -3,12 +3,13 @@ import { Link, useLocation, useParams } from "react-router-dom";
 import { contractForRun, type Entry, type Run } from "@purse/client";
 import { RunGate } from "../components/RunGate";
 import { AccountLink, Chip, ContractLink, Notice, TxLink, useTitle } from "../components/ui";
+import { ClaimPurse } from "../components/Purse";
 import { SendPrize } from "../components/SendPrize";
 import { deployment } from "../deployment";
 import { buildClaimArgs, claimSecretMatchesPubkey, parseClaimSecretFromHash, signClaimMessage } from "../lib/claim";
 import { browserSupportsPasskeys, classifyClaimError, CLAIM_ERROR_COPY, type ClaimErrorCopy } from "../lib/claimErrors";
 import { parseEntryIndexParam } from "../lib/client";
-import { runName } from "../lib/entryView";
+import { nameClass, runName } from "../lib/entryView";
 import { receiptPath } from "../lib/explorer";
 import { formatRate, formatUsdCents, formatUtcDate, formatUtcDateTime, formatUtcDeadline, formatXlm } from "../lib/format";
 import { createPasskeyKit } from "../lib/passkeyKit";
@@ -112,11 +113,10 @@ export function ClaimView({ run, entry, secret, reload }: { run: Run; entry: Ent
 
   return (
     <div className="claim">
-      <div className="band">
-        <div className="claim-wrap">
-          <p>{claimed ? "Your prize from" : "A prize from"}</p>
-          <p className="big"><strong>{runName(run)}</strong></p>
-        </div>
+      <div className="claim-wrap claim-head">
+        <ClaimPurse open={claimed} />
+        <p>{claimed ? "Your prize from" : "A prize from"}</p>
+        <p className={`big${nameClass(run.name)}`}>{runName(run)}</p>
       </div>
 
       <section className="claim-wrap slip stack" aria-label="Your prize">

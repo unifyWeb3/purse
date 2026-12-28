@@ -10,7 +10,7 @@ import { WalletDialog } from "./WalletDialog";
 function PurseMark() {
   return (
     <svg viewBox="0 0 28 28" aria-hidden="true">
-      <path d="M3 12h22l-1.6 9.2A5 5 0 0 1 18.5 25h-9a5 5 0 0 1-4.9-3.8z" fill="var(--ink)" />
+      <path d="M3 12h22l-1.6 9.2A5 5 0 0 1 18.5 25h-9a5 5 0 0 1-4.9-3.8z" fill="#e0563a" stroke="var(--ink)" strokeWidth="1.4" />
       <path d="M3.8 12C4.6 7.6 8.8 5 14 5s9.4 2.6 10.2 7" fill="none" stroke="var(--ink)" strokeWidth="2.4" />
       <circle cx="12.2" cy="4" r="2" fill="var(--ink)" /><circle cx="15.8" cy="4" r="2" fill="var(--ink)" />
     </svg>
@@ -35,6 +35,7 @@ export function Layout() {
   return (
     <>
       <a className="skip" href="#main">Skip to content</a>
+      <div className="ribbon thin" />
       <header className="topbar">
         <div className="wrap">
           <Link to="/" className="brand" reloadDocument={winner}><PurseMark />Purse</Link>
@@ -43,7 +44,7 @@ export function Layout() {
           {winner ? null : (
             <nav className="actions" aria-label="Main">
               {deployment.demoRunId ? <Link to={`/r/${deployment.demoRunId}`} className="wide-only">Example receipt</Link> : null}
-              <Link to="/new" className="btn on-band">New run</Link>
+              <Link to="/new" className="btn">New run</Link>
             </nav>
           )}
         </div>

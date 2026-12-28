@@ -4,11 +4,12 @@ import { RunGate } from "../components/RunGate";
 import { RateTable } from "../components/Oracle";
 import { ConservationLine } from "../components/Conservation";
 import { ReclaimButton } from "../components/Reclaim";
+import { Seal } from "../components/Seal";
 import { AccountLink, Chip, ContractLink, CopyButton, DestinationText, TxLink, useTitle } from "../components/ui";
 import { absoluteAppUrl } from "../lib/claimLinks";
 import { contractExplorerUrl, receiptPath } from "../lib/explorer";
 import { formatUsdCents, formatUtcDate, formatUtcDeadline, formatUtcDateTime, formatXlm, pluralize, shortAddress } from "../lib/format";
-import { entryStatus, runName, runStatus } from "../lib/entryView";
+import { entryStatus, nameClass, runName, runStatus } from "../lib/entryView";
 import { entriesByRound, entryTx, paymentState, pendingEntries, roundLabel, roundTx, totalsAcrossRounds } from "../lib/rounds";
 import { isMemoRequiredAddress } from "../lib/blocklist";
 import { muxedString } from "../lib/address";
@@ -65,17 +66,17 @@ export function Receipt({ run, reload }: { run: Run; reload: () => void }) {
   return (
     <div className="stack-lg">
       <section className="slip stack" aria-labelledby="receipt-h">
-        <div className="slip-top muted">
-          <span>Receipt {run.id.toString()}</span>
-          <span>{runOrigin(run).isDemo ? "Demo run on testnet" : "Testnet"}</span>
+        <div className="slip-head">
+          <div>
+            <p className="muted">Receipt {run.id.toString()}, {runOrigin(run).isDemo ? "a demo run on testnet" : "on testnet"}</p>
+            <h1 id="receipt-h" className={`big${nameClass(run.name)}`}>{runName(run)}</h1>
+            <p className="muted">
+              {rounds > 0 ? `Paid ${rounds === 1 ? "on" : `in ${rounds} rounds, the last on`} ${formatUtcDate(receipts[rounds - 1].rate.observedAt)}` : "Saved"} by <AccountLink address={run.organizer} />
+            </p>
+            <Chip tone={status.tone}>{status.label}</Chip>
+          </div>
+          {rounds > 0 ? <Seal run={run} size={148} line={0.45} draw /> : null}
         </div>
-        <div>
-          <h1 id="receipt-h" className="big">{runName(run)}</h1>
-          <p className="muted">
-            {rounds > 0 ? `Paid ${rounds === 1 ? "on" : `in ${rounds} rounds, the last on`} ${formatUtcDate(receipts[rounds - 1].rate.observedAt)}` : "Saved"} by <AccountLink address={run.organizer} />
-          </p>
-        </div>
-        <Chip tone={status.tone}>{status.label}</Chip>
 
         {/* One group is just the total again, so the split shows only when there is one. */}
         {groups.length > 1 ? (
