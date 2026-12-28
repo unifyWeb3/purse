@@ -1,0 +1,74 @@
+import { describe, expect, it } from "vitest";
+import type { Entry, Run } from "@purse/client";
+import { announcement, paymentPhase, readyLine, resultHeadline, rowPhase } from "./payRows";
+
+const e = (index: number, label: string, usd: bigint, status: Entry["status"] = "pending"): Entry => ({ index, label, usdCents: usd, destination: { kind: "wallet", address: "G" }, deadline: 0, status, stroops: 0n, claimedAt: 0, claimTo: null });
+const ok = { status: "ready", code: "wallet_exists", headline: "Ready", detail: "" } as const;
+
+describe("the line beside the pay button", () => {
+  it("says everything is ready only when nobody is left out", () => {
+    expect(readyLine([e(0, "Ada O.", 5000n)], [], [])).toBe("Everything is ready.");
+  });
+  it("names who is blocked", () => {
+    const line = readyLine([e(0, "A", 5000n), e(1, "B", 5000n)], [e(2, "Chidi E.", 2000n)], []);
+    expect(line).toBe("Ready: 2 winners, $100.00. 1 blocked: Chidi E., $20.00.");
+  });
+  it("names who could not be checked", () => {
+    expect(readyLine([e(0, "A", 1000n)], [], [e(1, "B", 500n)])).toMatch(/1 could not be checked: B, \$5\.00/);
+  });
+});
+
+describe("a winner's row", () => {
+  const base = { entry: { status: "pending" as const }, inRound: true, claim: false };
+  it("follows the check before payment", () => {
+    expect(rowPhase({ ...base, check: undefined, payment: "idle" })).toBe("checking");
+    expect(rowPhase({ ...base, check: ok, payment: "idle" })).toBe("ready");
+    expect(rowPhase({ ...base, check: ok, claim: true, payment: "idle" })).toBe("claim");
+    expect(rowPhase({ ...base, check: { status: "blocked", code: "account_not_found", headline: "", detail: "" }, payment: "idle" })).toBe("blocked");
+    expect(rowPhase({ ...base, check: { status: "error", code: "network", headline: "", detail: "" }, payment: "idle" })).toBe("unchecked");
+  });
+  it("moves every winner of the payment together, and leaves the others alone", () => {
+    expect(rowPhase({ ...base, check: ok, payment: "paying" })).toBe("paying");
+    expect(rowPhase({ ...base, check: ok, payment: "confirming" })).toBe("confirming");
+    expect(rowPhase({ ...base, inRound: false, check: { status: "blocked", code: "account_not_found", headline: "", detail: "" }, payment: "confirming" })).toBe("blocked");
+  });
+  it("shows what the contract recorded once it did", () => {
+    expect(rowPhase({ ...base, entry: { status: "paid" }, check: undefined, payment: "idle" })).toBe("paid");
+    expect(rowPhase({ ...base, entry: { status: "held" }, check: undefined, payment: "idle" })).toBe("held");
+  });
+});
+
+describe("the payment's phase", () => {
+  it("is paying until the wallet has signed, then confirming", () => {
+    expect(paymentPhase({ paying: false, signed: false, slow: false })).toBe("idle");
+    expect(paymentPhase({ paying: true, signed: false, slow: false })).toBe("paying");
+    expect(paymentPhase({ paying: true, signed: true, slow: false })).toBe("confirming");
+    expect(paymentPhase({ paying: true, signed: false, slow: true })).toBe("confirming");
+  });
+});
+
+describe("what a screen reader is told", () => {
+  const s = { round: 3, checking: 0, demo: false, text: "Everything is ready." };
+  it("is one line for each state", () => {
+    expect(announcement({ ...s, phase: "paying" })).toBe("Paying 3 winners. Waiting for your wallet.");
+    expect(announcement({ ...s, phase: "paying", demo: true })).toMatch(/network/);
+    expect(announcement({ ...s, phase: "confirming" })).toMatch(/Confirming/);
+    expect(announcement({ ...s, phase: "idle", checking: 2 })).toBe("Checking 2 addresses.");
+    expect(announcement({ ...s, phase: "idle" })).toBe("Everything is ready.");
+  });
+});
+
+describe("the result", () => {
+  const run = (entries: Entry[], paidIdx: number[], paidCents: bigint) => ({
+    entries,
+    receipts: [{ payouts: paidIdx.map((i) => ({ entryIndex: i })), paidUsdCents: paidCents, paidStroops: 1n }],
+  }) as unknown as Run;
+  it("says what was paid and what is still to pay", () => {
+    const r = resultHeadline(run([e(0, "A", 5000n, "paid"), e(1, "B", 5000n, "paid"), e(2, "C", 0n, "held"), e(3, "Chidi E.", 2000n)], [0, 1, 2], 10000n));
+    expect(r.title).toBe("Paid $100.00 to 3 winners");
+    expect(r.rest).toBe("$20.00 still to pay: Chidi E.");
+  });
+  it("has nothing left to say when everyone is paid", () => {
+    expect(resultHeadline(run([e(0, "A", 5000n, "paid")], [0], 5000n)).rest).toBeNull();
+  });
+});
