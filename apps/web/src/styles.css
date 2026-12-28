@@ -525,29 +525,27 @@ html:has(.pay-page) { scroll-padding-bottom: 128px; }
 .answer { min-height: 200px; }
 .answer-panel .panel-body > .lead { font-weight: 600; }
 
-/* ---- Front page: one prize, two sides ---- */
-.sides > * + * { margin-top: var(--s5); }
-.sides-switch { display: inline-flex; border: 1px solid var(--ink); border-radius: var(--radius); overflow: hidden; }
-.sides-tab { font: inherit; font-weight: 600; color: var(--ink); background: var(--sheet); border: 0; padding: 9px 24px; min-height: 44px; cursor: pointer; transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease); }
-.sides-tab + .sides-tab { border-left: 1px solid var(--ink); }
-.sides-tab:hover { background: var(--wash); }
-.sides-tab:active { background: #dfe7dd; }
-.sides-tab[aria-selected="true"] { background: var(--ink); color: #fff; }
-.sides-tab:focus-visible { outline-offset: -5px; outline-color: #fff; }
-.sides-tab[aria-selected="false"]:focus-visible { outline-color: var(--ink); }
-.sides-stage { display: grid; }
-.sides-panel { grid-area: 1 / 1; min-width: 0; opacity: 0; transform: translateY(6px); visibility: hidden; transition: opacity var(--slow) var(--ease), transform var(--slow) var(--ease), visibility 0s linear var(--slow); }
-.sides-panel[data-on="true"] { opacity: 1; transform: none; visibility: visible; transition-delay: 0s; }
-.side { height: 100%; }
-.side:not(.slip) { background: var(--sheet); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--s5); }
-.side.slip { padding-top: calc(var(--s5) + 14px); }
-.side-cols { display: grid; gap: var(--s5); }
-@media (min-width: 900px) { .side-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s6); } }
-.side-list > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--s4); padding: var(--s2) 0; border-bottom: 1px solid var(--line); }
-.side-list > li > :nth-child(3) { grid-column: 1 / -1; }
-.side-list > li.mine { border-bottom-color: var(--ink); }
-.side-list > li.mine > :first-child { font-weight: 700; }
-.sides-stage .claim-amount { font-size: 56px; line-height: 60px; }
+/* ---- Front page: one prize, two sides. The figures in the middle of the slip stay still while the sides flip ---- */
+.sides-grid { display: grid; gap: var(--s6); align-items: center; }
+@media (min-width: 860px) { .sides-grid { grid-template-columns: minmax(0, 1fr) 480px; gap: var(--s8); } }
+.sides-switch { position: relative; display: inline-grid; grid-template-columns: 1fr 1fr; width: 280px; max-width: 100%; border: 1px solid var(--ink); border-radius: var(--radius); background: var(--sheet); padding: 3px; }
+.sides-thumb { position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 3px); border-radius: 4px; background: var(--ink); transition: transform var(--fast) var(--ease), background-color var(--fast) var(--ease); }
+.sides-switch[data-side="winner"] .sides-thumb { transform: translateX(100%); }
+.sides-switch:has(.sides-tab[aria-selected="true"]:active) .sides-thumb { background: #0a1712; }
+.sides-tab { position: relative; font: inherit; font-weight: 600; color: var(--ink); background: transparent; border: 0; border-radius: 4px; padding: 0 var(--s4); min-height: 44px; cursor: pointer; transition: color var(--fast) var(--ease), background-color var(--fast) var(--ease); }
+.sides-tab[aria-selected="true"] { color: #fff; }
+.sides-tab[aria-selected="false"]:hover { background: var(--wash); }
+.sides-tab[aria-selected="false"]:active { background: #dfe7dd; }
+.sides-tab:focus-visible { outline-offset: 1px; }
+.sides-does, .sides-stage { display: grid; }
+.sides-part { grid-area: 1 / 1; min-width: 0; opacity: 0; transform: translateY(6px); visibility: hidden; transition: opacity var(--fast) var(--ease), transform var(--fast) var(--ease), visibility 0s linear var(--fast); }
+.sides-part[data-on="true"] { opacity: 1; transform: none; visibility: visible; transition-delay: 0s; transition-duration: 240ms; }
+.sides-slip { max-width: 480px; width: 100%; justify-self: center; }
+.sides-slip > * + * { margin-top: var(--s4); }
+.sides-core { padding: var(--s3) 0; border-block: 1px solid var(--line); }
+.sides-core .claim-amount { font-size: 64px; line-height: 68px; }
+.side-next { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: var(--s4); align-items: center; }
+.side-next img { width: 112px; height: auto; }
 
 /* ---- Receipt: the total paid is what the eye lands on ---- */
 .receipt-total { margin: var(--s4) 0 var(--s3); }
