@@ -73,6 +73,22 @@ export function inTurn<T>(write: () => Promise<T>): Promise<T> {
   return next;
 }
 
+/**
+ * Can the demo account pay a run? Only a balance that was read and is too low says no. When Horizon
+ * doesn't answer, the demo starts anyway: nothing is paid until later, and the payment decides.
+ */
+export async function hasDemoFunds(organizer: string, fetchImpl: typeof fetch = fetch): Promise<boolean> {
+  try {
+    const res = await fetchImpl(`${deployment.horizonUrl}/accounts/${organizer}`, { signal: AbortSignal.timeout(5_000) });
+    if (!res.ok) return true;
+    const account = (await res.json()) as { balances?: Array<{ asset_type: string; balance: string }> };
+    const xlm = account.balances?.find((b) => b.asset_type === "native")?.balance ?? "0";
+    return BigInt(xlm.split(".")[0]) >= MIN_DEMO_BALANCE_XLM;
+  } catch {
+    return true;
+  }
+}
+
 export function createDemoOps(secret: string): DemoOps | null {
   const contractId = deployedContractId();
   if (!contractId) return null;
@@ -106,13 +122,7 @@ export function createDemoOps(secret: string): DemoOps | null {
     reclaim: (runId, entryIndex) => inTurn(() => client.reclaim({ organizer, runId, entryIndex })),
     setDestination: (runId, entryIndex, destination) =>
       inTurn(() => client.setDestination({ organizer, runId, entryIndex, destination })),
-    canFundRun: async () => {
-      const res = await fetch(`${deployment.horizonUrl}/accounts/${organizer}`);
-      if (!res.ok) return true; // Unknown: let the payment itself decide.
-      const account = (await res.json()) as { balances?: Array<{ asset_type: string; balance: string }> };
-      const xlm = account.balances?.find((b) => b.asset_type === "native")?.balance ?? "0";
-      return BigInt(xlm.split(".")[0]) >= MIN_DEMO_BALANCE_XLM;
-    },
+    canFundRun: () => hasDemoFunds(organizer),
     check: async (destination, entry) => {
       const run = () =>
         checkDestination({ destination, label: entry.label, deadline: entry.deadline }, { horizonUrl: deployment.horizonUrl });

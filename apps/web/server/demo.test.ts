@@ -11,6 +11,7 @@ import {
   DEMO_RUN_TOTAL_USD_CENTS,
   describeError,
   handleDemo,
+  hasDemoFunds,
   inTurn,
   type DemoOps,
 } from "./demo";
@@ -127,6 +128,22 @@ describe("/api/demo create", () => {
     expect(params.entries[3].destination).toMatchObject({ kind: "muxed", address: deployment.sampleWinners!.walletB, id: 1n });
     expect(params.entries[2].destination.pubkeyHex).toBe(claimPubkeyHexForSecret(secret));
     expect(params.entries[2].deadline).toBe(1_000 + 90 * 86400);
+  });
+});
+
+describe("the look at the demo account's balance", () => {
+  const holds = (balance: string) => (async () => new Response(JSON.stringify({ balances: [{ asset_type: "native", balance }] }))) as unknown as typeof fetch;
+
+  it("stops the demo only when it read a balance that is too low", async () => {
+    expect(await hasDemoFunds(ORGANIZER, holds("2500.0000000"))).toBe(true);
+    expect(await hasDemoFunds(ORGANIZER, holds("2499.9999999"))).toBe(false);
+  });
+
+  // One dropped request to Horizon used to end the whole demo before it began.
+  it("lets the demo start when Horizon drops the connection, fails or answers nonsense", async () => {
+    expect(await hasDemoFunds(ORGANIZER, async () => { throw new TypeError("fetch failed"); })).toBe(true);
+    expect(await hasDemoFunds(ORGANIZER, async () => new Response("busy", { status: 503 }))).toBe(true);
+    expect(await hasDemoFunds(ORGANIZER, async () => new Response("<html>"))).toBe(true);
   });
 });
 

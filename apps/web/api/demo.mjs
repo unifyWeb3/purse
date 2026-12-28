@@ -56756,6 +56756,17 @@ function inTurn(write) {
   lastWrite = next.catch(() => void 0);
   return next;
 }
+async function hasDemoFunds(organizer, fetchImpl = fetch) {
+  try {
+    const res = await fetchImpl(`${deployment2.horizonUrl}/accounts/${organizer}`, { signal: AbortSignal.timeout(5e3) });
+    if (!res.ok) return true;
+    const account = await res.json();
+    const xlm = account.balances?.find((b) => b.asset_type === "native")?.balance ?? "0";
+    return BigInt(xlm.split(".")[0]) >= MIN_DEMO_BALANCE_XLM;
+  } catch {
+    return true;
+  }
+}
 function createDemoOps(secret) {
   const contractId = deployedContractId();
   if (!contractId) return null;
@@ -56788,13 +56799,7 @@ function createDemoOps(secret) {
     payRun: (runId, entryIndices) => inTurn(() => client.payRun({ organizer, runId, entryIndices })),
     reclaim: (runId, entryIndex) => inTurn(() => client.reclaim({ organizer, runId, entryIndex })),
     setDestination: (runId, entryIndex, destination) => inTurn(() => client.setDestination({ organizer, runId, entryIndex, destination })),
-    canFundRun: async () => {
-      const res = await fetch(`${deployment2.horizonUrl}/accounts/${organizer}`);
-      if (!res.ok) return true;
-      const account = await res.json();
-      const xlm = account.balances?.find((b) => b.asset_type === "native")?.balance ?? "0";
-      return BigInt(xlm.split(".")[0]) >= MIN_DEMO_BALANCE_XLM;
-    },
+    canFundRun: () => hasDemoFunds(organizer),
     check: async (destination, entry) => {
       const run = () => checkDestination({ destination, label: entry.label, deadline: entry.deadline }, { horizonUrl: deployment2.horizonUrl });
       const first = await run();
