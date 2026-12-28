@@ -34,6 +34,19 @@ export default tseslint.config(
     rules: { "react-hooks/rules-of-hooks": "error", "react-hooks/exhaustive-deps": "warn" },
   },
   {
+    // Purse's own words use commas, colons and full stops.
+    files: ["apps/web/src/**/*.{ts,tsx}", "apps/web/server/**/*.ts"],
+    ignores: ["**/*.test.{ts,tsx}"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        { selector: "Literal[value=/\\u2014/]", message: "No long dash in the app's text." },
+        { selector: "TemplateElement[value.raw=/\\u2014/]", message: "No long dash in the app's text." },
+        { selector: "JSXText[value=/\\u2014/]", message: "No long dash in the app's text." },
+      ],
+    },
+  },
+  {
     rules: {
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_", caughtErrors: "none" }],
       // The client facade deliberately bridges loosely typed generated bindings.

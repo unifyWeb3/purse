@@ -41,7 +41,7 @@ export function FixAddress({ run, entry, onFixed }: { run: Run; entry: Entry; on
         { horizonUrl: deployment.horizonUrl },
       );
       if (check.status === "error" || check.status === "checking") {
-        setError("Could not check that address — nothing was changed. Try again.");
+        setError("Could not check that address, so nothing was changed. Try again.");
         return;
       }
       if (check.status !== "ready") {
@@ -56,7 +56,7 @@ export function FixAddress({ run, entry, onFixed }: { run: Run; entry: Entry; on
       } else {
         const address = wallet.address ?? (await wallet.connect());
         if (!address) {
-          setError("Wallet connection was cancelled — nothing was changed.");
+          setError("Wallet connection was cancelled, so nothing was changed.");
           return;
         }
         if (address !== run.organizer) {

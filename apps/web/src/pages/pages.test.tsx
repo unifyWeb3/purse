@@ -9,6 +9,8 @@ import { deployment } from "../deployment";
 import { claimPubkeyHexForSecret } from "../lib/claim";
 import { buildClaimLink, rememberClaimLink } from "../lib/claimLinks";
 import { quoteStroops } from "../lib/format";
+import { demoDraft } from "../lib/demoStart";
+import { CheckView } from "./Check";
 import { ClaimView } from "./Claim";
 import { PayView } from "./Pay";
 import { Receipt } from "./Receipt";
@@ -137,6 +139,15 @@ describe("a claim link the organizer still has to send", () => {
     expect(row(inHours(5), true)).toMatch(/Copy claim link Make a new link .*works only until .*gives them 7 days/);
     expect(row(inHours(-1), true)).toMatch(/Make a new link .*has expired/);
     expect(row(inHours(72), true)).not.toMatch(/Make a new link/);
+  });
+});
+
+describe("the address check", () => {
+  it("shows the demo's winners while the run is still being saved, with nothing to press yet", () => {
+    const html = renderToStaticMarkup(<MemoryRouter><CheckView run={demoDraft()!} reload={noop} saving="now" /></MemoryRouter>);
+    expect(html).toMatch(/Ada O\..*Chidi E\..*Lagos student.*Tomi A\./);
+    expect(html).toMatch(/Saving this run on Stellar/);
+    expect(html).not.toMatch(/\/pay"|Fix address|Copy claim link|\/run\/0/);
   });
 });
 

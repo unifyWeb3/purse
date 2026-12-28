@@ -5,6 +5,11 @@ import { paymentState } from "./rounds";
 
 export type Tone = "ok" | "warn" | "bad" | "muted" | "accent";
 
+/** A run's name for the screen. Older names were recorded with a long dash, which Purse no longer uses. */
+export function runName(run: Pick<Run, "name">): string {
+  return run.name.replace(/\u2014/g, "-");
+}
+
 /** Short destination text for tables (never invents data). */
 export function destinationText(entry: Pick<Entry, "destination">): string {
   const d = entry.destination;

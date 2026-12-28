@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { Run } from "@purse/client";
 import { getPurseClient } from "../lib/client";
-import { runStatus } from "../lib/entryView";
+import { runName, runStatus } from "../lib/entryView";
 import { formatUsdCents, pluralize } from "../lib/format";
 import { paymentState } from "../lib/rounds";
 import { localRunIds } from "../lib/txstore";
@@ -43,7 +43,7 @@ export function YourRuns() {
           return (
             <li key={id} className="panel-body rule row between">
               <span>
-                <Link to={open ? `/run/${id}/check` : `/r/${id}`}><strong>{run && run !== "unread" ? run.name : `Run ${id}`}</strong></Link>
+                <Link to={open ? `/run/${id}/check` : `/r/${id}`}><strong>{run && run !== "unread" ? runName(run) : `Run ${id}`}</strong></Link>
                 <span className="block small muted">
                   {run && run !== "unread" ? `Run ${id}, ${pluralize(run.entries.length, "winner")}, ${formatUsdCents(run.totalUsdCents)}` : run === "unread" ? "Couldn't be read just now" : "Reading…"}
                 </span>

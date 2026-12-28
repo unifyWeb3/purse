@@ -11,7 +11,7 @@ export const BLOCKED_MEMO_FLAG_DETAIL =
 export const BLOCKED_NOT_FOUND_DETAIL =
   "This account doesn't exist yet. Ask them to fund it, or use a claim link.";
 export const MUXED_READY_DETAIL = "An M… address: the payment carries its ID.";
-export const CHECK_ERROR_HEADLINE = "Could not check — Retry";
+export const CHECK_ERROR_HEADLINE = "Could not check. Retry";
 export const CHECK_ERROR_DETAIL =
   "The testnet account service didn't answer, so this winner was not marked ready.";
 
@@ -57,7 +57,7 @@ function nowSeconds(opts?: { now?: number }): number {
  * Decide whether a run entry can be paid. Wallet accounts are checked against
  * the bundled memo-required snapshot first and then Horizon (existence only).
  * Muxed destinations only look at the underlying account against the snapshot
- * — the transfer carries the muxed ID, but listed exchanges ask for a memo, which it cannot carry.
+ * (the transfer carries the muxed ID, but listed exchanges ask for a memo, which it cannot carry).
  * Claim entries are ready while their deadline is in the future.
  */
 export async function checkDestination(

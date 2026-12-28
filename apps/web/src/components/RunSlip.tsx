@@ -1,5 +1,5 @@
 import type { Entry, Run } from "@purse/client";
-import { destinationText, entryStatus, runStatus } from "../lib/entryView";
+import { destinationText, entryStatus, runName, runStatus } from "../lib/entryView";
 import { formatRate, formatUsdCents, formatUtcDate, formatXlm } from "../lib/format";
 import { paymentState, totalsAcrossRounds } from "../lib/rounds";
 import { Chip } from "./ui";
@@ -18,7 +18,7 @@ export function RunSlip({ run }: { run: Run }) {
         <span>Receipt {run.id.toString()}</span>
         <span>{paid ? formatUtcDate(run.receipts[run.receipts.length - 1].rate.observedAt) : "not paid yet"}</span>
       </div>
-      <h2 className="gap-top lead">{run.name}</h2>
+      <h2 className="gap-top lead">{runName(run)}</h2>
       <Chip tone={status.tone}>{status.label}</Chip>
       <div className="gap-top">
         {run.entries.map((e) => (

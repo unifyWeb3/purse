@@ -8,7 +8,7 @@ import { AccountLink, Chip, ContractLink, CopyButton, DestinationText, TxLink, u
 import { absoluteAppUrl } from "../lib/claimLinks";
 import { contractExplorerUrl, receiptPath } from "../lib/explorer";
 import { formatUsdCents, formatUtcDate, formatUtcDeadline, formatUtcDateTime, formatXlm, pluralize, shortAddress } from "../lib/format";
-import { entryStatus, runStatus } from "../lib/entryView";
+import { entryStatus, runName, runStatus } from "../lib/entryView";
 import { entriesByRound, entryTx, paymentState, pendingEntries, roundLabel, roundTx, totalsAcrossRounds } from "../lib/rounds";
 import { isMemoRequiredAddress } from "../lib/blocklist";
 import { muxedString } from "../lib/address";
@@ -39,7 +39,7 @@ function Received({ entry }: { entry: Entry }) {
 }
 
 export function Receipt({ run, reload }: { run: Run; reload: () => void }) {
-  useTitle(`Receipt ${run.id}: ${run.name}`);
+  useTitle(`Receipt ${run.id}: ${runName(run)}`);
   const state = paymentState(run);
   const txs = useRunTxs(run);
   const receipts = run.receipts;
@@ -70,7 +70,7 @@ export function Receipt({ run, reload }: { run: Run; reload: () => void }) {
           <span>{runOrigin(run).isDemo ? "Demo run on testnet" : "Testnet"}</span>
         </div>
         <div>
-          <h1 id="receipt-h" className="big">{run.name}</h1>
+          <h1 id="receipt-h" className="big">{runName(run)}</h1>
           <p className="muted">
             {rounds > 0 ? `Paid ${rounds === 1 ? "on" : `in ${rounds} rounds, the last on`} ${formatUtcDate(receipts[rounds - 1].rate.observedAt)}` : "Saved"} by <AccountLink address={run.organizer} />
           </p>
@@ -137,7 +137,7 @@ export function Receipt({ run, reload }: { run: Run; reload: () => void }) {
                       {e.status === "claimed" ? <div className="small muted">{formatUtcDateTime(e.claimedAt)}</div> : null}
                     </td>
                     <td data-label="Transaction">
-                      {tx ? <TxLink hash={tx} /> : e.status !== "held" ? <span className="muted">—</span> : null}
+                      {tx ? <TxLink hash={tx} /> : e.status !== "held" ? <span className="muted">{e.status === "pending" ? "none yet" : "not found"}</span> : null}
                       {round !== null && rounds > 1 ? <div className="small muted">{roundLabel(round)}</div> : null}
                       {e.status === "held" && !expired ? <div className="no-print"><ClaimLinkActions run={run} entry={e} /></div> : null}
                       {expired && !isRecordedRun(run.id) ? <ReclaimButton run={run} entry={e} onDone={reload} /> : null}

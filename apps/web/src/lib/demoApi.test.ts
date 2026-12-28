@@ -14,7 +14,7 @@ describe("demo API client", () => {
     stubFetch(429, { error: "demo_busy" });
     const err = await createDemoRun().catch((e: unknown) => e);
     expect(err).toBeInstanceOf(DemoApiError);
-    expect((err as DemoApiError).message).toBe("The demo is busy — try again in a few minutes, or read the existing receipts");
+    expect((err as DemoApiError).message).toBe("The demo is busy. Try again in a few minutes, or read the existing receipts");
     expect((err as DemoApiError).message).toBe(DEMO_BUSY_MESSAGE);
     expect((err as DemoApiError).code).toBe("demo_busy");
   });

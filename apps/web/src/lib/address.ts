@@ -69,6 +69,6 @@ export function destinationSummary(destination: Destination): string {
       return muxed ? `${muxed} → ${destination.address}` : destination.address;
     }
     case "claim":
-      return "No wallet yet — claim link";
+      return "No wallet yet: claim link";
   }
 }

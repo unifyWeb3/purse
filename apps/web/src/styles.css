@@ -231,7 +231,7 @@ details > summary + * { margin-top: var(--s3); }
 
 /* Landing */
 .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 440px); gap: var(--s7) var(--s8); align-items: center; }
-.hero h1 { font-size: 48px; line-height: 52px; font-weight: 800; letter-spacing: -0.02em; }
+.hero h1 { font-size: 64px; line-height: 66px; font-weight: 800; letter-spacing: -0.025em; }
 .hero-text .lead { max-width: 34em; }
 .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s5); padding: 0; list-style: none; }
 .columns > * { border-top: 2px solid var(--ink); padding-top: var(--s3); }
@@ -268,7 +268,7 @@ details > summary + * { margin-top: var(--s3); }
   .wrap { padding: 0 var(--s4); }
   main { padding-top: var(--s5); }
   .band { margin-top: calc(-1 * var(--s5)); padding-top: var(--s4); }
-  .hero h1 { font-size: 32px; line-height: 38px; }
+  .hero h1 { font-size: 40px; line-height: 44px; }
   .big { font-size: 24px; line-height: 30px; }
   .section { margin-top: var(--s7) !important; }
   .btn, .btn.small { min-height: 44px; }

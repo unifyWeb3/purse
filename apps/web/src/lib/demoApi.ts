@@ -1,6 +1,6 @@
 import { rememberDemoOrganizer } from "./demoRuns";
 
-export const DEMO_BUSY_MESSAGE = "The demo is busy — try again in a few minutes, or read the existing receipts";
+export const DEMO_BUSY_MESSAGE = "The demo is busy. Try again in a few minutes, or read the existing receipts";
 export const DEMO_ERROR_FALLBACK = "The demo server didn't accept that request. Try again.";
 /** It may have acted before the answer was lost, so never say that it didn't. */
 export const DEMO_NO_ANSWER = "The demo server didn't confirm that. It may still go through, so reload in a minute before you try again.";
@@ -23,7 +23,7 @@ function friendlyDemoError(code: string, status: number, retryAfterSec?: number)
   switch (code) {
     case "rate_limited": {
       const sec = typeof retryAfterSec === "number" && retryAfterSec > 0 ? retryAfterSec : 60;
-      return `Too many demo requests — try again in ${sec} second${sec === 1 ? "" : "s"}.`;
+      return `Too many demo requests. Try again in ${sec} second${sec === 1 ? "" : "s"}.`;
     }
     case "not_deployed":
       return "Purse isn't live on testnet yet.";
@@ -57,7 +57,7 @@ function friendlyDemoError(code: string, status: number, retryAfterSec?: number)
     case "bad_request":
       return DEMO_ERROR_FALLBACK;
     default:
-      if (status === 429) return "Too many demo requests — try again in a minute.";
+      if (status === 429) return "Too many demo requests. Try again in a minute.";
       if (status === 404) return "That demo run doesn't exist on testnet.";
       if (status >= 500) return DEMO_NO_ANSWER;
       return DEMO_ERROR_FALLBACK;

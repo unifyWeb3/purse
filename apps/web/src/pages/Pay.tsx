@@ -23,6 +23,7 @@ import { addPending, pendingPayment, removePending } from "../lib/pending";
 import { GetTestXlm } from "../components/GetTestXlm";
 import { recordPayTx, recordRefusalTx } from "../lib/txstore";
 import { formatRate, formatUsdCents, formatXlmRounded, nameList, pluralize, quoteStroops } from "../lib/format";
+import { runName } from "../lib/entryView";
 import { paymentState, pendingEntries } from "../lib/rounds";
 import { runOrigin } from "../lib/client";
 import { isReady } from "../lib/readiness";
@@ -204,7 +205,7 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
         <RunSteps current={3} />
         <div>
           <h1 className="big">Pay the winners</h1>
-          <p className="muted">{run.name}</p>
+          <p className="muted">{runName(run)}</p>
         </div>
       </div>
 
@@ -243,10 +244,10 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
                   <tr key={e.index}>
                     <td data-label="Winner" className="lead-cell">{e.label}</td>
                     <td className="num usd" data-label="USD">{formatUsdCents(e.usdCents)}</td>
-                    <td className="num" data-label="XLM, about">{ready && fresh ? formatXlmRounded(quoteStroops(e.usdCents, fresh.medianPrice)) : <span className="muted">{!ready ? "—" : rate.load.state === "loading" ? "reading…" : "unavailable"}</span>}</td>
+                    <td className="num" data-label="XLM, about">{ready && fresh ? formatXlmRounded(quoteStroops(e.usdCents, fresh.medianPrice)) : <span className="muted">{!ready ? "none" : rate.load.state === "loading" ? "reading…" : "unavailable"}</span>}</td>
                     <td data-label="Where it goes"><DestinationText entry={e} /></td>
                     <td data-label="Status">
-                      {!r || r.status === "checking" ? <Chip tone="muted" busy>Checking…</Chip> : ready ? (e.destination.kind === "claim" ? <Chip tone="accent">Claim link</Chip> : <Chip tone="ok">Ready</Chip>) : r.status === "blocked" ? <Chip tone="bad">Not paid (blocked)</Chip> : <Chip tone="warn">Could not check — not paid</Chip>}
+                      {!r || r.status === "checking" ? <Chip tone="muted" busy>Checking…</Chip> : ready ? (e.destination.kind === "claim" ? <Chip tone="accent">Claim link</Chip> : <Chip tone="ok">Ready</Chip>) : r.status === "blocked" ? <Chip tone="bad">Not paid (blocked)</Chip> : <Chip tone="warn">Could not check, not paid</Chip>}
                     </td>
                   </tr>
                 );
@@ -301,14 +302,14 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
             wallet.address ? <Notice tone="warn" title="The wallet needs more XLM" action={<GetTestXlm address={wallet.address} onFunded={() => { setError(null); setTopUp(false); refreshFunds(); }} />}>The testnet faucet adds 10,000 test XLM at a time. It's free, and it isn't real money.</Notice> : null
           ) : null}
           <div className="row between">
-            <p role="status" className={blocker && !paying ? "caution" : "muted"}>{paying ? "" : (blocker ?? "Everything is ready.")}</p>
+            <p role="status" className={blocker && !paying ? "caution" : "muted"}>{confirming ? "" : paying ? "Paying on Stellar. This usually takes a few seconds." : (blocker ?? "Everything is ready.")}</p>
             {sum.ready.length === 0 && sum.checking.length === 0 && sum.blocked.length > 0 ? (
               <Link to={`/run/${id}/check`} className="btn primary">
                 {sum.blocked.length === 1 ? `Fix ${sum.blocked[0].label}'s address` : `Fix ${sum.blocked.length} addresses`}
               </Link>
             ) : (
             <button type="button" className="btn primary" disabled={!canPay} onClick={pay}>
-              {confirming ? "Checking…" : paying ? "Waiting for confirmation…" : sum.checking.length > 0 ? "Checking addresses…" : `Pay ${pluralize(summary.winners, "winner")} — ${formatUsdCents(summary.cents)}`}
+              {confirming ? "Checking…" : paying ? "Waiting for confirmation…" : sum.checking.length > 0 ? "Checking addresses…" : `Pay ${pluralize(summary.winners, "winner")}, ${formatUsdCents(summary.cents)}`}
             </button>
             )}
           </div>

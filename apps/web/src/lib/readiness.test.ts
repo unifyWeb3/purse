@@ -37,7 +37,7 @@ describe("address check", () => {
     for (const s of [500, 429, "throw" as const]) {
       const r = await checkDestination(entry({ kind: "wallet", address: w.walletA }), opts(s));
       expect(r.status).toBe("error");
-      expect(r.status === "error" && r.headline).toBe("Could not check — Retry");
+      expect(r.status === "error" && r.headline).toBe("Could not check. Retry");
     }
   });
 

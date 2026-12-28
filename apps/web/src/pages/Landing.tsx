@@ -2,13 +2,13 @@ import { Link } from "react-router-dom";
 import { demoRunId, deployment, isDeploymentReady, refusalRunId } from "../deployment";
 import { useRate, useRun } from "../hooks/data";
 import { limitsSentence, LivePrices } from "../components/Oracle";
-import { NotLive, TryDemoButton } from "../components/Layout";
+import { NotLive } from "../components/Layout";
 import { RunSlip } from "../components/RunSlip";
 import { YourRuns } from "../components/YourRuns";
 import { Notice, SkeletonRows, useTitle } from "../components/ui";
 
 export default function Landing() {
-  useTitle("Dollar-priced prizes, paid in XLM");
+  useTitle("Prize money with public proof");
   const rate = useRate(60_000);
   const refusal = refusalRunId();
 
@@ -17,15 +17,15 @@ export default function Landing() {
       <section className="band">
         <div className="hero">
           <div className="hero-text stack">
-            <h1>Pay hackathon winners in XLM, at a rate anyone can check.</h1>
-            <p className="lead">For organizers who promise prizes in dollars. Purse checks every address, converts at two live prices, pays the whole list and publishes the receipt. Winners without a wallet claim from a link.</p>
+            <h1>Prize money with public proof</h1>
+            <p className="lead">For hackathons, grants and bounties that promise dollars and pay in XLM. Pay every winner at a rate nobody has to take your word for, and leave a receipt anyone can check.</p>
             {isDeploymentReady() ? (
               <>
                 <div className="row">
-                  <TryDemoButton />
-                  <Link to="/new" className="btn on-band">Pay your own list</Link>
+                  <Link to="/demo" className="btn primary">Try the demo</Link>
+                  <Link to="/new" className="btn on-band">Pay your winners</Link>
                 </div>
-                <p className="small">Stellar testnet, so no real money. The demo needs no wallet.</p>
+                <p className="small">Stellar testnet, so no real money. The demo takes two minutes and no wallet.</p>
               </>
             ) : (
               <NotLive />
@@ -42,7 +42,7 @@ export default function Landing() {
         <ol className="columns">
           <li><h3>1. List winners</h3><p>Type them, or paste a spreadsheet with a name, a dollar amount and an address.</p></li>
           <li><h3>2. Check addresses</h3><p>Exchange deposit addresses and accounts that don't exist are stopped before any money moves.</p></li>
-          <li><h3>3. Pay</h3><p>Your wallet signs once for up to 20 winners. Longer lists take more payments, and nobody in a run can be paid twice.</p></li>
+          <li><h3>3. Pay</h3><p>Your wallet signs once for up to 20 winners, and nobody can be paid twice. A winner without a wallet gets a link and claims with a fingerprint.</p></li>
           <li><h3>4. Share the receipt</h3><p>Every amount, the rate behind it and every transaction, on a public page.</p></li>
         </ol>
       </section>
@@ -61,7 +61,7 @@ export default function Landing() {
       <section className="section stack" aria-labelledby="know-h">
         <h2 id="know-h" className="h2">Before you use it</h2>
         <dl className="columns">
-          <div><dt>What it costs</dt><dd>Purse takes nothing. Your wallet pays the network: about 1 XLM in all for four winners, 6 for forty.</dd></div>
+          <div><dt>What it costs</dt><dd>Purse takes nothing. Your wallet pays the network: about 1 XLM in all for four winners, 5 to 8 for forty.</dd></div>
           <div><dt>Who holds the money</dt><dd>Your own wallet, until you pay. Only prizes for claim links wait in the contract: the winner's link takes them out, or you can after the deadline.</dd></div>
           <div><dt>What is public</dt><dd>Everything in a run: names, amounts, addresses and times. Use nicknames.</dd></div>
           <div><dt>What it isn't yet</dt><dd>Testnet only, and not audited by anyone outside the project.</dd></div>
