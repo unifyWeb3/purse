@@ -306,7 +306,7 @@ details > summary + * { margin-top: var(--s3); }
 .columns dt { font-weight: 700; }
 
 /* Claim: the purse is shut until the prize is claimed. */
-.claim-head { display: flow-root; margin-bottom: var(--s4); }
+.claim .claim-head { display: flow-root; margin-bottom: var(--s4); }
 .claim-head img { float: right; width: 168px; height: 140px; margin: -52px -8px 0 var(--s3); }
 .claim .slip { padding-top: 40px; }
 .claim-wrap { max-width: 520px; margin: 0 auto; }
