@@ -118,7 +118,7 @@ export function Preview({ list, error, onBack, onCancel, onConfirm }: { list: Wi
                 <tr key={i}>
                   <td data-label="Winner" className="lead-cell">{w.label || <span className="muted">no label</span>}</td>
                   <td className="num usd" data-label="USD">{cents.ok ? formatUsdCents(cents.cents) : <span>&ldquo;{w.usd}&rdquo;</span>}</td>
-                  <td data-label="Where it goes">{w.mode === "claim" ? "claim link" : <span className="mono" title={w.address}>{shortAddress(w.address)}</span>}</td>
+                  <td data-label="Where it goes">{w.mode === "claim" ? "claim link" : <span className="mono nowrap" title={w.address}>{shortAddress(w.address)}</span>}</td>
                   <td data-label="Status">
                     <span>
                       {problem ? <Chip tone="bad">To fix</Chip> : warning ? <Chip tone="warn">Look again</Chip> : w.mode === "claim" ? <Chip tone="accent">Claim link</Chip> : <Chip tone="ok">Complete</Chip>}
