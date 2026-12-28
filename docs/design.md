@@ -25,7 +25,7 @@ The double rule is what bookkeeping has always used for a final total. The paper
 | Kind | Values | Use |
 | --- | --- | --- |
 | Colour | page `#f2f4f1`, sheet `#ffffff`, ink `#1b1d18`, muted `#5a6058`, prize `#f6b72c`, ok `#1e7a3e`, warn `#8f4a00`, bad `#b3261e` | Status colours appear only in marks and messages |
-| Type | Public Sans. 14/20 help · 16/24 text and tables · 18/26 section titles and key figures · 24/30 · 32/38 page title · 48/52 front page and claim amount | Nothing below 14. On phones 48 becomes 32 on the front page, and 32 becomes 24 |
+| Type | Public Sans. 14/20 help · 16/24 text and tables · 18/26 section titles and key figures · 24/30 · 32/38 page title · 48/52 claim amount · 64/66 front page | Nothing below 14. On phones 64 becomes 40, and 32 becomes 24 |
 | Space | 4, 8, 12, 16, 24, 32, 48, 64 px | 16 inside a panel, 32 between sections, 64 between parts of the front page |
 | Radius | 8 px; 6 on fields and slips | |
 
@@ -84,7 +84,7 @@ If a payment would take more than 1% above the amount on screen, it isn't sent t
 
 ## Buttons
 
-- One primary button per screen, for the step that moves the money or the task forward. It names the action and the amount: "Pay 3 winners — $100.00".
+- One primary button per screen, for the step that moves the money or the task forward. It names the action and the amount: "Pay 3 winners, $100.00".
 - Everything else is secondary. Text links go somewhere; text buttons are for small side actions such as Cancel.
 - A disabled button always has a reason in words next to it.
 - On phones, everything that can be pressed is at least 44 px high, except a link inside a sentence.
@@ -133,9 +133,9 @@ A whole run is never just "Paid" while a prize waits: it says "Paid, 1 waiting t
 
 | Screen | Its one job | Primary action |
 | --- | --- | --- |
-| Front page | Show what Purse does with a real receipt, and let anyone try it at once | Try a fresh demo run |
+| Front page | Show what Purse does with a real receipt, and let anyone try it at once | Try the demo |
 | New run | Turn a list of winners into a saved run | Save run |
-| Pay (after the address check) | Show exactly what leaves the wallet, then pay | Pay N winners — $ |
+| Pay (after the address check) | Show exactly what leaves the wallet, then pay | Pay N winners, $ |
 | Receipt | Prove who got what, and the rate behind it | none; Copy link, CSV, Print |
 | Claim | Get the prize to a winner with no wallet | Claim my prize, then Send with passkey |
 

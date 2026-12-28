@@ -26,7 +26,7 @@ npm run check   # lint, types, tests, build, contract tests, clippy (needs Rust 
 - If a price moves between simulation and execution, the signed amount no longer matches and the whole transaction fails. That is the slippage protection; rebuild and send again.
 - Only permissively licensed packages may be shipped; the build stops on anything else (`apps/web/licenses.mjs`).
 - Nothing is signed that wasn't expected: `packages/client/src/authorization.ts` checks every transaction just before the wallet sees it. Extend it with a test when a contract call needs a new authorization.
-- Runs share one counter, and a transaction may only touch storage it named. `packages/client/src/runNumbers.ts` lets a save land after up to three others.
+- Runs share one counter, and a transaction may only touch storage it named. `packages/client/src/runNumbers.ts` lets a save land after up to three others. Don't ask for much more room there: a save that needs a quarter of a ledger waits for ever when testnet is busy. Test timing with ledgers full, not only when it's quiet.
 - `apps/web/server/relayPolicy.ts` lists the only calls the relayer pays for. Extend it with a test when a winner needs a new one.
 - Every contract write must end in `save_run` or `save_config`, which keep storage for 180 days (`docs/receipts.md`).
 - Amounts are integers: USD cents and stroops, `floor(cents * 10^19 / median)`. No floats for money. The one conversion, `stroopsToKitAmount`, is forced by the passkey kit and refuses to round.

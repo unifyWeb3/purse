@@ -1,6 +1,6 @@
 # Purse
 
-**Pay dollar-priced prizes in XLM, and publish a receipt that proves the rate.**
+**Prize money with public proof.** Pay dollar-priced prizes in XLM, and publish a receipt that proves the rate.
 
 ![Left: the front page, with a real receipt read from the contract. Right: what a winner without a wallet sees on a phone.](docs/images/purse.png)
 
@@ -12,7 +12,7 @@ A hackathon promises "$400, paid in XLM". Someone then picks a rate off a websit
 
 ## Try it in 2 minutes
 
-1. Open the [live app](https://purse-lime.vercel.app) and press **Try a fresh demo run**. Four winners, $120.00.
+1. Open the [live app](https://purse-lime.vercel.app) and press **Try the demo**. Four winners, $120.00. It opens at once and saves itself on testnet while you read, in 5 to 10 seconds.
 2. **Address check.** One winner gave an exchange deposit address, so they are blocked. Two others are ready, and one has no wallet and gets a claim link.
 3. **Pay.** The contract reads two price oracles, converts at the midpoint and pays. Open the receipt.
 4. **Claim as Lagos student.** This winner has no wallet. A passkey creates one and claims the prize; fees are sponsored. It takes about half a minute.
@@ -94,7 +94,7 @@ These testers were invited. They are not customers, and no outside organizer has
 - **The exchange block** runs in the app and its server, not in the contract. It uses a dated StellarExpert list (2026-12-21), so it can miss addresses.
 - **A claim link works like cash:** whoever opens it first can claim, and the organizer has seen it. An organizer who goes around the app can also fill a run until a claim no longer fits in it, and take the prize back after the deadline. The claim page and "Check this receipt" measure the stored run and say so; the real fix needs a new contract.
 - **Passkeys belong to the site's address.** A winner's account opens only at `purse-lime.vercel.app`, so real money needs a permanent address first. No phone has claimed since the claim page and the relayer rules changed on 27 December.
-- **Shared things on testnet.** Anyone can pay, fix or claim the shared demo runs. If four other people save a run while your wallet is open, yours fails and has to be repeated, for a small fee.
+- **Shared things on testnet.** Anyone can pay, fix or claim the shared demo runs. If four other people save a run while your wallet is open, or fewer with long lists, yours fails and has to be repeated, for a small fee.
 - **Fixed in this version, present up to commit `52a1ef4`:** replacing a claim link in a second tab, then reloading the first and ticking "I've saved it", paid the prize to a link nobody had kept. The pay page now needs the current link in the same tab (`apps/web/src/lib/claimLinks.test.ts`).
 
 ## Layout

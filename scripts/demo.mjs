@@ -30,7 +30,7 @@ const args = new Set(process.argv.slice(2));
 const seed = args.has("--seed");
 
 const SNAPSHOT_PATH = path.join(ROOT, "deployments", "memo-required.snapshot.json");
-const DEMO_NAME = "Stellar Hacks: Full Orbit — demo payout";
+const DEMO_NAME = "Stellar Hacks: Full Orbit, demo payout";
 const DEMO_ENTRIES = [
   { label: "Ada O.", usdCents: 5000n },
   { label: "Chidi E.", usdCents: 2000n },
