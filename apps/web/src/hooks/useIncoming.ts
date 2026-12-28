@@ -3,6 +3,7 @@ import type { Run } from "@purse/client";
 import { getPurseClient } from "../lib/client";
 import { incomingPrizes, prizeOf, type IncomingPrize } from "../lib/incoming";
 import { walletFunds, type WalletFunds } from "../lib/walletFunds";
+import { useNewest } from "./useNewest";
 
 export interface ReceivedPrize extends IncomingPrize {
   /** From the run's own record. Null while it's being read, or when it can't be. */
@@ -20,15 +21,16 @@ const RUNS_READ = 12;
 
 /** The prizes an address has received, and what it holds. Looks again while the page is in view. */
 export function useIncoming(address: string | null): { incoming: Incoming; look: () => void } {
-  const [incoming, setIncoming] = useState<Incoming>({ state: "loading" });
+  const [found, setFound] = useState<{ address: string; incoming: Incoming } | null>(null);
   const [tick, setTick] = useState(0);
+  const ask = useNewest();
   const runs = useRef(new Map<string, Run>());
   const look = useCallback(() => setTick((n) => n + 1), []);
 
-  useEffect(() => setIncoming({ state: "loading" }), [address]);
   useEffect(() => {
     if (!address) return;
-    let live = true;
+    const isNews = ask();
+    const show = (incoming: Incoming) => isNews() && setFound({ address, incoming });
     (async () => {
       const [prizes, funds] = await Promise.all([incomingPrizes(address), walletFunds(address)]);
       const wanted = [...new Set(prizes.map((p) => p.runId))].slice(0, RUNS_READ).filter((id) => !runs.current.has(id.toString()));
@@ -38,15 +40,13 @@ export function useIncoming(address: string | null): { incoming: Incoming; look:
           const entry = run ? prizeOf(run, p, address) : null;
           return { ...p, run, runName: run?.name ?? null, label: entry?.label ?? null, cents: entry?.usdCents ?? null };
         });
-      if (live) setIncoming({ state: "ready", prizes: describe(), funds });
+      show({ state: "ready", prizes: describe(), funds });
       if (wanted.length === 0) return;
       await Promise.all(wanted.map((id) => getPurseClient().getRun(id).then((run) => run && runs.current.set(id.toString(), run), () => undefined)));
-      if (live) setIncoming({ state: "ready", prizes: describe(), funds });
-    })().catch(() => live && setIncoming((now) => (now.state === "ready" ? now : { state: "error" })));
-    return () => {
-      live = false;
-    };
-  }, [address, tick]);
+      show({ state: "ready", prizes: describe(), funds });
+      // A look that failed doesn't take back what is known.
+    })().catch(() => isNews() && setFound((now) => (now?.address === address && now.incoming.state === "ready" ? now : { address, incoming: { state: "error" } })));
+  }, [address, tick, ask]);
 
   useEffect(() => {
     if (!address) return;
@@ -54,5 +54,5 @@ export function useIncoming(address: string | null): { incoming: Incoming; look:
     return () => window.clearInterval(timer);
   }, [address, look]);
 
-  return { incoming, look };
+  return { incoming: found && found.address === address ? found.incoming : { state: "loading" }, look };
 }
