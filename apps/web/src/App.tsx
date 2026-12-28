@@ -1,6 +1,7 @@
 import { Link, Route, Routes } from "react-router-dom";
 import { Layout } from "./components/Layout";
 import { useTitle } from "./components/ui";
+import AddressPage from "./pages/Address";
 import CheckPage from "./pages/Check";
 import ClaimPage from "./pages/Claim";
 import DemoPage from "./pages/Demo";
@@ -32,6 +33,7 @@ export default function App() {
         <Route path="/" element={<Landing />} />
         <Route path="/demo" element={<DemoPage />} />
         <Route path="/new" element={<NewRunPage />} />
+        <Route path="/address" element={<AddressPage />} />
         <Route path="/r/:runId" element={<ReceiptPage />} />
         <Route path="/run/:runId/check" element={<CheckPage />} />
         <Route path="/run/:runId/pay" element={<PayPage />} />
