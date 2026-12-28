@@ -517,12 +517,54 @@ html:has(.pay-page) { scroll-padding-bottom: 128px; }
 .skel-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s4); }
 /* On phones the real rows are cards, much taller than table rows. */
 .skel-figures.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-@media (max-width: 600px) { .skel-figures { grid-template-columns: minmax(0, 1fr); } .skel-figures.two { grid-template-columns: repeat(2, minmax(0, 1fr)); } .skel-row { min-height: 150px; } .skel-table.tall .skel-row { min-height: 190px; } }
+@media (max-width: 600px) { .skel-figures { grid-template-columns: minmax(0, 1fr); } .skel-figures.two { grid-template-columns: repeat(2, minmax(0, 1fr)); } .skel-row { min-height: 150px; } .skel-table.tall .skel-row { min-height: 270px; } .skel-table.tall .skel-head { display: none; } .skel-phone-pad { display: block; height: 150px; } }
+@media (min-width: 601px) { .skel-table.tall .skel-row { min-height: 96px; } .skel-phone-pad { display: none; } }
 
 /* ---- Address check ---- */
 .address-page > div > p { max-width: 60ch; }
 .answer { min-height: 200px; }
 .answer-panel .panel-body > .lead { font-weight: 600; }
+
+/* ---- Front page: one prize, two sides ---- */
+.sides > * + * { margin-top: var(--s5); }
+.sides-switch { display: inline-flex; border: 1px solid var(--ink); border-radius: var(--radius); overflow: hidden; }
+.sides-tab { font: inherit; font-weight: 600; color: var(--ink); background: var(--sheet); border: 0; padding: 9px 24px; min-height: 44px; cursor: pointer; transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease); }
+.sides-tab + .sides-tab { border-left: 1px solid var(--ink); }
+.sides-tab:hover { background: var(--wash); }
+.sides-tab:active { background: #dfe7dd; }
+.sides-tab[aria-selected="true"] { background: var(--ink); color: #fff; }
+.sides-tab:focus-visible { outline-offset: -5px; outline-color: #fff; }
+.sides-tab[aria-selected="false"]:focus-visible { outline-color: var(--ink); }
+.sides-stage { display: grid; }
+.sides-panel { grid-area: 1 / 1; min-width: 0; opacity: 0; transform: translateY(6px); visibility: hidden; transition: opacity var(--slow) var(--ease), transform var(--slow) var(--ease), visibility 0s linear var(--slow); }
+.sides-panel[data-on="true"] { opacity: 1; transform: none; visibility: visible; transition-delay: 0s; }
+.side { height: 100%; }
+.side:not(.slip) { background: var(--sheet); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--s5); }
+.side.slip { padding-top: calc(var(--s5) + 14px); }
+.side-cols { display: grid; gap: var(--s5); }
+@media (min-width: 900px) { .side-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s6); } }
+.side-list > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--s4); padding: var(--s2) 0; border-bottom: 1px solid var(--line); }
+.side-list > li > :nth-child(3) { grid-column: 1 / -1; }
+.side-list > li.mine { border-bottom-color: var(--ink); }
+.side-list > li.mine > :first-child { font-weight: 700; }
+.sides-stage .claim-amount { font-size: 56px; line-height: 60px; }
+
+/* ---- Receipt: the total paid is what the eye lands on ---- */
+.receipt-total { margin: var(--s4) 0 var(--s3); }
+.receipt-total .pay-total + .lead { margin-top: 2px; color: var(--muted); }
+.figures.quiet dd { font-size: 16px; line-height: 24px; font-weight: 600; }
+@media (min-width: 1200px) { .status-cell .chip > span:last-child { white-space: nowrap; } }
+
+/* ---- Front page motion: each thing once. The hidden state exists only under .js-motion, which the page adds after checking that motion is welcome ---- */
+:root { --out: cubic-bezier(0.16, 1, 0.3, 1); }
+/* The lines of the headline are boxes that clip. The padding keeps descenders (y, p) whole. */
+.hero h1 .line { display: block; overflow: hidden; padding: 0.06em 0 0.16em; margin: -0.06em 0 -0.16em; }
+.hero h1 .line-in { display: block; }
+.js-motion .hero h1 .line-in { animation: line-up 900ms var(--out) both; animation-delay: calc(var(--i) * 90ms); }
+/* It starts with the top of the letters already showing, so the headline is on screen in the first frame. */
+@keyframes line-up { from { transform: translateY(60%); } }
+.js-motion .reveal { transition: opacity 800ms var(--out), transform 800ms var(--out); transition-delay: calc(var(--i, 0) * 80ms); }
+.js-motion .reveal:not(.in) { opacity: 0; transform: translateY(22px); }
 
 /* A receipt prints as a document. */
 @media print {

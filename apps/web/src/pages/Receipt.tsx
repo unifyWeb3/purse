@@ -70,19 +70,25 @@ export function Receipt({ run, reload }: { run: Run; reload: () => void }) {
         <div className="slip-head">
           <div>
             <p className="muted">Receipt {run.id.toString()}, {runOrigin(run).isDemo ? "a demo run on testnet" : "on testnet"}</p>
-            <h1 id="receipt-h" className={`big${nameClass(run.name)}`}>{runName(run)}</h1>
+            <h1 id="receipt-h" className={`h2${nameClass(run.name)}`}>{runName(run)}</h1>
             <p className="muted">
               {rounds > 0 ? `Paid ${rounds === 1 ? "on" : `in ${rounds} rounds, the last on`} ${formatUtcDate(receipts[rounds - 1].rate.observedAt)}` : "Saved"} by <AccountLink address={run.organizer} />
             </p>
+            {/* The one thing the eye should land on. */}
+            <div className="receipt-total">
+              <p className="small muted" id="paid-label">{rounds === 0 ? "Not paid yet" : state === "part" ? "Paid so far" : "Total paid"}</p>
+              <p className="pay-total num" aria-labelledby="paid-label">{formatUsdCents(rounds > 0 ? totals.usdCents : run.totalUsdCents)}</p>
+              {rounds > 0 ? <p className="lead num">{formatXlm(totals.stroops)} XLM</p> : null}
+            </div>
             <Chip tone={status.tone}>{status.label}</Chip>
             <p className="print-only">The original: {absoluteAppUrl(receiptPath(run.id))}</p>
           </div>
-          {rounds > 0 ? <Seal run={run} size={148} line={0.45} draw /> : null}
+          {rounds > 0 ? <Seal run={run} size={120} line={0.45} draw /> : null}
         </div>
 
         {/* One group is just the total again, so the split shows only when there is one. */}
         {groups.length > 1 ? (
-          <dl className="figures">
+          <dl className="figures quiet">
             {groups.map(([label, cents]) => <div key={label}><dt>{label}</dt><dd>{formatUsdCents(cents)}</dd></div>)}
           </dl>
         ) : null}
@@ -134,7 +140,7 @@ export function Receipt({ run, reload }: { run: Run; reload: () => void }) {
                         </div>
                       ) : null}
                     </td>
-                    <td data-label="Status">
+                    <td data-label="Status" className="status-cell">
                       <Chip tone={st.tone}>{st.label}</Chip>
                       {expired ? <div className="small muted">expired {formatUtcDeadline(e.deadline)}</div> : null}
                       {e.status === "claimed" ? <div className="small muted">{formatUtcDateTime(e.claimedAt)}</div> : null}

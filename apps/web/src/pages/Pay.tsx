@@ -7,7 +7,7 @@ import { PaySkeleton } from "../components/Skeletons";
 import { RateTable, RefusalPanel } from "../components/Oracle";
 import { RunSlip } from "../components/RunSlip";
 import { NotLive } from "../components/Layout";
-import { BackLink, Chip, CopyButton, DestinationText, Notice, RunSteps, Skeleton, TxLink, useTitle } from "../components/ui";
+import { BackLink, Chip, CopyButton, DestinationText, Notice, RunSteps, Settle, Skeleton, TxLink, useTitle } from "../components/ui";
 import { ClaimLinkRow, CopyAllLinks } from "../components/ClaimLinkRow";
 import { canFundClaims } from "../lib/claimLinks";
 import { isDemoRun } from "../lib/demoRuns";
@@ -18,6 +18,8 @@ import { createSignedPurseClient, getPurseClient } from "../lib/client";
 import { DEMO_NO_ANSWER, DemoApiError, payDemoRun } from "../lib/demoApi";
 import { demoRound, followPayment, payRound, type PayResult, type PaySteps } from "../lib/deliver";
 import { ClaimLinkActions } from "../components/ClaimLinkActions";
+import { PayBar, useBarWanted } from "../components/PayBar";
+import { announcement, paymentPhase, readyLine, resultHeadline, ROW_LABEL, rowPhase } from "../lib/payRows";
 import { createWalletSigner } from "../lib/wallet";
 import { settle } from "../lib/settle";
 import { addPending, pendingPayment, removePending } from "../lib/pending";
@@ -47,6 +49,9 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
 
   const [paying, setPaying] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  // The wallet has signed (or an earlier signed payment is being followed): from here it is only waiting for the network.
+  const [signed, setSigned] = useState(false);
+  const [justPaid, setJustPaid] = useState<ReadonlySet<number>>(new Set());
   const [topUp, setTopUp] = useState(false);
   const [alreadyPaid, setAlreadyPaid] = useState(false);
   const gone = useRef(false);
@@ -129,6 +134,7 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
       if (!gone.current) {
         setPaying(false);
         setConfirming(false);
+        setSigned(false);
       }
     }
   }
@@ -144,7 +150,10 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
     return payRound(thisRound, {
       ...steps,
       pending: () => pendingPayment(run.id),
-      remember: (tx) => addPending({ ...tx, kind: "pay", runId: run.id.toString(), entries: thisRound.map((e) => e.index) }),
+      remember: (tx) => {
+        addPending({ ...tx, kind: "pay", runId: run.id.toString(), entries: thisRound.map((e) => e.index) });
+        setSigned(true);
+      },
       send: async (onSigned) => {
         const client = createSignedPurseClient(await createWalletSigner(address, onSigned));
         const res = await client.payRun({ organizer: address, runId: run.id, entryIndices: thisRound.map((e) => e.index), maxStroops: shown });
@@ -154,6 +163,7 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
   }
 
   function pay() {
+    setJustPaid(new Set(thisRound.map((e) => e.index))); // their rows stay, to show how it ended
     const address = wallet.address;
     if (isDemoOrganizer) void attempt(demoPayment);
     else if (address) void attempt(() => walletPayment(address));
@@ -163,7 +173,11 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
   useEffect(() => {
     const earlier = isDemoOrganizer ? null : pendingPayment(run.id);
     if (earlier && done) removePending(earlier.hash); // the run itself has the answer
-    else if (earlier) void attempt(() => followPayment(earlier, earlier.entries, steps));
+    else if (earlier) {
+      setSigned(true);
+      setJustPaid(new Set(earlier.entries));
+      void attempt(() => followPayment(earlier, earlier.entries, steps));
+    }
     // Only when the page opens: a payment made on this page follows itself.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [run.id]);
@@ -179,28 +193,59 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
     if (lastPaidTx) (done ? paidHeading : partPaid).current?.focus();
   }, [state, done, lastPaidTx]); // the result appears once the run has been read again
 
+  const payment = paymentPhase({ paying, signed, slow: confirming });
+  const summaryEl = useRef<HTMLElement>(null);
+  const barWanted = useBarWanted(summaryEl);
+  const headline = resultHeadline(run);
+  const reasonText = confirming ? "" : paying ? "Paying on Stellar. This usually takes a few seconds." : (blocker ?? readyLine(sum.ready, sum.blocked, sum.errored));
+  const needWallet = !isDemoOrganizer && wallet.address === null && sum.ready.length > 0;
+  const fixOnly = sum.ready.length === 0 && sum.checking.length === 0 && sum.blocked.length > 0;
+  const said = announcement({ phase: payment, round: summary.winners, checking: sum.checking.length, demo: isDemoOrganizer, text: reasonText });
+
   if (done) {
+    const showHeld = () => document.getElementById("held")?.focus();
     return (
       <div className="stack-lg">
         <div className="row between"><BackLink to="/">Front page</BackLink><span className="muted small">{origin.label}</span></div>
         <RunSteps current={4} />
         <div className="stack">
-          <h1 className="big" tabIndex={-1} ref={paidHeading}>Every winner is paid{held.length > 0 ? " or can claim" : ""}</h1>
-          {lastPaidTx ? <p>Your last payment is confirmed: <TxLink hash={lastPaidTx} />.</p> : null}
+          <h1 className="big" tabIndex={-1} ref={paidHeading}>{headline.title}</h1>
+          <p>Every winner is paid{held.length > 0 ? " or can claim" : ""}.{lastPaidTx ? <> Payment confirmed: <TxLink hash={lastPaidTx} />.</> : null}</p>
+        </div>
+        <div className="slip-narrow"><RunSlip run={run} /></div>
+        <section className="stack" aria-labelledby="next-h">
+          <h2 id="next-h" className="h3">What to do next</h2>
           <div className="row">
-            <Link to={`/r/${id}`} className="btn primary">Open receipt</Link>
+            {held.length > 0 ? <button type="button" className="btn primary" onClick={showHeld}>{held.length === 1 ? "Send the claim link" : "Send the claim links"}</button> : null}
+            <Link to={`/r/${id}`} className={held.length > 0 ? "btn" : "btn primary"}>Open receipt</Link>
             <CopyButton text={() => `${window.location.origin}/r/${id}`} label="Copy receipt link" small={false} />
           </div>
-        </div>
+        </section>
         {alreadyPaid ? <AlreadyPaid /> : null}
         {held.length > 0 ? <HeldPrizes run={run} held={held} /> : null}
-        <div className="slip-narrow"><RunSlip run={run} /></div>
       </div>
     );
   }
 
+  const connectButton = (primary: boolean) => (
+    <button type="button" className={primary ? "btn primary" : "btn"} onClick={() => void wallet.connect()} disabled={wallet.busy}>{wallet.busy ? "Connecting…" : "Connect wallet"}</button>
+  );
+  const payLabel = confirming ? "Checking…" : paying ? "Waiting for confirmation…" : sum.checking.length > 0 ? "Checking addresses…" : `Pay ${pluralize(summary.winners, "winner")}, ${formatUsdCents(summary.cents)}`;
+  const payButton = (
+    <button type="button" className={needWallet ? "btn" : "btn primary"} disabled={!canPay} onClick={pay} aria-describedby="pay-reason">{payLabel}</button>
+  );
+  const fixLink = (
+    <Link to={`/run/${id}/check`} className="btn primary">
+      {sum.blocked.length === 1 ? `Fix ${sum.blocked[0].label}'s address` : `Fix ${sum.blocked.length} addresses`}
+    </Link>
+  );
+  /** The button to press next. Without a wallet that is connecting; Pay waits beside it. */
+  const next = (where: "summary" | "bar") =>
+    fixOnly ? fixLink : where === "bar" ? (needWallet ? connectButton(true) : payButton) : <>{needWallet ? connectButton(true) : null}{payButton}</>;
+  const rows = run.entries.filter((e) => e.status === "pending" || justPaid.has(e.index));
+
   return (
-    <div className="stack-lg">
+    <div className="stack-lg pay-page">
       <div className="row between"><BackLink to={`/run/${id}/check`}>Address check</BackLink><span className="muted small">{origin.label}</span></div>
       <div className="stack">
         <RunSteps current={3} />
@@ -214,8 +259,9 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
       {state === "part" ? (
         <div ref={partPaid} tabIndex={-1} role="status">
           <Notice tone={lastPaidTx ? "ok" : "accent"} title={`${lastPaidTx ? "Payment confirmed" : "Part paid"}. ${pluralize(waiting.length, "winner")} still to be paid.`} action={<Link to={`/r/${id}`} className="btn">Open receipt</Link>}>
+            <strong>{headline.title}.</strong>{headline.rest ? <> {headline.rest}</> : null}{" "}
             {lastPaidTx ? <><TxLink hash={lastPaidTx} label="See the transaction ↗" />. </> : null}
-            Winners who were paid aren't in the list below, and can't be paid twice.
+            Winners who were paid can't be paid twice.
           </Notice>
         </div>
       ) : null}
@@ -230,57 +276,46 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
         </section>
       ) : null}
 
-      <section className="panel" aria-labelledby="s2">
-        <div className="panel-head"><h2 id="s2">Who gets paid</h2></div>
-        <div className="table-wrap">
-          <table aria-label="Payment preview" className="cards-narrow">
-            <thead>
-              <tr><th scope="col">Winner</th><th scope="col" className="num">USD</th><th scope="col" className="num">XLM, about</th><th scope="col">Where it goes</th><th scope="col">Status</th></tr>
-            </thead>
-            <tbody>
-              {waiting.map((e) => {
-                const r = results[e.index];
-                const ready = isReady(r);
-                return (
-                  <tr key={e.index}>
-                    <td data-label="Winner" className="lead-cell">{e.label}</td>
-                    <td className="num usd" data-label="USD">{formatUsdCents(e.usdCents)}</td>
-                    <td className="num" data-label="XLM, about">{ready && fresh ? formatXlmRounded(quoteStroops(e.usdCents, fresh.medianPrice)) : <span className="muted">{!ready ? "none" : rate.load.state === "loading" ? "reading…" : "unavailable"}</span>}</td>
-                    <td data-label="Where it goes"><DestinationText entry={e} /></td>
-                    <td data-label="Status">
-                      {!r || r.status === "checking" ? <Chip tone="muted" busy>Checking…</Chip> : ready ? (e.destination.kind === "claim" ? <Chip tone="accent">Claim link</Chip> : <Chip tone="ok">Ready</Chip>) : r.status === "blocked" ? <Chip tone="bad">Not paid (blocked)</Chip> : <Chip tone="warn">Could not check, not paid</Chip>}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-        <div className="panel-body stack rule">
-          {summary.winners > 0 ? <dl className="figures summary" aria-label="Payment summary">
-            {summary.rounds > 1 ? <div><dt>This payment</dt><dd>{summary.round} of {summary.rounds}</dd></div> : null}
-            {summary.winners > summary.claims ? <div><dt>Paid to wallets</dt><dd>{formatUsdCents(summary.cents - summary.claimCents)} <span className="meta block">{pluralize(summary.winners - summary.claims, "winner")}</span></dd></div> : null}
-            {summary.claims > 0 ? <div><dt>Held for claim links</dt><dd>{formatUsdCents(summary.claimCents)} <span className="meta block">{pluralize(summary.claims, "winner")}</span></dd></div> : null}
-            <div><dt>Leaves {isDemoOrganizer ? "the demo wallet" : "your wallet"}</dt><dd>{summary.stroops !== null ? <>about {formatXlmRounded(summary.stroops)} XLM <span className="meta block">plus the network fee{isDemoOrganizer ? "" : ", which your wallet shows"}</span></> : <span className="muted">{rate.load.state === "loading" ? "reading…" : "unavailable"}</span>}</dd></div>
-            {isDemoOrganizer ? null : <div><dt>Your wallet can spend</dt><dd>{spendable !== null ? `${formatXlmRounded(spendable)} XLM` : <span className="muted">{funds === null ? (wallet.address === null ? "no wallet connected" : "another wallet is connected") : funds.state === "loading" ? "reading…" : "unavailable"}</span>}</dd></div>}
-          </dl> : null}
-          {summary.winners > 0 && summary.leftOut.length > 0 ? (
-            <p>
-              <strong>Left out: {pluralize(summary.leftOut.length, "winner")}, {formatUsdCents(summary.leftOut.reduce((a, e) => a + e.cents, 0n))}</strong> ({nameList(summary.leftOut)}). They stay unpaid. <Link to={`/run/${id}/check`}>Fix their addresses</Link> and pay them in a later round.
-            </p>
-          ) : null}
-          {summary.later > 0 ? <p className="muted">Winners are paid {MAX_WINNERS_PER_ROUND} at a time. The other {summary.later} come right after this payment, and nobody is paid twice.</p> : null}
-          {summary.winners > 0 || sum.checking.length > 0 ? <LiveRate rate={rate} paying={paying} /> : null}
-          {!isDemoOrganizer ? (
-            wallet.address === null ? (
-              <Notice tone="accent" title="Connect the organizer wallet to pay" action={<button type="button" className="btn" onClick={() => void wallet.connect()} disabled={wallet.busy}>{wallet.busy ? "Connecting…" : "Connect wallet"}</button>}>
-                This run belongs to a wallet account. Payments are signed in your wallet.
-                {wallet.error ? <span className="err block">{wallet.error}</span> : null}
-              </Notice>
-            ) : wallet.address !== run.organizer ? (
-              <Notice tone="warn" title="This wallet didn't create the run" action={<button type="button" className="btn" onClick={() => void wallet.connect()} disabled={wallet.busy}>Connect another wallet</button>}>Connect the wallet that created this run to pay it.</Notice>
-            ) : null
-          ) : null}
+      <div className="pay-grid">
+        <div className="stack-lg pay-main">
+          <section className="panel" aria-labelledby="s2">
+            <div className="panel-head"><h2 id="s2">Who gets paid</h2></div>
+            <div className="table-wrap">
+              <table aria-label="Payment preview" className="cards-narrow">
+                <thead>
+                  <tr><th scope="col">Winner</th><th scope="col" className="num">USD</th><th scope="col" className="num">XLM, about</th><th scope="col">Where it goes</th><th scope="col">Status</th></tr>
+                </thead>
+                <tbody>
+                  {rows.map((e) => {
+                    const r = results[e.index];
+                    const ready = isReady(r);
+                    const phase = rowPhase({ entry: e, check: r, inRound: thisRound.some((t) => t.index === e.index), claim: e.destination.kind === "claim", payment });
+                    const mark = ROW_LABEL[phase];
+                    return (
+                      <tr key={e.index}>
+                        <td data-label="Winner" className="lead-cell">{e.label}</td>
+                        <td className="num usd" data-label="USD">{formatUsdCents(e.usdCents)}</td>
+                        <td className="num" data-label="XLM, about">{e.stroops > 0n ? formatXlmRounded(e.stroops) : ready && fresh ? formatXlmRounded(quoteStroops(e.usdCents, fresh.medianPrice)) : <span className="muted">{!ready ? "none" : rate.load.state === "loading" ? "reading…" : "unavailable"}</span>}</td>
+                        <td data-label="Where it goes"><DestinationText entry={e} /></td>
+                        <td data-label="Status"><Chip tone={mark.tone} busy={mark.busy}>{mark.label}</Chip></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            {summary.winners > 0 && summary.leftOut.length > 0 ? (
+              <div className="panel-body rule">
+                <p>
+                  <strong>Left out: {pluralize(summary.leftOut.length, "winner")}, {formatUsdCents(summary.leftOut.reduce((a, e) => a + e.cents, 0n))}</strong> ({nameList(summary.leftOut)}). They stay unpaid. <Link to={`/run/${id}/check`}>Fix their addresses</Link> and pay them in a later round.
+                </p>
+              </div>
+            ) : null}
+            {summary.later > 0 ? <p className="panel-body rule muted">Winners are paid {MAX_WINNERS_PER_ROUND} at a time. The other {summary.later} come right after this payment, and nobody is paid twice.</p> : null}
+          </section>
+
+          {summary.winners > 0 || sum.checking.length > 0 ? <section className="panel" aria-label="The rate"><div className="panel-body"><LiveRate rate={rate} paying={paying} /></div></section> : null}
+
           {claimsToFund.length > 0 ? (
             <Notice tone="warn" title={claimsToFund.length === 1 ? "Save the claim link before you pay" : "Save the claim links before you pay"}>
               {claimsToFund.map((e) => (
@@ -293,29 +328,56 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
               </label>
             </Notice>
           ) : null}
-          {confirming ? (
-            <Notice tone="warn" title="Checking whether the payment went through">
-              The network was slow to answer. This page shows the result as soon as it's certain, usually within a few minutes. Don't pay these winners another way in the meantime.
-            </Notice>
-          ) : null}
-          {error ? <Notice tone="bad" title="This payment wasn't completed">{error}</Notice> : null}
-          {topUp || short ? (
-            wallet.address ? <Notice tone="warn" title="The wallet needs more XLM" action={<GetTestXlm address={wallet.address} onFunded={() => { setError(null); setTopUp(false); refreshFunds(); }} />}>The testnet faucet adds 10,000 test XLM at a time. It's free, and it isn't real money.</Notice> : null
-          ) : null}
-          <div className="row between">
-            <p role="status" className={blocker && !paying ? "caution" : "muted"}>{confirming ? "" : paying ? "Paying on Stellar. This usually takes a few seconds." : (blocker ?? "Everything is ready.")}</p>
-            {sum.ready.length === 0 && sum.checking.length === 0 && sum.blocked.length > 0 ? (
-              <Link to={`/run/${id}/check`} className="btn primary">
-                {sum.blocked.length === 1 ? `Fix ${sum.blocked[0].label}'s address` : `Fix ${sum.blocked.length} addresses`}
-              </Link>
-            ) : (
-            <button type="button" className="btn primary" disabled={!canPay} onClick={pay}>
-              {confirming ? "Checking…" : paying ? "Waiting for confirmation…" : sum.checking.length > 0 ? "Checking addresses…" : `Pay ${pluralize(summary.winners, "winner")}, ${formatUsdCents(summary.cents)}`}
-            </button>
-            )}
-          </div>
         </div>
-      </section>
+
+        <aside className="pay-aside" ref={summaryEl} aria-labelledby="pay-sum-h">
+          <div className="panel pay-summary">
+            <div className="panel-body stack">
+              <h2 id="pay-sum-h" className="sr-only">Payment summary</h2>
+              {summary.winners > 0 ? (
+                <>
+                  <div>
+                    <p className="small muted" id="paying-h">Paying now</p>
+                    <p className="pay-total num" aria-labelledby="paying-h">{formatUsdCents(summary.cents)}</p>
+                    <p className="hint">{pluralize(summary.winners, "winner")}{summary.rounds > 1 ? `, payment ${summary.round} of ${summary.rounds}` : ""}</p>
+                  </div>
+                  <dl className="summary-list" aria-label="Payment summary">
+                    <div><dt>Leaves {isDemoOrganizer ? "the demo wallet" : "your wallet"}</dt><dd>{summary.stroops !== null ? <Settle value={String(summary.stroops)}>about {formatXlmRounded(summary.stroops)} XLM</Settle> : <span className="muted">{rate.load.state === "loading" ? "reading…" : "unavailable"}</span>}</dd></div>
+                    {summary.claims > 0 ? <div><dt>Held for claim links</dt><dd>{formatUsdCents(summary.claimCents)}<span className="meta block">{pluralize(summary.claims, "winner")}</span></dd></div> : null}
+                    <div><dt>Network fee</dt><dd><span className="meta">{isDemoOrganizer ? "paid by the demo" : "shown by your wallet"}</span></dd></div>
+                    <div><dt>Rate</dt><dd>{fresh ? <span className="num">1 XLM = ${formatRate(fresh.medianPrice)}</span> : <span className="muted">{rate.load.state === "loading" ? "reading…" : "unavailable"}</span>}</dd></div>
+                    {isDemoOrganizer ? null : <div><dt>Your wallet can spend</dt><dd>{spendable !== null ? `${formatXlmRounded(spendable)} XLM` : <span className="muted">{funds === null ? (wallet.address === null ? "no wallet connected" : "another wallet is connected") : funds.state === "loading" ? "reading…" : "unavailable"}</span>}</dd></div>}
+                  </dl>
+                </>
+              ) : (
+                <p className="muted">{sum.checking.length > 0 ? "Checking the addresses first." : "Nobody is ready to be paid yet."}</p>
+              )}
+
+              {!isDemoOrganizer && wallet.address === null ? (
+                <p className="hint">This run belongs to a wallet account. Payments are signed in your wallet.{wallet.error ? <span className="err block">{wallet.error}</span> : null}</p>
+              ) : !isDemoOrganizer && wallet.address !== run.organizer ? (
+                <Notice tone="warn" title="This wallet didn't create the run" action={<button type="button" className="btn" onClick={() => void wallet.connect()} disabled={wallet.busy}>Connect another wallet</button>}>Connect the wallet that created this run to pay it.</Notice>
+              ) : null}
+              {confirming ? (
+                <Notice tone="warn" title="Checking whether the payment went through">
+                  The network was slow to answer. This page shows the result as soon as it's certain, usually within a few minutes. Don't pay these winners another way in the meantime.
+                </Notice>
+              ) : null}
+              {error ? <Notice tone="bad" title="This payment wasn't completed">{error}</Notice> : null}
+              {topUp || short ? (
+                wallet.address ? <Notice tone="warn" title="The wallet needs more XLM" action={<GetTestXlm address={wallet.address} onFunded={() => { setError(null); setTopUp(false); refreshFunds(); }} />}>The testnet faucet adds 10,000 test XLM at a time. It's free, and it isn't real money.</Notice> : null
+              ) : null}
+
+              <div className="pay-actions">{next("summary")}</div>
+              <p id="pay-reason" className={blocker && !paying ? "caution" : "hint"}>{reasonText}</p>
+              {/* One line for a screen reader, changing once per state. */}
+              <p role="status" className="sr-only">{said}</p>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <PayBar wanted={barWanted} label="Paying now" total={formatUsdCents(summary.cents)} reason={reasonText}>{next("bar")}</PayBar>
     </div>
   );
 }
@@ -355,7 +417,7 @@ function LiveRate({ rate, paying }: { rate: ReturnType<typeof useRate>; paying: 
 /** Prizes that are paid but still need the organizer to pass the link on. */
 function HeldPrizes({ run, held }: { run: Run; held: Entry[] }) {
   return (
-    <section className="panel" aria-labelledby="held-h">
+    <section className="panel" id="held" tabIndex={-1} aria-labelledby="held-h">
       <div className="panel-head">
         <h2 id="held-h">{held.length === 1 ? "One prize is waiting for its winner" : `${held.length} prizes are waiting for their winners`}</h2>
         <p className="muted">Send each winner their own link. Whoever opens it first can claim the prize.</p>

@@ -212,6 +212,26 @@ describe("a winner's reply, as the organizer sees it", () => {
       expect(said).not.toMatch(/approve/i);
     }
   });
+
+  it("says what was paid first, and sends the claim links first when some wait", () => {
+    const said = text(<PayView run={makeRun([wallet(0), claim(1)], [{ price: TEN_CENTS, winners: [0, 1] }])} reload={noop} />);
+    expect(said).toMatch(/^.*Paid \$80\.00 to 2 winners/);
+    expect(said).toMatch(/What to do next Send the claim link Open receipt/);
+    const at = (t: string) => said.indexOf(t);
+    expect(at("Paid $80.00")).toBeLessThan(at("Total $80.00"));
+    expect(at("Total $80.00")).toBeLessThan(at("What to do next"));
+  });
+
+  it("with everyone paid and nothing waiting, opening the receipt is the only primary button", () => {
+    const html = renderToStaticMarkup(<MemoryRouter><PayView run={makeRun([wallet(0)], [{ price: TEN_CENTS, winners: [0] }])} reload={noop} /></MemoryRouter>);
+    expect(html.match(/class="btn primary"/g)).toHaveLength(1);
+    expect(html).toMatch(/class="btn primary"[^>]*>Open receipt/);
+  });
+
+  it("while addresses are checked, says so once in a status line and names no blocked winner as ready", () => {
+    const html = renderToStaticMarkup(<MemoryRouter><PayView run={makeRun([wallet(0)])} reload={noop} /></MemoryRouter>);
+    expect(html).toMatch(/<p role="status" class="sr-only">Checking 1 address\./);
+  });
 });
 
 describe("the proof page", () => {
