@@ -308,7 +308,9 @@ details > summary + * { margin-top: var(--s3); }
 
 /* Claim: the purse is shut until the prize is claimed. */
 .claim .claim-head { display: flow-root; margin-bottom: var(--s4); }
-.claim-head img { float: right; width: 168px; height: 140px; margin: -52px -8px 0 var(--s3); }
+.claim-purse { position: relative; display: block; width: 168px; aspect-ratio: 168 / 140; }
+.claim-purse img { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity 200ms var(--ease); }
+.claim-head .claim-purse { float: right; height: 140px; margin: -52px -8px 0 var(--s3); }
 .claim .slip { padding-top: 40px; }
 .claim-wrap { max-width: 520px; margin: 0 auto; }
 .claim-amount { font: 500 64px/68px var(--display); letter-spacing: -0.03em; overflow-wrap: anywhere; }
@@ -346,6 +348,8 @@ details > summary + * { margin-top: var(--s3); }
 .money-list > li > :first-child { min-width: 0; overflow-wrap: anywhere; }
 .money-list .amount { display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
 .money-list .in { white-space: nowrap; }
+.proof-line { margin-top: var(--s4); }
+.money-list > li.arrive { animation: settle 240ms var(--ease) both; }
 .receive-hero { display: grid; grid-template-columns: minmax(0, 1fr) 460px; gap: var(--s6); align-items: center; }
 .receive-art { width: 600px; height: 400px; margin: -56px 0 -56px -92px; max-width: none; }
 .receive-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s5); align-items: start; }
@@ -542,7 +546,7 @@ html:has(.pay-page) { scroll-padding-bottom: 128px; }
 .sides-core { padding: var(--s3) 0; border-block: 1px solid var(--line); }
 .sides-core .claim-amount { font-size: 64px; line-height: 68px; }
 .side-next { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: var(--s4); align-items: center; }
-.side-next img { width: 112px; height: auto; }
+.side-next .claim-purse { width: 112px; }
 
 /* ---- Receipt: the total paid is what the eye lands on ---- */
 .receipt-total { margin: var(--s4) 0 var(--s3); }

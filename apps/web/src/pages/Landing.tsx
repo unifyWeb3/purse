@@ -65,7 +65,7 @@ export default function Landing() {
 
       {runId !== null ? <TwoSides load={load} /> : null}
 
-      {example && example.receipts[0]?.payouts[0] ? <Reveal><CheckReceipt run={example} title="Change one payment and the seal won't match" /></Reveal> : null}
+      {example && example.receipts[0]?.payouts[0] ? <Reveal><CheckReceipt run={example} title="Change one payment and the seal won't match" /><p className="proof-line">Or try <Link to="/proof">five ways to cheat Purse</Link>.</p></Reveal> : null}
 
       <HowItWorks run={example} loading={load.state === "loading"} />
 

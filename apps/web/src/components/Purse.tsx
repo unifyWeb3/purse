@@ -29,7 +29,12 @@ export function ShutPurse({ className }: { className?: string }) {
   return <img src={shut} srcSet={`${shut} 600w, ${shut2} 1200w`} sizes="600px" alt="" width={600} height={400} className={className} loading="lazy" />;
 }
 
-/** The small purse on the claim page: shut on the prize, open once it is claimed. */
+/** The small purse on the claim page: shut on the prize, open once it is claimed. The two pictures cross-fade, in a box of fixed size. */
 export function ClaimPurse({ open }: { open: boolean }) {
-  return <img src={open ? smallOpen : smallShut} alt="" width={168} height={140} />;
+  return (
+    <span className="claim-purse" aria-hidden="true">
+      <img src={smallShut} alt="" width={168} height={140} style={{ opacity: open ? 0 : 1 }} />
+      <img src={smallOpen} alt="" width={168} height={140} style={{ opacity: open ? 1 : 0 }} />
+    </span>
+  );
 }
