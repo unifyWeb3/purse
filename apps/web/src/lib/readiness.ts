@@ -1,4 +1,4 @@
-import type { Destination, Entry } from "@purse/client";
+import { retryRead, type Destination, type Entry } from "@purse/client";
 import { formatUtcDeadline, shortAddress } from "./format";
 import { isMemoRequiredAddress, memoEntryFor } from "./memoList";
 import { underlyingAccount } from "./address";
@@ -43,6 +43,8 @@ export interface CheckOptions {
   fetchImpl?: typeof fetch;
   /** Unix seconds; defaults to current clock. */
   now?: number;
+  /** Pauses between tries when the account service doesn't answer. */
+  waitsMs?: readonly number[];
 }
 
 export function isReady(result: CheckResult | undefined): result is Extract<CheckResult, { status: "ready" }> {
@@ -118,24 +120,19 @@ export async function checkDestination(
 
   // Ask Horizon whether the account exists: one missing account would fail the whole payment round.
   try {
-    const res = await fetchImpl(
-      `${opts.horizonUrl.replace(/\/+$/, "")}/accounts/${encodeURIComponent(destination.address)}`,
-      { headers: { Accept: "application/json" } },
-    );
+    const url = `${opts.horizonUrl.replace(/\/+$/, "")}/accounts/${encodeURIComponent(destination.address)}`;
+    // A dropped connection or a busy service often answers a moment later.
+    const res = await retryRead(async () => {
+      const answer = await fetchImpl(url, { headers: { Accept: "application/json" } });
+      if (!answer.ok && answer.status !== 404) throw new NoAnswer(answer.status);
+      return answer;
+    }, opts.waitsMs);
     if (res.status === 404) {
       return {
         status: "blocked",
         code: "account_not_found",
         headline: "Blocked",
         detail: BLOCKED_NOT_FOUND_DETAIL,
-      };
-    }
-    if (!res.ok) {
-      return {
-        status: "error",
-        code: "network",
-        headline: CHECK_ERROR_HEADLINE,
-        detail: `${CHECK_ERROR_DETAIL} The account service answered with status ${res.status}.`,
       };
     }
     if (destination.kind === "muxed") {
@@ -162,12 +159,19 @@ export async function checkDestination(
       headline: "Ready",
       detail: "Account exists on testnet and can receive XLM.",
     };
-  } catch {
+  } catch (e) {
     return {
       status: "error",
       code: "network",
       headline: CHECK_ERROR_HEADLINE,
-      detail: CHECK_ERROR_DETAIL,
+      detail: e instanceof NoAnswer ? `${CHECK_ERROR_DETAIL} The account service answered with status ${e.status}.` : CHECK_ERROR_DETAIL,
     };
+  }
+}
+
+/** The account service answered, but not about the account. */
+class NoAnswer extends Error {
+  constructor(readonly status: number) {
+    super(`status ${status}`);
   }
 }

@@ -8,6 +8,7 @@ const w = deployment.sampleWinners!;
 const opts = (status: number | "throw") => ({
   horizonUrl: "https://horizon.test",
   now: 1_000,
+  waitsMs: [1, 1],
   fetchImpl: (async () => {
     if (status === "throw") throw new TypeError("network");
     return new Response("{}", { status });
@@ -39,6 +40,24 @@ describe("address check", () => {
       expect(r.status).toBe("error");
       expect(r.status === "error" && r.headline).toBe("Could not check. Retry");
     }
+  });
+
+  it("asks again when the account service drops one question, and takes a missing account at its word", async () => {
+    const answers = (...list: (number | "throw")[]) => {
+      let asked = 0;
+      const fetchImpl = (async () => {
+        const now = list[asked++];
+        if (now === "throw") throw new TypeError("fetch failed");
+        return new Response("{}", { status: now });
+      }) as typeof fetch;
+      return { count: () => asked, opts: { ...opts(200), fetchImpl } };
+    };
+    const blip = answers("throw", 503, 200);
+    expect((await checkDestination(entry({ kind: "wallet", address: w.walletA }), blip.opts)).status).toBe("ready");
+    expect(blip.count()).toBe(3);
+    const missing = answers(404, 200);
+    expect((await checkDestination(entry({ kind: "wallet", address: w.walletA }), missing.opts)).status).toBe("blocked");
+    expect(missing.count()).toBe(1);
   });
 
   it("muxed (not listed) is ready with the honest copy", async () => {

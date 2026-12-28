@@ -56638,24 +56638,18 @@ async function checkDestination(entry, opts) {
     };
   }
   try {
-    const res = await fetchImpl(
-      `${opts.horizonUrl.replace(/\/+$/, "")}/accounts/${encodeURIComponent(destination.address)}`,
-      { headers: { Accept: "application/json" } }
-    );
+    const url = `${opts.horizonUrl.replace(/\/+$/, "")}/accounts/${encodeURIComponent(destination.address)}`;
+    const res = await retryRead(async () => {
+      const answer = await fetchImpl(url, { headers: { Accept: "application/json" } });
+      if (!answer.ok && answer.status !== 404) throw new NoAnswer(answer.status);
+      return answer;
+    }, opts.waitsMs);
     if (res.status === 404) {
       return {
         status: "blocked",
         code: "account_not_found",
         headline: "Blocked",
         detail: BLOCKED_NOT_FOUND_DETAIL
-      };
-    }
-    if (!res.ok) {
-      return {
-        status: "error",
-        code: "network",
-        headline: CHECK_ERROR_HEADLINE,
-        detail: `${CHECK_ERROR_DETAIL} The account service answered with status ${res.status}.`
       };
     }
     if (destination.kind === "muxed") {
@@ -56681,15 +56675,21 @@ async function checkDestination(entry, opts) {
       headline: "Ready",
       detail: "Account exists on testnet and can receive XLM."
     };
-  } catch {
+  } catch (e) {
     return {
       status: "error",
       code: "network",
       headline: CHECK_ERROR_HEADLINE,
-      detail: CHECK_ERROR_DETAIL
+      detail: e instanceof NoAnswer ? `${CHECK_ERROR_DETAIL} The account service answered with status ${e.status}.` : CHECK_ERROR_DETAIL
     };
   }
 }
+var NoAnswer = class extends Error {
+  constructor(status) {
+    super(`status ${status}`);
+    this.status = status;
+  }
+};
 
 // server/rateLimit.ts
 function createRateLimiter(opts) {
@@ -56800,13 +56800,7 @@ function createDemoOps(secret) {
     reclaim: (runId, entryIndex) => inTurn(() => client.reclaim({ organizer, runId, entryIndex })),
     setDestination: (runId, entryIndex, destination) => inTurn(() => client.setDestination({ organizer, runId, entryIndex, destination })),
     canFundRun: () => hasDemoFunds(organizer),
-    check: async (destination, entry) => {
-      const run = () => checkDestination({ destination, label: entry.label, deadline: entry.deadline }, { horizonUrl: deployment2.horizonUrl });
-      const first = await run();
-      if (first.status !== "error") return first;
-      console.warn("[demo] address check failed, retrying once");
-      return run();
-    },
+    check: (destination, entry) => checkDestination({ destination, label: entry.label, deadline: entry.deadline }, { horizonUrl: deployment2.horizonUrl }),
     now: () => Math.floor(Date.now() / 1e3)
   };
 }

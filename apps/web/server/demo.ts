@@ -123,14 +123,7 @@ export function createDemoOps(secret: string): DemoOps | null {
     setDestination: (runId, entryIndex, destination) =>
       inTurn(() => client.setDestination({ organizer, runId, entryIndex, destination })),
     canFundRun: () => hasDemoFunds(organizer),
-    check: async (destination, entry) => {
-      const run = () =>
-        checkDestination({ destination, label: entry.label, deadline: entry.deadline }, { horizonUrl: deployment.horizonUrl });
-      const first = await run();
-      if (first.status !== "error") return first;
-      console.warn("[demo] address check failed, retrying once");
-      return run();
-    },
+    check: (destination, entry) => checkDestination({ destination, label: entry.label, deadline: entry.deadline }, { horizonUrl: deployment.horizonUrl }),
     now: () => Math.floor(Date.now() / 1000),
   };
 }
