@@ -9,6 +9,7 @@ import { isDemoRun } from "../lib/demoRuns";
 import { formatUsdCents, formatUtcDeadline } from "../lib/format";
 import { createWalletSigner, describeSendProblem, problemText, type WalletSigner } from "../lib/wallet";
 import { settle } from "../lib/settle";
+import { LostDemoLink } from "./ClaimLinkActions";
 import { CopyButton } from "./ui";
 
 const DAY = 86_400;
@@ -82,7 +83,7 @@ export function ClaimLinkRow({ run, entry, onReplaced }: { run: Run; entry: Entr
       <div className="row between">
         <span>{entry.label}, {formatUsdCents(entry.usdCents)}</span>
         <span className="row">
-          {link ? <CopyButton text={link} label="Copy claim link" /> : demo ? <span className="muted small">The link was shown in the tab that made this run.</span> : null}
+          {link ? <CopyButton text={link} label="Copy claim link" /> : demo ? <LostDemoLink /> : null}
           {!demo && (!link || short) ? (
             <button type="button" className="btn small" onClick={() => void replace()} disabled={busy}>{busy ? "Waiting for your wallet…" : "Make a new link"}</button>
           ) : null}

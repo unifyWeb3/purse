@@ -260,7 +260,7 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
           </p>
         </div>
       ) : null}
-      {summary.later > 0 ? <p className="panel-body rule muted">Winners are paid {MAX_WINNERS_PER_ROUND} at a time. The other {summary.later} come right after this payment, and nobody is paid twice.</p> : null}
+      {summary.later > 0 ? <p className="panel-body rule muted">Winners are paid {MAX_WINNERS_PER_ROUND} at a time. The other {summary.later} come right after this payment, and no prize is paid twice.</p> : null}
     </section>
   );
   const notices = (
@@ -378,7 +378,7 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
       {alreadyPaid ? <AlreadyPaid /> : null}
       {state === "part" ? (
         <Notice tone="accent" title={`Part paid. ${pluralize(waiting.length, "winner")} still to be paid.`} action={<Link to={`/r/${id}`} className="btn">Open receipt</Link>}>
-          <strong>{headline.title}.</strong>{headline.rest ? <> {headline.rest}</> : null} Winners who were paid can't be paid twice.
+          <strong>{headline.title}.</strong>{headline.rest ? <> {headline.rest}</> : null} A prize that was paid can't be paid again.
         </Notice>
       ) : null}
 
@@ -443,7 +443,7 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
 function AlreadyPaid() {
   return (
     <Notice tone="accent" title="Already paid">
-      One or more winners in that payment have been paid, by it or by an earlier one. This page shows the run as it is on-chain, and no winner in it can be paid twice.
+      One or more winners in that payment have been paid, by it or by an earlier one. This page shows the run as it is on-chain, and no prize in it can be paid twice.
     </Notice>
   );
 }

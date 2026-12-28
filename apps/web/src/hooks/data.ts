@@ -118,15 +118,19 @@ export function useRate(refreshMs?: number): { load: Load<RateQuote>; reading: b
     })();
   }, []);
 
+  /** An answer that comes back after the page has moved on is dropped. */
+  const forget = useCallback(() => {
+    seq.current++;
+  }, []);
   useEffect(() => {
     refresh();
     if (!refreshMs) return;
     const id = window.setInterval(() => !document.hidden && refresh(), refreshMs);
     return () => {
       window.clearInterval(id);
-      seq.current++;
+      forget();
     };
-  }, [refresh, refreshMs]);
+  }, [refresh, refreshMs, forget]);
 
   return { load, reading, refresh };
 }

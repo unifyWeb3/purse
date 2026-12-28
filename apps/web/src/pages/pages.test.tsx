@@ -61,7 +61,7 @@ describe("the claim page", () => {
     expect(said).toMatch(/Test money on Stellar testnet/);
     expect(said).toMatch(/Waiting for you until 2 Oct 2096/);
     expect(said).toMatch(/Claim my prize/);
-    expect(said).toMatch(/Anyone can give a payout any name/);
+    expect(said).toMatch(/Anyone can pick any name/);
   });
 
   it("shows the rate of the round that funded this prize, not of the first one", () => {
@@ -81,9 +81,11 @@ describe("the claim page", () => {
 
   it("shows what a claimed prize did and what to do next, for a wallet and for a passkey account", () => {
     const claimed = (claimTo: string) => page(makeRun([claim(0, { status: "claimed", claimTo, claimedAt: 1_798_318_900 })], [{ price: TEN_CENTS, winners: [0] }]), 0);
-    expect(claimed(G)).toMatch(/went to your wallet .*It's there now.*View the receipt/);
+    // The page can't know who opened the link, so it calls the money nobody's but the account's.
+    expect(claimed(G)).toMatch(/A prize from.*went to the wallet .*didn't claim it, someone else had your link.*View the receipt/);
+    expect(claimed(C) + claimed(G)).not.toMatch(/Your prize|your wallet|the account is yours/);
     expect(claimed(G)).not.toMatch(/Send it on|passkey that claimed/);
-    expect(claimed(C)).toMatch(/Only the passkey that claimed it can open that account.*View the receipt.*Send it on/);
+    expect(claimed(C)).toMatch(/Only the passkey that claimed it can open that account.*View the receipt.*It's mine: send it on/);
   });
 
   it.each([
@@ -213,9 +215,15 @@ describe("a winner's reply, as the organizer sees it", () => {
     }
   });
 
+  // Claim links are never stored, so a reload forgets the demo's. The page used to leave visitors there.
+  it("offers a new demo when a reload forgot the claim link", () => {
+    const demo = { ...makeRun([wallet(0), claim(1)], [{ price: TEN_CENTS, winners: [0, 1] }]), organizer: deployment.demoOrganizer! };
+    expect(text(<PayView run={demo} reload={noop} />)).toMatch(/A reload forgot this claim link.*Start a new demo/);
+  });
+
   it("says what was paid first, and sends the claim links first when some wait", () => {
     const said = text(<PayView run={makeRun([wallet(0), claim(1)], [{ price: TEN_CENTS, winners: [0, 1] }])} reload={noop} />);
-    expect(said).toMatch(/^.*Paid \$80\.00 to 2 winners/);
+    expect(said).toMatch(/^.*Paid \$50\.00 to 1 winner, \$30\.00 waits for 1 more/);
     expect(said).toMatch(/What to do next.*Send the claim link.*Open the receipt/);
     const at = (t: string) => said.indexOf(t);
         expect(at("What to do next")).toBeGreaterThan(at("Paid $80.00"));

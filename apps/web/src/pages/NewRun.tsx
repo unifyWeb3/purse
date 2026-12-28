@@ -313,7 +313,7 @@ export default function NewRunPage() {
             </div>
           </section>
 
-          <p>Everything in a run is public and can't be deleted: its name, labels, amounts, addresses, your wallet's address, and when each prize was paid or claimed. Use nicknames, not real names.</p>
+          <p>Everything in a run is public and can't be deleted. Use nicknames, not real names.</p>
         </fieldset>
 
         <aside className="pay-aside" ref={summary} aria-labelledby="save-h">
@@ -337,7 +337,7 @@ export default function NewRunPage() {
               )}
 
               {wallet.address === null ? (
-                <p className="hint">Your wallet signs the run. Varial (formerly Freighter), Albedo, Hana and Rabet work; set the wallet to Testnet first. No extension? Albedo runs in the browser.</p>
+                <p className="hint">Set your wallet to Testnet. Tested with Varial (formerly Freighter); Albedo, Hana and Rabet are offered too.</p>
               ) : funds?.state === "missing" ? (
                 <Notice tone="warn" title="This wallet isn't on testnet yet" action={<GetTestXlm address={wallet.address} onFunded={refreshFunds} />}>
                   It needs test XLM to save and pay a run. It's free, and it isn't real money.

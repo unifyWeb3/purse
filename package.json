@@ -41,5 +41,16 @@
   "engines": {
     "node": ">=22.12"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "overrides": {
+    "axios": "^1.23.0",
+    "es-toolkit": "^1.53.1",
+    "stream-json": "^3.5.1",
+    "@stellar/freighter-api": {
+      "semver": "^7.8.6"
+    },
+    "@reown/appkit": {
+      "semver": "^7.8.6"
+    }
+  }
 }

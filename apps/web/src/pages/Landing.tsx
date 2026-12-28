@@ -41,7 +41,7 @@ export default function Landing() {
             <span className="line"><span className="line-in" style={{ "--i": 1 } as React.CSSProperties}>with public</span></span>{" "}
             <span className="line"><span className="line-in" style={{ "--i": 2 } as React.CSSProperties}>proof</span></span>
           </h1>
-          <p className="lead">Pay hackathon, grant and bounty winners in dollars, paid in XLM at a rate two live prices set. Winners see exactly what they got, and anyone can check it.</p>
+          <p className="lead">Promise prizes in dollars, pay them in XLM. The payment checks the rate itself, refuses a bad one, and leaves a receipt anyone can check.</p>
           {isDeploymentReady() ? (
             <>
               <div className="row">
@@ -83,23 +83,23 @@ export default function Landing() {
 
       <Reveal><section aria-labelledby="who-h">
         <h2 id="who-h" className="h2">Priced in dollars, paid in tokens</h2>
-        <p className="under-h">Somebody looks up the rate somewhere else, and an ordinary payment doesn't say which one it was.</p>
+        <p className="under-h">An ordinary payment doesn't say which rate was used.</p>
         <dl className="columns">
-          <div><dt>This hackathon</dt><dd>Prizes are "valued in U.S. dollars and paid in XLM". <a className="block" href="https://dorahacks.io/hackathon/stellar-hacks-full-orbit/rules">Rules, section 6 ↗</a></dd></div>
-          <div><dt>Stellar Community Fund</dt><dd>Build awards of up to $150,000, in four payments, "valued in USD" and paid in XLM. <a className="block" href="https://stellar.gitbook.io/scf-handbook/additional-support/faq">Handbook ↗</a></dd></div>
-          <div><dt>Stellar's bug bounty</dt><dd>Awards have a "USD value" that is turned into XLM on the day they are paid. <a className="block" href="https://stellar.org/grants-and-funding/bug-bounty">Rules, section 1.6 ↗</a></dd></div>
-          <div><dt>NEAR Hackathon</dt><dd>$250,000 in prizes, "fixed in USD and paid in NEAR". Purse pays only XLM today. <a className="block" href="https://nearhackathon.com/HACKATHON.md">Rules ↗</a></dd></div>
+          <div><dt>This hackathon</dt><dd>"Valued in U.S. dollars and paid in XLM." <a className="block" href="https://dorahacks.io/hackathon/stellar-hacks-full-orbit/rules">Rules, section 6 ↗</a></dd></div>
+          <div><dt>Stellar Community Fund</dt><dd>Awards of up to $150,000, "valued in USD", paid in XLM. <a className="block" href="https://stellar.gitbook.io/scf-handbook/additional-support/faq">Handbook ↗</a></dd></div>
+          <div><dt>Stellar's bug bounty</dt><dd>A "USD value", turned into XLM on the day it is paid. <a className="block" href="https://stellar.org/grants-and-funding/bug-bounty">Rules, section 1.6 ↗</a></dd></div>
+          <div><dt>NEAR Hackathon</dt><dd>$250,000, "fixed in USD and paid in NEAR". Purse pays only XLM. <a className="block" href="https://nearhackathon.com/HACKATHON.md">Rules ↗</a></dd></div>
         </dl>
-        <p className="small muted">From their own public pages, read on 28 December 2026. None of them uses Purse.</p>
+        <p className="small muted">From their own pages, read on 28 December 2026. None of them uses Purse.</p>
       </section></Reveal>
 
       <Reveal><section aria-labelledby="know-h">
         <h2 id="know-h" className="h2">Before you use it</h2>
         <dl className="columns">
-          <div><dt>What it costs</dt><dd>Purse takes nothing. Your wallet pays the network's fee and shows it before you sign. It grows with the list, and with how busy the network is.</dd></div>
-          <div><dt>Who holds the money</dt><dd>Your own wallet, until you pay. Only prizes for claim links wait in the contract: the winner's link takes them out, or you can after the deadline.</dd></div>
-          <div><dt>What is public</dt><dd>Everything in a run: names, amounts, addresses and times. Use nicknames.</dd></div>
-          <div><dt>What it isn't yet</dt><dd>Testnet only, and not audited by anyone outside the project.</dd></div>
+          <div><dt>What it costs</dt><dd>Purse takes nothing. Your wallet pays the network's fee and shows it first.</dd></div>
+          <div><dt>Who holds the money</dt><dd>You, until you pay. Only unclaimed prizes wait in the contract, and you can take them back after the deadline.</dd></div>
+          <div><dt>What is public</dt><dd>Everything in a run. Use nicknames.</dd></div>
+          <div><dt>What it isn't yet</dt><dd>Testnet only, with no outside audit.</dd></div>
         </dl>
       </section></Reveal>
     </div>
@@ -158,7 +158,7 @@ function HowItWorks({ run, loading }: { run: Run | null; loading: boolean }) {
             ) : null}
           </div>
           <h3>3. Pay</h3>
-          <p>Your wallet signs once for up to 20 winners, and nobody can be paid twice. A winner without a wallet gets a link and claims with a fingerprint.</p>
+          <p>Your wallet signs once for up to 20 winners, and no prize can be paid twice. A winner without a wallet gets a link and claims with a fingerprint.</p>
         </Reveal>
         <Reveal as="li" index={3}>
           <div className="step-show" aria-hidden="true" hidden={!show}>{run && run.receipts.length > 0 ? <Seal run={run} size={148} line={0.45} /> : null}</div>

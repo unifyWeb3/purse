@@ -14,6 +14,7 @@ import { buildClaimArgs, claimSecretMatchesPubkey, parseClaimSecretFromHash, sig
 import { browserSupportsPasskeys, classifyClaimError, CLAIM_ERROR_COPY, type ClaimErrorCopy } from "../lib/claimErrors";
 import { parseEntryIndexParam } from "../lib/client";
 import { nameClass, runName } from "../lib/entryView";
+import { claimant } from "../lib/claimant";
 import { receiptPath } from "../lib/explorer";
 import { formatRate, formatUsdCents, formatUtcDate, formatUtcDateTime, formatUtcDeadline, formatXlm } from "../lib/format";
 import { createPasskeyKit } from "../lib/passkeyKit";
@@ -62,6 +63,8 @@ export function ClaimView({ run, entry, secret, reload }: { run: Run; entry: Ent
   const [done, setDone] = useState<{ hash: string | null; account: string } | null>(null);
   const [way, setWay] = useState<"passkey" | "wallet">("passkey");
   const [walletBusy, setWalletBusy] = useState(false);
+  // The account this page tried to claim with, whether or not it worked.
+  const [tried, setTried] = useState<string | null>(null);
   const handle = useRef<KitHandle | null>(null);
   const now = Math.floor(Date.now() / 1000);
   const expired = entry.status === "held" && now > entry.deadline;
@@ -96,6 +99,7 @@ export function ClaimView({ run, entry, secret, reload }: { run: Run; entry: Ent
         });
         if (created.submitResult && !created.submitResult.success) throw created.submitResult.error;
         h.contractId = created.contractId;
+        setTried(created.contractId);
       }
 
       // 2. One-time key signs (run, entry, destination); the smart account submits the claim.
@@ -117,7 +121,10 @@ export function ClaimView({ run, entry, secret, reload }: { run: Run; entry: Ent
     }
   }
 
-  const account = done?.account ?? (entry.status === "claimed" ? entry.claimTo : null);
+  // What the contract says comes first: another person may have used the same link.
+  const account = entry.claimTo ?? done?.account ?? null;
+  const who = claimant(tried, entry.claimTo);
+  const lost = who === "someone else";
   const bytes = useRunBytes(run);
   const noRoom = bytes !== undefined && !hasRoomForClaims(run, bytes);
   const claimed = entry.status === "claimed" || step === "done";
@@ -139,7 +146,7 @@ export function ClaimView({ run, entry, secret, reload }: { run: Run; entry: Ent
     <div className="claim">
       <div className="claim-wrap claim-head">
         <ClaimPurse open={claimed} />
-        <p>{claimed ? "Your prize from" : "A prize from"}</p>
+        <p>{claimed && who === "you" ? "Your prize from" : "A prize from"}</p>
         <p className={`big${nameClass(run.name)}`}>{runName(run)}</p>
       </div>
 
@@ -163,13 +170,18 @@ export function ClaimView({ run, entry, secret, reload }: { run: Run; entry: Ent
           <div className="stack" role="status" tabIndex={-1} ref={outcome}>
             <Chip tone="ok"><strong>Claimed{entry.claimedAt > 0 ? ` on ${formatUtcDateTime(entry.claimedAt)}` : ""}</strong></Chip>
             <p>
-              The {formatXlm(entry.stroops)} XLM went to {!account ? "a new account" : ownWallet ? <>your wallet <AccountLink address={account} /></> : <>the account <ContractLink id={account} /></>}.
-              {ownWallet ? " It's there now, like any other payment." : " Only the passkey that claimed it can open that account."}
+              The {formatXlm(entry.stroops)} XLM went to {!account ? "a new account" : ownWallet ? <>{who === "you" ? "your wallet" : "the wallet"} <AccountLink address={account} /></> : <>the account <ContractLink id={account} /></>}.
+              {who === "you" && ownWallet ? " It's there now, like any other payment." : ownWallet ? "" : " Only the passkey that claimed it can open that account."}
               {claimTx ? <> <TxLink hash={claimTx} label="See the transaction ↗" /></> : null}
             </p>
+            {lost ? (
+              <Notice tone="warn" title="Someone else claimed this prize first">A claim link works once, for whoever is first. You received nothing. Ask the organizer who else had this link.</Notice>
+            ) : who === "unknown" ? (
+              <p>If this was your prize and you didn't claim it, someone else had your link. Tell the organizer.</p>
+            ) : null}
             <div className="row">
-              <Link to={receiptPath(run.id)} reloadDocument className={ownWallet ? "btn primary" : "btn"}>View the receipt</Link>
-              {ownWallet ? null : <a href="#send-to" className="btn">Send it on</a>}
+              <Link to={receiptPath(run.id)} reloadDocument className={ownWallet || lost ? "btn primary" : "btn"}>View the receipt</Link>
+              {ownWallet || lost ? null : <a href="#send-to" className="btn">{who === "you" ? "Send it on" : "It's mine: send it on"}</a>}
             </div>
           </div>
         ) : entry.status === "pending" ? (
@@ -208,9 +220,13 @@ export function ClaimView({ run, entry, secret, reload }: { run: Run; entry: Ent
                 entry={entry}
                 secret={secret}
                 onBusy={setWalletBusy}
-                onGone={reload}
+                onGone={(address) => {
+                  setTried(address);
+                  reload();
+                }}
                 onClaimed={(hash, address) => {
                   if (hash) recordClaimTx(run.id, entry.index, hash);
+                  setTried(address);
                   setDone({ hash, account: address });
                   setStep("done");
                   reload();
@@ -231,7 +247,7 @@ export function ClaimView({ run, entry, secret, reload }: { run: Run; entry: Ent
                   </Notice>
                 ) : null}
                 {busy ? null : (
-                  <p>Your device makes a passkey: it asks for your face, fingerprint or screen lock. That opens an account only you control, and the prize goes there. No wallet, no XLM and no fee.</p>
+                  <p>Your device asks for your face, fingerprint or screen lock. That opens an account only you control. No fee.</p>
                 )}
               </>
             )}
@@ -240,15 +256,15 @@ export function ClaimView({ run, entry, secret, reload }: { run: Run; entry: Ent
       </section>
 
       <div className="claim-wrap stack-lg claim-below">
-        {account && !ownWallet ? <SendPrize account={account} kit={handle.current?.kit ?? null} /> : null}
+        {account && !ownWallet && !lost ? <SendPrize account={account} mine={who === "you"} kit={handle.current?.kit ?? null} /> : null}
 
         <section className="stack small" aria-labelledby="who-h">
           <h2 id="who-h" className="h3">Who is this from?</h2>
           <p>
-            The Stellar account <AccountLink address={run.organizer} /> made this payout and named it. Its <Link to={receiptPath(run.id)} reloadDocument>public receipt</Link> lists every prize in it.
-            Anyone can give a payout any name, so if you weren't expecting this, ask the organizer first.
+            <AccountLink address={run.organizer} /> made and named this payout. Its <Link to={receiptPath(run.id)} reloadDocument>public receipt</Link> lists every prize.
+            Anyone can pick any name, so if you didn't expect this, ask the organizer first.
           </p>
-          {open ? <p>Claiming never asks for money, a password or a recovery phrase. Whoever opens this link first can claim the prize, so don't share it.</p> : null}
+          {open ? <p>Claiming never asks for money, a password or a recovery phrase. Don't share this link: whoever is first gets the prize.</p> : null}
         </section>
       </div>
     </div>

@@ -69,12 +69,14 @@ export function useChecks(run: Run | null): {
     [runKey],
   );
 
+  /** Answers about an earlier list are dropped. */
+  const forget = useCallback(() => {
+    seq.current++;
+  }, []);
   useEffect(() => {
     void execute();
-    return () => {
-      seq.current++;
-    };
-  }, [execute]);
+    return forget;
+  }, [execute, forget]);
 
   return { results, recheck: (index) => void execute(index, true), running };
 }

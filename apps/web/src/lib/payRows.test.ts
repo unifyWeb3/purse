@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Entry, Run } from "@purse/client";
+import type { Entry } from "@purse/client";
 import { announcement, isOnScreen, paymentPhase, readyLine, resultHeadline, rowPhase } from "./payRows";
 
 const e = (index: number, label: string, usd: bigint, status: Entry["status"] = "pending"): Entry => ({ index, label, usdCents: usd, destination: { kind: "wallet", address: "G" }, deadline: 0, status, stroops: 0n, claimedAt: 0, claimTo: null });
@@ -59,17 +59,17 @@ describe("what a screen reader is told", () => {
 });
 
 describe("the result", () => {
-  const run = (entries: Entry[], paidIdx: number[], paidCents: bigint) => ({
-    entries,
-    receipts: [{ payouts: paidIdx.map((i) => ({ entryIndex: i })), paidUsdCents: paidCents, paidStroops: 1n }],
-  }) as unknown as Run;
+  const said = (...entries: Entry[]) => resultHeadline({ entries });
+
   it("says what was paid and what is still to pay", () => {
-    const r = resultHeadline(run([e(0, "A", 5000n, "paid"), e(1, "B", 5000n, "paid"), e(2, "C", 0n, "held"), e(3, "Chidi E.", 2000n)], [0, 1, 2], 10000n));
-    expect(r.title).toBe("Paid $100.00 to 3 winners");
-    expect(r.rest).toBe("$20.00 still to pay: Chidi E.");
+    expect(said(e(0, "A", 5000n, "paid"), e(1, "B", 5000n, "paid"), e(3, "Chidi E.", 2000n))).toEqual({ title: "Paid $100.00 to 2 winners", rest: "$20.00 still to pay: Chidi E." });
+    expect(said(e(0, "A", 5000n, "paid"), e(1, "B", 3000n, "claimed"))).toEqual({ title: "Paid $80.00 to 2 winners", rest: null });
   });
-  it("has nothing left to say when everyone is paid", () => {
-    expect(resultHeadline(run([e(0, "A", 5000n, "paid")], [0], 5000n)).rest).toBeNull();
+
+  // It used to say "Paid $100.00 to 3 winners" while $30.00 of it still waited in the contract.
+  it("doesn't call a prize paid that its winner hasn't claimed", () => {
+    expect(said(e(0, "A", 5000n, "paid"), e(1, "B", 2000n, "paid"), e(2, "C", 3000n, "held")).title).toBe("Paid $70.00 to 2 winners, $30.00 waits for 1 more");
+    expect(said(e(0, "A", 5000n, "held"), e(1, "B", 2000n, "held")).title).toBe("$70.00 waits for 2 winners to claim");
   });
 });
 

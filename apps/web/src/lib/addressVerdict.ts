@@ -65,7 +65,7 @@ export function problemVerdict(input: Exclude<AddressInput, { kind: "account" }>
       return {
         tone: "bad",
         label: "Not a wallet",
-        answer: "That is a contract address (it starts with C). A prize can't be paid to it.",
+        answer: "That is a contract address (it starts with C). Purse doesn't pay to those: many contracts can't send money on.",
         next: "Ask the winner for the wallet address that starts with G, or send them a claim link.",
       };
     case "invalid":

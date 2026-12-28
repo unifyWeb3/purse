@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ContractRefusedError, type PayOutcome, type Run } from "@purse/client";
 import file from "../../../../deployments/testnet.json";
@@ -65,6 +66,19 @@ describe("the list of recorded transactions", () => {
     const listed = recordedTxs().flatMap((g) => g.txs.map((t) => t.hash));
     expect(new Set(listed)).toEqual(new Set(hashesIn(file)));
     expect(new Set(listed).size).toBe(listed.length);
+  });
+
+  it("holds every transaction the README links to", () => {
+    const readme = readFileSync(new URL("../../../../README.md", import.meta.url), "utf8");
+    const linked = new Set([...readme.matchAll(/\/tx\/([0-9a-f]{64})/g)].map((m) => m[1]));
+    expect(linked.size).toBeGreaterThan(10);
+    const listed = new Set(recordedTxs().flatMap((g) => g.txs.map((t) => t.hash)));
+    expect([...linked].filter((hash) => !listed.has(hash))).toEqual([]);
+  });
+
+  it("never calls a refused payment paid", () => {
+    const refusal = recordedTxs().find((g) => g.runId === String(deployment.refusalRunId))!;
+    expect(refusal.txs.map((t) => t.what)).toEqual(["Limit lowered for the test", "Saved", "Refused, nobody paid", "Limit put back"]);
   });
 
   it("names every one of them", () => {

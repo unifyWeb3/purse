@@ -81,8 +81,8 @@ export function cheats(world: World = network): Cheat[] {
   return [
     {
       id: "stale-price",
-      title: "Pay with an old price",
-      how: "An organizer waits for a price that has gone out of date and pays winners with it.",
+      title: "Pay with a price past its limit",
+      how: "An organizer tries to pay with a price that is older than the contract allows.",
       kind: "recorded transaction",
       enforcedBy: "contract",
       because: "The contract reads both prices itself, in the payment, and compares their age with its limits. For this test the RedStone limit was set to one second, and put back right after.",
@@ -116,7 +116,7 @@ export function cheats(world: World = network): Cheat[] {
     },
     {
       id: "pay-twice",
-      title: "Pay the same winner twice",
+      title: "Pay the same prize twice",
       how: "The organizer sends a second payment for a prize that was already paid.",
       kind: "live simulation",
       enforcedBy: "contract",
@@ -179,7 +179,7 @@ export interface RecordedTx {
   hash: string;
 }
 const NAMES: Record<string, string> = {
-  create: "Saved", pay: "Paid", pay2: "Second payment", setDestination: "Address changed", arm: "Limit lowered for the test", restore: "Limit put back", refusals: "Refused", tooBig: "Turned down: too many winners in one payment",
+  create: "Saved", pay: "Paid", pay2: "Second payment", setDestination: "Address changed", arm: "Limit lowered for the test", restore: "Limit put back", passkeyAccount: "Passkey account opened", refusals: "Refused, nobody paid", tooBig: "Turned down: too many winners in one payment",
 };
 const isHash = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{64}$/.test(v);
 
@@ -189,7 +189,9 @@ export function recordedTxs(file: Record<string, unknown> = deployment): { title
   for (const [key, value] of Object.entries(file.txs as Record<string, unknown>)) {
     if (isHash(value)) contracts.push({ what: key === "wasmUpload" ? "Contract code uploaded" : key, hash: value });
     else {
-      const named = (name: string) => NAMES[name] ?? (/^claim\d+$/.test(name) ? "Claimed" : /^reclaim\d+$/.test(name) ? "Taken back" : name);
+      // Only the refusal runs lowered a limit first, so the payment in them is the one that was refused.
+      const refused = "arm" in (value as object);
+      const named = (name: string) => (refused && name === "pay" ? "Refused, nobody paid" : NAMES[name]) ?? (/^claim\d+$/.test(name) ? "Claimed" : /^reclaim\d+$/.test(name) ? "Taken back" : /^sentOn\d+$/.test(name) ? "Sent on by the winner" : name);
       const txs = Object.entries(value as Record<string, string | string[]>).flatMap(([name, hashes]) => [hashes].flat().map((hash) => ({ what: named(name), hash })));
       groups.push({ title: `Run ${key}`, runId: key, txs });
     }

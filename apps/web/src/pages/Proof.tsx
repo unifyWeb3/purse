@@ -37,7 +37,7 @@ export default function ProofPage() {
       <section className="receive-hero">
         <div className="stack">
           <h1 className="big">Five ways to cheat Purse</h1>
-          <p className="lead">Try each one. Beside every cheat you see the honest version of the same thing, so you know the refusal means something.</p>
+          <p className="lead">Try each one. Its honest version runs beside it, so a refusal means something.</p>
           <div className="row">
             <button type="button" className="btn primary" disabled={running} onClick={() => list.forEach((c) => void run(c))}>{running ? "Trying…" : "Try all five"}</button>
             <p role="status">{done.length === list.length ? `${done.filter((v) => v.cheat.stopped).length} of ${list.length} were stopped.` : ""}</p>
@@ -57,24 +57,23 @@ export default function ProofPage() {
           <div className="panel"><div className="panel-body stack">
             <h3 className="h3">The contract, for everyone</h3>
             <ul>
-              <li>Both prices must be recent and close to each other, or nobody is paid.</li>
-              <li>The rate is the midpoint, and every amount follows from it.</li>
+              <li>Both prices recent and close to each other, or nobody is paid.</li>
+              <li>Every amount follows from their midpoint.</li>
               <li>A prize is paid once.</li>
-              <li>Only the organizer can pay a run, change an unpaid address, or take a prize back after its deadline.</li>
-              <li>A claim needs the link's key, and goes only to the wallet that key signed for.</li>
-              <li>One thing rests on trust: an admin key can change the limits for later payments. The limits in force are written into every receipt.</li>
+              <li>Only the organizer pays, changes an unpaid address, or takes a prize back after its deadline.</li>
+              <li>A claim goes only to the wallet the link's key signed for.</li>
             </ul>
-            <p className="small">Contract <ContractLink id={deployedContractId()} />. Its source is in the repository, and <code>npm run smoke</code> compares the code on the network with the recorded hash.</p>
+            <p className="small">One thing rests on trust: an admin key can change the limits for later payments. Every receipt records the limits it was paid under. Contract <ContractLink id={deployedContractId()} />.</p>
           </div></div>
           <div className="panel"><div className="panel-body stack">
             <h3 className="h3">This site, for people who use it</h3>
             <ul>
-              <li>Exchange addresses from a dated list are blocked, and so are accounts that don't exist.</li>
-              <li>A payment over 1% above the amount on screen isn't sent to the wallet.</li>
-              <li>Nothing reaches the wallet that asks for more than the one call on screen.</li>
-              <li>An organizer has to confirm that claim links were saved before money is locked behind them.</li>
+              <li>Listed exchange addresses and missing accounts are blocked.</li>
+              <li>A payment over 1% above the amount on screen isn't sent.</li>
+              <li>The wallet is never asked for more than the one call on screen.</li>
+              <li>Claim links must be saved before money is locked behind them.</li>
             </ul>
-            <p className="small">Someone who calls the contract without this site doesn't get these checks.</p>
+            <p className="small">Calling the contract without this site skips these checks.</p>
           </div></div>
         </div>
       </section>
@@ -82,19 +81,21 @@ export default function ProofPage() {
       <section aria-labelledby="own-h">
         <h2 id="own-h" className="h2">Check it with your own tools</h2>
         <div className="panel gap-top"><div className="panel-body stack">
-          <p>An assistant or a script can read rates and receipts, rerun the checks and prepare a winner list. It can't pay: a person reviews the list and signs.</p>
+          <p>A script or an assistant can read rates and receipts, rerun the checks and prepare a list. Only a person can pay.</p>
           <dl className="facts">
             <div><dt>MCP endpoint</dt><dd className="mono">{absoluteAppUrl("/api/mcp")}</dd></div>
             <div><dt>Tools</dt><dd>check_address, get_live_rate, get_receipt, verify_receipt, prepare_run</dd></div>
           </dl>
-          <p className="small muted">No key and no account. Purse refuses any request with a secret key or a claim link in it. <a href="/llms.txt">Read the details</a>.</p>
+          <p className="small muted">No key, no account. A request with a secret key or a claim link in it is refused. <a href="/llms.txt">Read the details</a>.</p>
         </div></div>
       </section>
 
       <section aria-labelledby="tx-h">
         <h2 id="tx-h" className="h2">Every recorded transaction</h2>
-        <p className="muted">All on Stellar testnet. Each link opens a public explorer that isn't ours.</p>
-        <div className="tx-groups gap-top">
+        <p className="muted">On Stellar testnet, each on a public explorer that isn't ours.</p>
+        <details className="gap-top">
+          <summary>Show all {recordedTxs().reduce((n, g) => n + g.txs.length, 0)}</summary>
+        <div className="tx-groups">
           {recordedTxs().map((g) => (
             <div key={g.title}>
               <h3 className="h3">{g.runId !== null ? <Link to={receiptPath(g.runId)}>{g.title}</Link> : g.title}</h3>
@@ -102,6 +103,7 @@ export default function ProofPage() {
             </div>
           ))}
         </div>
+        </details>
       </section>
     </div>
   );
@@ -118,7 +120,7 @@ function Try({ number, cheat, state, onRun }: { number: number; cheat: Cheat; st
           <p>{cheat.how}</p>
           <button type="button" className="btn" disabled={state.step === "running"} onClick={onRun}>{state.step === "running" ? "Trying…" : state.step === "idle" ? "Run" : "Run again"}<span className="sr-only">: {cheat.title}</span></button>
         </div>
-        <div className="stack cheat-result" role="status">
+        <div className={`stack cheat-result${state.step === "idle" ? " idle" : ""}`} role="status">
           {state.step === "done" ? (
             <>
               <p className="outcome"><Chip tone={state.verdict.cheat.stopped ? "ok" : "bad"}><strong>{state.verdict.cheat.stopped ? "Stopped" : "Not stopped"}</strong></Chip>{state.verdict.cheat.text}</p>

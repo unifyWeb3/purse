@@ -17,7 +17,7 @@ type Fee = { state: "reading" } | { state: "ready"; most: bigint } | { state: "m
  * Claim a prize into a wallet the winner already has. The link's one-time key signs for that wallet's
  * address, so the prize can go nowhere else, and the wallet sends the claim and pays its network fee.
  */
-export function ClaimToWallet({ run, entry, secret, onClaimed, onGone, onBusy }: { run: Run; entry: Entry; secret: string; onClaimed: (txHash: string | null, address: string) => void; onGone: () => void; onBusy: (busy: boolean) => void }) {
+export function ClaimToWallet({ run, entry, secret, onClaimed, onGone, onBusy }: { run: Run; entry: Entry; secret: string; onClaimed: (txHash: string | null, address: string) => void; onGone: (address: string) => void; onBusy: (busy: boolean) => void }) {
   const wallet = useWallet();
   const { address } = wallet;
   const [fee, setFee] = useState<Fee>({ state: "reading" });
@@ -67,7 +67,7 @@ export function ClaimToWallet({ run, entry, secret, onClaimed, onGone, onBusy }:
     setStep("idle");
     onBusy(false);
     if (end.kind === "claimed") onClaimed(end.txHash, to);
-    else if (end.kind === "gone") onGone();
+    else if (end.kind === "gone") onGone(to);
     else setProblem(end.message);
   }
 
@@ -76,7 +76,7 @@ export function ClaimToWallet({ run, entry, secret, onClaimed, onGone, onBusy }:
       <>
         <button type="button" className="btn primary wide" onClick={() => void wallet.connect()} disabled={wallet.busy}>{wallet.busy ? "Connecting…" : "Connect my wallet"}</button>
         {wallet.error ? <p className="err" role="alert">{wallet.error}</p> : null}
-        <p>Varial (formerly Freighter), Albedo, Hana or Rabet, set to Testnet. Connecting only shows Purse your address.</p>
+        <p>Set your wallet to Testnet. Tested with Varial (formerly Freighter); Albedo, Hana and Rabet are offered too.</p>
       </>
     );
   }

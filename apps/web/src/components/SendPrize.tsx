@@ -10,7 +10,7 @@ import { stroopsToKitAmount, xlmBalance } from "../lib/xlmBalance";
 import { CopyButton, Notice, Skeleton, TxLink } from "./ui";
 
 /** Lets a winner send their XLM on from the passkey account. Same address check as payouts; fees are sponsored. */
-export function SendPrize({ account, kit: openKit }: { account: string; kit: SmartAccountKit | null }) {
+export function SendPrize({ account, mine, kit: openKit }: { account: string; /** This page claimed it. Otherwise only the passkey can tell. */ mine: boolean; kit: SmartAccountKit | null }) {
   // undefined while it is being read, null when it could not be
   const [balance, setBalance] = useState<bigint | null | undefined>(undefined);
   const [value, setValue] = useState("");
@@ -78,7 +78,7 @@ export function SendPrize({ account, kit: openKit }: { account: string; kit: Sma
       }}
     >
       <label className="field" htmlFor="send-to">
-        <span className="h3">Send your {formatXlm(balance)} XLM to another wallet</span>
+        <span className="h3">{mine ? `Send your ${formatXlm(balance)} XLM to another wallet` : `Your account? Send its ${formatXlm(balance)} XLM to another wallet`}</span>
         <input id="send-to" type="text" className="mono" placeholder="G…" autoComplete="off" spellCheck={false} value={value} disabled={busy} onChange={(ev) => setValue(ev.target.value)} />
       </label>
       {error ? <span className="err" role="alert">{error}</span> : null}
@@ -86,9 +86,13 @@ export function SendPrize({ account, kit: openKit }: { account: string; kit: Sma
         <button type="submit" className="btn primary" disabled={busy || value.trim() === ""}>{busy ? "Sending…" : "Send with passkey"}</button>
         <span className="muted small">{value.trim() === "" ? "Enter the address to send it to. No fee, and it is checked first." : "No fee. The address is checked first."}</span>
       </div>
-      <p className="small">
-        Or leave it where it is: the account is yours. Keep this page's link, it brings you back here to send the prize on. <CopyButton text={() => window.location.href} label="Copy this page's link" />
-      </p>
+      {mine ? (
+        <p className="small">
+          Or leave it where it is: the account is yours. Keep this page's link, it brings you back here to send the prize on. <CopyButton text={() => window.location.href} label="Copy this page's link" />
+        </p>
+      ) : (
+        <p className="small">Only the passkey that claimed the prize can do this. Your device asks for it.</p>
+      )}
     </form>
   );
 }

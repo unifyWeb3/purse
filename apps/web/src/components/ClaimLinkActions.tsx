@@ -1,8 +1,13 @@
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import type { Entry, Run } from "@purse/client";
 import { claimLinkFor } from "../lib/claimLinks";
 import { isDemoRun } from "../lib/demoRuns";
 import { CopyButton } from "./ui";
+
+/** Claim links are never stored, so a reload forgets the demo's too. A new demo makes a new one. */
+export function LostDemoLink() {
+  return <span className="small">A reload forgot this claim link: Purse never stores them. <Link to="/demo">Start a new demo</Link> to claim as the winner.</span>;
+}
 
 /**
  * What the organizer can do with a prize that waits for its winner: copy the link and send it.
@@ -12,7 +17,7 @@ import { CopyButton } from "./ui";
 export function ClaimLinkActions({ run, entry, primary }: { run: Run; entry: Entry; primary?: "claim" | "copy" }) {
   const navigate = useNavigate();
   const link = claimLinkFor(run.id, entry);
-  if (!link) return <span className="muted small">Only the winner's claim link opens this prize.</span>;
+  if (!link) return isDemoRun(run) ? <LostDemoLink /> : <span className="muted small">Only the winner's claim link opens this prize.</span>;
   return (
     <span className="row">
       {isDemoRun(run) ? (

@@ -2,7 +2,6 @@ import type { Entry, Run } from "@purse/client";
 import { formatUsdCents, nameList, pluralize } from "./format";
 import type { Tone } from "./entryView";
 import type { CheckResult } from "./readiness";
-import { totalsAcrossRounds } from "./rounds";
 
 /**
  * What each winner's row says. One payment is one transaction, so every row in it moves together:
@@ -62,13 +61,15 @@ export function isOnScreen(run: Pick<Run, "entries">, paid: Iterable<number>): b
   return [...paid].every((i) => run.entries[i]?.status !== "pending");
 }
 
-/** After a payment: what was paid, and what is still to do. */
-export function resultHeadline(run: Pick<Run, "entries" | "receipts">): { title: string; rest: string | null } {
-  const paid = new Set(run.receipts.flatMap((r) => r.payouts.map((p) => p.entryIndex)));
+/** After a payment: who has the money, whose prize waits in the contract, and what is still to do. */
+export function resultHeadline(run: Pick<Run, "entries">): { title: string; rest: string | null } {
   const waiting = run.entries.filter((e) => e.status === "pending");
-  const total = totalsAcrossRounds(run.receipts).usdCents;
+  const held = run.entries.filter((e) => e.status === "held");
+  const arrived = run.entries.filter((e) => e.status === "paid" || e.status === "claimed");
+  const paid = `Paid ${cents(arrived)} to ${pluralize(arrived.length, "winner")}`;
+  const claims = `${cents(held)} waits for`;
   return {
-    title: `Paid ${formatUsdCents(total)} to ${pluralize(paid.size, "winner")}`,
+    title: held.length === 0 ? paid : arrived.length === 0 ? `${claims} ${pluralize(held.length, "winner")} to claim` : `${paid}, ${claims} ${held.length} more`,
     rest: waiting.length > 0 ? `${cents(waiting)} still to pay: ${nameList(waiting)}` : null,
   };
 }
