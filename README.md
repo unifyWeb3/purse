@@ -16,7 +16,7 @@ Purse is for people who run hackathons, grants and bounties, and for the winners
 dollars and paid in XLM. **The payment itself reads two price oracles, refuses if they can't be trusted, and records
 the rate** in a receipt anyone can recompute. A winner without a wallet claims with a fingerprint.
 
-**[ Live app ↗ ](https://purse-lime.vercel.app)** · **[ Try to cheat it ↗ ](https://purse-lime.vercel.app/proof)** · **[ An outside organizer's receipt ↗ ](https://purse-lime.vercel.app/r/1570)** · **[ Verify it yourself ↗ ](#verify-it-yourself)**
+**[ Live app ↗ ](https://purse-lime.vercel.app)** · **[ Watch the film, 91 seconds ↗ ](https://youtu.be/F-WEVk_smqs)** · **[ Try to cheat it ↗ ](https://purse-lime.vercel.app/proof)** · **[ An outside organizer's receipt ↗ ](https://purse-lime.vercel.app/r/1570)** · **[ Verify it yourself ↗ ](#verify-it-yourself)**
 
 </div>
 
