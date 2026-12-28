@@ -1,30 +1,43 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { Run } from "@purse/client";
 import { deployment } from "../deployment";
 import { useRunBytes } from "../hooks/useRunBytes";
+import { formatXlm } from "../lib/format";
 import { tamperedCopy, verifyReceipt } from "../lib/verifyReceipt";
+import { Seal } from "./Seal";
+import { SecurityPaper } from "./SecurityPaper";
 
 const ONE_XLM = 10_000_000n;
 
 /** Recomputes the receipt in the visitor's browser, and can show an altered copy failing. */
-export function CheckReceipt({ run }: { run: Run }) {
+export function CheckReceipt({ run, title = "Check this receipt" }: { run: Run; title?: string }) {
   const [altered, setAltered] = useState(false);
   const bytes = useRunBytes(run);
-  if (run.receipts.length === 0) return null;
+  const shown = useMemo(() => (altered ? tamperedCopy(run, ONE_XLM) : run), [run, altered]);
+  const first = run.receipts[0]?.payouts[0];
+  if (!first) return null;
 
-  const checks = verifyReceipt(altered ? tamperedCopy(run, ONE_XLM) : run, deployment, bytes);
+  const checks = verifyReceipt(shown, deployment, bytes);
+  checks.sort((a, b) => Number(a.ok) - Number(b.ok)); // what failed comes first
   const failed = checks.filter((c) => !c.ok).length;
-  const firstWinner = run.entries.find((e) => e.index === run.receipts[0].payouts[0]?.entryIndex)?.label ?? "the first winner";
+  const firstWinner = run.entries.find((e) => e.index === first.entryIndex)?.label ?? "the first winner";
 
   return (
-    <section className="panel" aria-labelledby="verify-h">
-      <div className="panel-head row between">
-        <h2 id="verify-h">Check this receipt</h2>
-        <button type="button" className="btn small" onClick={() => setAltered((a) => !a)} aria-pressed={altered}>
-          {altered ? "Back to the real receipt" : "Try an altered copy"}
-        </button>
+    <section className="proof" aria-labelledby="verify-h">
+      <div className="proof-paper" aria-hidden="true">
+        <SecurityPaper altered={altered} />
+        <Seal key={String(altered)} run={shown} size={256} altered={altered} draw />
+        <p className="proof-row num">
+          <span>{firstWinner}</span>
+          <span>
+            <strong>{formatXlm(shown.receipts[0].payouts[0].stroops)} XLM</strong>
+            {altered ? <span className="was">recorded: {formatXlm(first.stroops)}</span> : null}
+          </span>
+        </p>
       </div>
-      <div className="panel-body stack">
+      <div className="proof-text stack">
+        <h2 id="verify-h" className="h2">{title}</h2>
+        <p>The seal is drawn from the numbers on the receipt. Change any of them and it comes out as another drawing.</p>
         <p role="status">
           <strong className={failed === 0 ? undefined : "err-text"}>
             {failed === 0 ? `All ${checks.length} checks pass.` : `${failed} of ${checks.length} checks fail.`}
@@ -33,6 +46,9 @@ export function CheckReceipt({ run }: { run: Run }) {
             ? `This copy gives ${firstWinner} 1 XLM too much. Only this page changed it; the contract's record is untouched.`
             : "Your browser just recomputed every number from what the contract stored."}
         </p>
+        <button type="button" className="btn no-print" onClick={() => setAltered((a) => !a)} aria-pressed={altered}>
+          {altered ? "Back to the real receipt" : "Try an altered copy"}
+        </button>
         {/* Opened by hand, or by itself when something is wrong. */}
         <details key={String(altered)} open={failed > 0}>
           <summary>What was checked</summary>

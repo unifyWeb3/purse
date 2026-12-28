@@ -1,0 +1,160 @@
+{
+  "id": "1001",
+  "organizer": "GAXUTJXDPOIGIC3UKUQ2VZHH43VMBAOTJ6YKTFITWEI3AR3VYQVGUVKG",
+  "name": "Stellar Hacks: Full Orbit \u2014 demo payout",
+  "createdAt": 1798318925,
+  "totalUsdCents": "12000",
+  "status": "paid",
+  "entries": [
+    {
+      "index": 0,
+      "label": "Ada O.",
+      "usdCents": "5000",
+      "destination": {
+        "kind": "wallet",
+        "address": "GBS4CNWNIQ4T7NRRWPQ5HU7LJTVT2RINVZDHGUGAB6GLLNPV3QQKISZO"
+      },
+      "deadline": 0,
+      "status": "paid",
+      "stroops": "4323935538",
+      "claimedAt": 0,
+      "claimTo": null
+    },
+    {
+      "index": 1,
+      "label": "Chidi E.",
+      "usdCents": "2000",
+      "destination": {
+        "kind": "wallet",
+        "address": "GD2HBHR36HRKPUOQG3WNB36XF52RX2W2J3PSDKGQNOEUG2NOQBCKLCHQ"
+      },
+      "deadline": 0,
+      "status": "paid",
+      "stroops": "1729574215",
+      "claimedAt": 0,
+      "claimTo": null
+    },
+    {
+      "index": 2,
+      "label": "Lagos student",
+      "usdCents": "3000",
+      "destination": {
+        "kind": "claim",
+        "pubkeyHex": "fbf3f4c64a3acc8833e31928bc1313e2fc9556aeb48db186a31e2911cf41d7c3"
+      },
+      "deadline": 1806094919,
+      "status": "held",
+      "stroops": "2594361322",
+      "claimedAt": 0,
+      "claimTo": null
+    },
+    {
+      "index": 3,
+      "label": "Tomi A.",
+      "usdCents": "2000",
+      "destination": {
+        "kind": "muxed",
+        "address": "GC4RGY6VW3IZ7MXVXWEZU5VD23LKNRFSNCYHL4KARBKKVCZ2FOC3Y7XJ",
+        "id": "1"
+      },
+      "deadline": 0,
+      "status": "paid",
+      "stroops": "1729574215",
+      "claimedAt": 0,
+      "claimTo": null
+    }
+  ],
+  "receipts": [
+    {
+      "rate": {
+        "reflector": "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63",
+        "redstone": "CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3",
+        "reflectorPrice": "11570785281838",
+        "redstonePrice": "11556294000000",
+        "reflectorTs": 1798318800,
+        "redstoneTs": 1798301610,
+        "medianPrice": "11563539640919",
+        "divergenceBps": 12,
+        "reflectorMaxAge": 900,
+        "redstoneMaxAge": 21600,
+        "maxDivergenceBps": 200,
+        "observedAt": 1798318930
+      },
+      "payouts": [
+        {
+          "entryIndex": 0,
+          "usdCents": "5000",
+          "stroops": "4323935538",
+          "status": "paid"
+        },
+        {
+          "entryIndex": 2,
+          "usdCents": "3000",
+          "stroops": "2594361322",
+          "status": "held"
+        },
+        {
+          "entryIndex": 3,
+          "usdCents": "2000",
+          "stroops": "1729574215",
+          "status": "paid"
+        }
+      ],
+      "paidUsdCents": "10000",
+      "paidStroops": "8647871075"
+    },
+    {
+      "rate": {
+        "reflector": "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63",
+        "redstone": "CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3",
+        "reflectorPrice": "11570785281838",
+        "redstonePrice": "11556294000000",
+        "reflectorTs": 1798318800,
+        "redstoneTs": 1798301610,
+        "medianPrice": "11563539640919",
+        "divergenceBps": 12,
+        "reflectorMaxAge": 900,
+        "redstoneMaxAge": 21600,
+        "maxDivergenceBps": 200,
+        "observedAt": 1798318945
+      },
+      "payouts": [
+        {
+          "entryIndex": 1,
+          "usdCents": "2000",
+          "stroops": "1729574215",
+          "status": "paid"
+        }
+      ],
+      "paidUsdCents": "2000",
+      "paidStroops": "1729574215"
+    }
+  ],
+  "receipt": {
+    "rate": {
+      "reflector": "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63",
+      "redstone": "CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3",
+      "reflectorPrice": "11570785281838",
+      "redstonePrice": "11556294000000",
+      "reflectorTs": 1798318800,
+      "redstoneTs": 1798301610,
+      "medianPrice": "11563539640919",
+      "divergenceBps": 12,
+      "reflectorMaxAge": 900,
+      "redstoneMaxAge": 21600,
+      "maxDivergenceBps": 200,
+      "observedAt": 1798318945
+    },
+    "payouts": [
+      {
+        "entryIndex": 1,
+        "usdCents": "2000",
+        "stroops": "1729574215",
+        "status": "paid"
+      }
+    ],
+    "paidUsdCents": "2000",
+    "paidStroops": "1729574215"
+  },
+  "refusals": []
+}
