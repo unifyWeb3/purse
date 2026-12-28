@@ -64,7 +64,8 @@ export function useRun(runId: bigint | null): { load: Load<Run | null>; reload: 
         const run = await getPurseClient().getRun(runId);
         if (live && isNewest(question)) setLoad({ state: "ready", data: run });
       } catch (error) {
-        if (live && isNewest(question)) setLoad({ state: isDeploymentUnavailable(error) ? "undeployed" : "error" });
+        // A second look that failed doesn't take the page away: the run is looked at again below.
+        if (live && isNewest(question)) setLoad((now) => (now.state === "ready" ? now : { state: isDeploymentUnavailable(error) ? "undeployed" : "error" }));
       }
     })();
     return () => {

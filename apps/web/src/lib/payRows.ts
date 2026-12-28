@@ -57,6 +57,11 @@ export function announcement(s: { phase: PaymentPhase; round: number; checking: 
   return s.text;
 }
 
+/** Does the run on screen already hold this payment? Until it does, the page can't say who was paid. */
+export function isOnScreen(run: Pick<Run, "entries">, paid: Iterable<number>): boolean {
+  return [...paid].every((i) => run.entries[i]?.status !== "pending");
+}
+
 /** After a payment: what was paid, and what is still to do. */
 export function resultHeadline(run: Pick<Run, "entries" | "receipts">): { title: string; rest: string | null } {
   const paid = new Set(run.receipts.flatMap((r) => r.payouts.map((p) => p.entryIndex)));

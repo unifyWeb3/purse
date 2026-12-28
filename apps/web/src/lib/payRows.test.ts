@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Entry, Run } from "@purse/client";
-import { announcement, paymentPhase, readyLine, resultHeadline, rowPhase } from "./payRows";
+import { announcement, isOnScreen, paymentPhase, readyLine, resultHeadline, rowPhase } from "./payRows";
 
 const e = (index: number, label: string, usd: bigint, status: Entry["status"] = "pending"): Entry => ({ index, label, usdCents: usd, destination: { kind: "wallet", address: "G" }, deadline: 0, status, stroops: 0n, claimedAt: 0, claimTo: null });
 const ok = { status: "ready", code: "wallet_exists", headline: "Ready", detail: "" } as const;
@@ -70,5 +70,17 @@ describe("the result", () => {
   });
   it("has nothing left to say when everyone is paid", () => {
     expect(resultHeadline(run([e(0, "A", 5000n, "paid")], [0], 5000n)).rest).toBeNull();
+  });
+});
+
+describe("whether the run on screen holds a payment yet", () => {
+  const before = { entries: [e(0, "A", 5000n), e(1, "B", 5000n), e(2, "C", 2000n)] };
+  const after = { entries: [e(0, "A", 5000n, "paid"), e(1, "B", 5000n, "held"), e(2, "C", 2000n)] };
+
+  // The result page used to open on the old run: "Payment confirmed", and four winners still to be paid.
+  it("isn't said to before every winner in it has changed", () => {
+    expect(isOnScreen(before, [0, 1])).toBe(false);
+    expect(isOnScreen({ entries: [after.entries[0], before.entries[1], before.entries[2]] }, [0, 1])).toBe(false);
+    expect(isOnScreen(after, [0, 1])).toBe(true);
   });
 });

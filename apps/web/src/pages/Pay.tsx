@@ -19,7 +19,7 @@ import { DEMO_NO_ANSWER, DemoApiError, payDemoRun } from "../lib/demoApi";
 import { demoRound, followPayment, payRound, type PayResult, type PaySteps } from "../lib/deliver";
 import { ClaimLinkActions } from "../components/ClaimLinkActions";
 import { PayBar, useBarWanted } from "../components/PayBar";
-import { announcement, paymentPhase, readyLine, resultHeadline, ROW_LABEL, rowPhase } from "../lib/payRows";
+import { announcement, isOnScreen, paymentPhase, readyLine, resultHeadline, ROW_LABEL, rowPhase } from "../lib/payRows";
 import { createWalletSigner } from "../lib/wallet";
 import { settle } from "../lib/settle";
 import { addPending, pendingPayment, removePending } from "../lib/pending";
@@ -63,6 +63,12 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
   const [lastRefusalTx, setLastRefusalTx] = useState<string | null>(null);
   const [linksSaved, setLinksSaved] = useState(false);
   const [lastPaidTx, setLastPaidTx] = useState<string | null>(null);
+  // A confirmed payment that the run on screen doesn't show yet. The result opens once it does, never before.
+  const [landed, setLanded] = useState<{ tx: string; entries: readonly number[] } | null>(null);
+  if (landed && isOnScreen(run, landed.entries)) {
+    setLastPaidTx(landed.tx);
+    setLanded(null);
+  }
 
   const quote = rate.load.state === "ready" ? rate.load.data : null;
   const fresh = quote?.status === "fresh" ? quote.proof : null;
@@ -88,7 +94,8 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
     needed: summary.stroops,
   });
   const short = spendable !== null && summary.stroops !== null && spendable < summary.stroops;
-  const canPay = !done && !paying && blocker === null;
+  const busy = paying || landed !== null;
+  const canPay = !done && !busy && blocker === null;
 
   const steps: PaySteps = {
     readRun: () => getPurseClient().getRun(run.id),
@@ -98,7 +105,7 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
   };
 
   /** Do one payment attempt, or wait for an earlier one, and show how it ended. */
-  async function attempt(work: () => Promise<PayResult>) {
+  async function attempt(work: () => Promise<PayResult>, entries: readonly number[]) {
     setPaying(true);
     setError(null);
     setTopUp(false);
@@ -108,9 +115,8 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
       if (end.kind === "left" || gone.current) return;
       if (end.kind === "paid") {
         recordPayTx(run.id, end.txHash);
-        setLastPaidTx(end.txHash);
+        setLanded({ tx: end.txHash, entries });
         setLinksSaved(false); // the next round has its own links to save
-        window.scrollTo({ top: 0 }); // the result and the claim link are at the top
       } else if (end.kind === "refused") {
         recordRefusalTx(run.id, end.txHash);
         setLastRefusalTx(end.txHash);
@@ -163,10 +169,11 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
   }
 
   function pay() {
-    setJustPaid(new Set(thisRound.map((e) => e.index))); // their rows stay, to show how it ended
+    const entries = thisRound.map((e) => e.index);
+    setJustPaid(new Set(entries)); // their rows stay, to show how it ended
     const address = wallet.address;
-    if (isDemoOrganizer) void attempt(demoPayment);
-    else if (address) void attempt(() => walletPayment(address));
+    if (isDemoOrganizer) void attempt(demoPayment, entries);
+    else if (address) void attempt(() => walletPayment(address), entries);
   }
 
   // A payment signed before a reload, or in another tab, is waited for as if it were made here.
@@ -176,7 +183,7 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
     else if (earlier) {
       setSigned(true);
       setJustPaid(new Set(earlier.entries));
-      void attempt(() => followPayment(earlier, earlier.entries, steps));
+      void attempt(() => followPayment(earlier, earlier.entries, steps), earlier.entries);
     }
     // Only when the page opens: a payment made on this page follows itself.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -186,18 +193,18 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
   const held = run.entries.filter((e) => e.status === "held");
 
   // The Pay button is gone once everyone is paid, so the keyboard moves to what happened.
-  // After a part payment the button is still there but was disabled meanwhile, which loses it too.
   const paidHeading = useRef<HTMLHeadingElement>(null);
-  const partPaid = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (lastPaidTx) paidHeading.current?.focus();
-  }, [state, done, lastPaidTx]); // the result appears once the run has been read again
+    if (!lastPaidTx) return;
+    window.scrollTo({ top: 0 }); // the result and the claim link are at the top
+    paidHeading.current?.focus();
+  }, [state, done, lastPaidTx]);
 
-  const payment = paymentPhase({ paying, signed, slow: confirming });
+  const payment = paymentPhase({ paying: busy, signed: signed || landed !== null, slow: confirming });
   const summaryEl = useRef<HTMLElement>(null);
   const barWanted = useBarWanted(summaryEl);
   const headline = resultHeadline(run);
-  const reasonText = confirming ? "" : paying ? "Paying on Stellar. This usually takes a few seconds." : (blocker ?? readyLine(sum.ready, sum.blocked, sum.errored));
+  const reasonText = landed ? "Payment confirmed. Reading the run again." : confirming ? "" : paying ? "Paying on Stellar. This usually takes a few seconds." : (blocker ?? readyLine(sum.ready, sum.blocked, sum.errored));
   const needWallet = !isDemoOrganizer && wallet.address === null && sum.ready.length > 0;
   const fixOnly = sum.ready.length === 0 && sum.checking.length === 0 && sum.blocked.length > 0;
   const said = announcement({ phase: payment, round: summary.winners, checking: sum.checking.length, demo: isDemoOrganizer, text: reasonText });
@@ -206,7 +213,7 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
   const connectButton = (primary: boolean) => (
     <button type="button" className={primary ? "btn primary" : "btn"} onClick={() => void wallet.connect()} disabled={wallet.busy}>{wallet.busy ? "Connecting…" : "Connect wallet"}</button>
   );
-  const payLabel = confirming ? "Checking…" : paying ? "Waiting for confirmation…" : sum.checking.length > 0 ? "Checking addresses…" : `Pay ${pluralize(summary.winners, "winner")}, ${formatUsdCents(summary.cents)}`;
+  const payLabel = landed ? "Payment confirmed" : confirming ? "Checking…" : paying ? "Waiting for confirmation…" : sum.checking.length > 0 ? "Checking addresses…" : `Pay ${pluralize(summary.winners, "winner")}, ${formatUsdCents(summary.cents)}`;
   const payButton = (
     <button type="button" className={needWallet ? "btn" : "btn primary"} disabled={!canPay} onClick={pay} aria-describedby="pay-reason">{payLabel}</button>
   );
@@ -341,7 +348,7 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
                         <Link to={`/run/${id}/check`} className="btn">{waiting.length === 1 ? `Fix ${waiting[0].label}'s address` : `Fix ${waiting.length} addresses`}</Link>
                       ) : null}
                     </div>
-                    {sum.ready.length > 0 || sum.checking.length > 0 ? <p id="pay-reason" className={blocker && !paying ? "caution small" : "hint"}>{reasonText}</p> : null}
+                    {sum.ready.length > 0 || sum.checking.length > 0 ? <p id="pay-reason" className={blocker && !busy ? "caution small" : "hint"}>{reasonText}</p> : null}
                   </li>
                 ) : null}
               </ol>
@@ -370,13 +377,9 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
 
       {alreadyPaid ? <AlreadyPaid /> : null}
       {state === "part" ? (
-        <div ref={partPaid} tabIndex={-1} role="status">
-          <Notice tone={lastPaidTx ? "ok" : "accent"} title={`${lastPaidTx ? "Payment confirmed" : "Part paid"}. ${pluralize(waiting.length, "winner")} still to be paid.`} action={<Link to={`/r/${id}`} className="btn">Open receipt</Link>}>
-            <strong>{headline.title}.</strong>{headline.rest ? <> {headline.rest}</> : null}{" "}
-            {lastPaidTx ? <><TxLink hash={lastPaidTx} label="See the transaction ↗" />. </> : null}
-            Winners who were paid can't be paid twice.
-          </Notice>
-        </div>
+        <Notice tone="accent" title={`Part paid. ${pluralize(waiting.length, "winner")} still to be paid.`} action={<Link to={`/r/${id}`} className="btn">Open receipt</Link>}>
+          <strong>{headline.title}.</strong>{headline.rest ? <> {headline.rest}</> : null} Winners who were paid can't be paid twice.
+        </Notice>
       ) : null}
 
       {held.length > 0 ? <HeldPrizes run={run} held={held} /> : null}
@@ -393,7 +396,7 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
         <div className="stack-lg pay-main">
           {tablePanel}
 
-          {summary.winners > 0 || sum.checking.length > 0 ? <section className="panel" aria-label="The rate"><div className="panel-body"><LiveRate rate={rate} paying={paying} /></div></section> : null}
+          {summary.winners > 0 || sum.checking.length > 0 ? <section className="panel" aria-label="The rate"><div className="panel-body"><LiveRate rate={rate} paying={busy} /></div></section> : null}
 
           {claimsFund}
         </div>
@@ -424,7 +427,7 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
               {notices}
 
               <div className="pay-actions">{next("summary")}</div>
-              <p id="pay-reason" className={blocker && !paying ? "caution" : "hint"}>{reasonText}{short && !paying ? <> <Link to={`/run/${id}/fund`}>Add funds</Link></> : null}</p>
+              <p id="pay-reason" className={blocker && !busy ? "caution" : "hint"}>{reasonText}{short && !busy ? <> <Link to={`/run/${id}/fund`}>Add funds</Link></> : null}</p>
               {/* One line for a screen reader, changing once per state. */}
               <p role="status" className="sr-only">{said}</p>
             </div>
