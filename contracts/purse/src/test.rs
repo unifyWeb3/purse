@@ -7,8 +7,8 @@ use ed25519_dalek::{Signer, SigningKey};
 use soroban_sdk::{
     contract, contracterror, contractimpl, symbol_short,
     testutils::{
-        storage::Persistent as _, Address as _, Deployer as _, Events, Ledger, MockAuth,
-        MockAuthInvoke,
+        storage::Persistent as _, Address as _, Deployer as _, EnvTestConfig, Events, Ledger,
+        MockAuth, MockAuthInvoke,
     },
     token, vec, Address, Bytes, BytesN, Env, IntoVal, String, Symbol, Val, Vec, U256,
 };
@@ -192,7 +192,10 @@ impl Ctx {
 }
 
 fn setup() -> Ctx {
-    let env = Env::default();
+    setup_in(Env::default())
+}
+
+fn setup_in(env: Env) -> Ctx {
     env.mock_all_auths();
     env.ledger().set_timestamp(NOW);
 
@@ -1590,6 +1593,145 @@ fn test_conversion_specific_values() {
     assert_eq!(usd_cents_to_stroops(5000, 100_000_000_000_000), 500_000_000);
     assert_eq!(usd_cents_to_stroops(3000, 100_000_000_000_000), 300_000_000);
     assert_eq!(usd_cents_to_stroops(100, 11_485_394_608_893), 87_067_099);
+}
+
+// ---------------------------------------------------------------------------
+// Money adds up after any sequence of actions.
+// ---------------------------------------------------------------------------
+
+/// Balances and statuses, to see that a refused call changed nothing.
+type Books = (i128, i128, std::vec::Vec<EntryStatus>);
+
+/// Read two runs from the contract and check that every stroop is where the receipts say it is.
+/// Nothing here comes from what the test thinks it did.
+fn check_books(ctx: &Ctx, at: &str) -> Books {
+    let (mut held, mut spent) = (0i128, 0i128);
+    let mut statuses = std::vec::Vec::new();
+    for run_id in 1..=2u64 {
+        let run = ctx.purse().get_run(&run_id).expect("run");
+        for entry in run.entries.iter() {
+            match entry.status {
+                EntryStatus::Held => held += entry.stroops,
+                EntryStatus::Paid | EntryStatus::Claimed => spent += entry.stroops,
+                EntryStatus::Pending | EntryStatus::Reclaimed => {}
+            }
+            statuses.push(entry.status);
+        }
+        let mut paid = std::vec::Vec::new();
+        for receipt in run.receipt.iter() {
+            let (rate, mut total) = (&receipt.rate, 0i128);
+            let midpoint = (rate.reflector_price + rate.redstone_price) / 2;
+            assert_eq!(rate.median_price, midpoint, "{at}: midpoint");
+            for payout in receipt.payouts.iter() {
+                let entry = run.entries.get(payout.entry_index).expect("entry");
+                assert!(!paid.contains(&payout.entry_index), "{at}: paid twice");
+                assert_eq!(payout.usd_cents, entry.usd_cents, "{at}: dollars");
+                let owed = payout.usd_cents * 10i128.pow(19) / midpoint;
+                assert_eq!(payout.stroops, owed, "{at}: amount");
+                paid.push(payout.entry_index);
+                total += payout.stroops;
+            }
+            assert_eq!(receipt.paid_stroops, total, "{at}: receipt total");
+        }
+    }
+    let (contract, organizer) = (ctx.balance(&ctx.purse), ctx.balance(&ctx.organizer));
+    assert_eq!(contract, held, "{at}: the contract holds what waits");
+    assert_eq!(FUNDING - organizer, spent + held, "{at}: what was spent");
+    (contract, organizer, statuses)
+}
+
+#[test]
+fn test_money_adds_up_after_any_sequence_of_actions() {
+    for seed in 1..=15u64 {
+        // No snapshot files: this makes thousands of calls.
+        let ctx = setup_in(Env::new_with_config(EnvTestConfig {
+            capture_snapshot_at_drop: false,
+        }));
+        let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        let mut roll = |sides: u64| {
+            state = next_rand(state);
+            state % sides
+        };
+        for _ in 0..2 {
+            let mut entries = Vec::new(&ctx.env);
+            for _ in 0..4 {
+                let (cents, deadline) = (1 + roll(500_000) as i128, NOW + 1 + roll(5_000_000));
+                entries.push_back(match roll(4) {
+                    0 => wallet_entry(&ctx.env, "wallet", cents, &ctx.wallet_a),
+                    1 => muxed_entry(&ctx.env, "muxed", cents, &ctx.muxed_base, roll(99)),
+                    _ => claim_entry(&ctx.env, "claim", cents, &ctx.claim_pub, deadline),
+                });
+            }
+            let name = String::from_str(&ctx.env, "Run");
+            ctx.purse().create_run(&ctx.organizer, &name, &entries);
+        }
+
+        let mut books = check_books(&ctx, "created");
+        for step in 0..40 {
+            let (run_id, index) = (1 + roll(2), roll(4) as u32);
+            let entry = ctx.purse().get_entry(&run_id, &index).expect("entry");
+            let now = ctx.env.ledger().timestamp();
+            let (pending, held) = (
+                entry.status == EntryStatus::Pending,
+                entry.status == EntryStatus::Held,
+            );
+            let one = vec![&ctx.env, index];
+            // Each action says whether the contract has to accept it.
+            let (action, accepted, expected) = match roll(9) {
+                0..=2 => {
+                    let done = ctx.purse().try_pay_run(&run_id, &one);
+                    ("pay", matches!(done, Ok(Ok(PayOutcome::Paid(_)))), pending)
+                }
+                3 => {
+                    let twice = vec![&ctx.env, index, index];
+                    let done = ctx.purse().try_pay_run(&run_id, &twice);
+                    ("pay twice at once", done.is_ok(), false)
+                }
+                4 => {
+                    let stale = now - 901;
+                    ctx.set_rate(REFLECTOR_PRICE, stale, REDSTONE_PRICE_8DP, now);
+                    let done = ctx.purse().try_pay_run(&run_id, &one);
+                    ctx.set_rate(REFLECTOR_PRICE, now, REDSTONE_PRICE_8DP, now);
+                    let paid = matches!(done, Ok(Ok(PayOutcome::Paid(_))));
+                    ("pay at a stale price", paid, false)
+                }
+                5 => {
+                    let to = EntryDestination::Wallet(ctx.wallet_b.clone());
+                    let done = ctx.purse().try_set_destination(&run_id, &index, &to, &0);
+                    ("change the destination", done.is_ok(), pending)
+                }
+                6 => {
+                    // Signed for one wallet, sometimes sent by another.
+                    let honest = roll(3) > 0;
+                    let to = if honest { &ctx.wallet_a } else { &ctx.wallet_b };
+                    let signature = sign_claim(&ctx.env, run_id, index, &ctx.wallet_a);
+                    let done = ctx.purse().try_claim(&run_id, &index, to, &signature);
+                    let due = held && honest && now <= entry.deadline;
+                    ("claim", done.is_ok(), due)
+                }
+                7 => {
+                    let done = ctx.purse().try_reclaim(&run_id, &index);
+                    ("take back", done.is_ok(), held && now > entry.deadline)
+                }
+                _ => {
+                    // Time passes, and both prices move together, within the limits.
+                    let (later, price) =
+                        (now + roll(900_000), 5_000_000 + roll(90_000_000) as i128);
+                    ctx.advance_to(later);
+                    let nearby = price * 1_000_000 + roll(price as u64 * 10_000) as i128;
+                    ctx.set_rate(nearby, later, price, later);
+                    ("wait", false, false)
+                }
+            };
+            let at = std::format!("seed {seed}, step {step}, {action}");
+            assert_eq!(accepted, expected, "{at}: accepted");
+            let after = check_books(&ctx, &at);
+            if !accepted {
+                assert_eq!(after, books, "{at}: a refused call changed something");
+            }
+            books = after;
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
