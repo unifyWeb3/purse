@@ -54554,6 +54554,16 @@ var testnet_default = {
       create: "4ecf88d3553b7854c7ddd795d606d84c4764cbfafe41391baefa2585a2f0174b",
       pay: "6c0a11a67e96259ee0328a2dec63a30b3f03025cc22b0621e26e7396c8089409"
     },
+    "1476": {
+      create: "f671f6a4f06ae5d52fdfaabedcc5629f6634fce7443a69afa3a0d4a63ea341b7",
+      pay: "2de24fbf7c5a2f3b63849d90571784037c42736b273e395deb3798e3bc528812",
+      claim1: "cda9e73aeaf998c91deb7484d8867c2faf0b75dc807bd11e99b677d6e6dc3388"
+    },
+    "1477": {
+      create: "20bb7c98d36e33b40c67ce6a10b963e70ad1db163a3b1eee512cd923873cf8fe",
+      pay: "54535b2b2be996377629d87c9037ab22006f89f8d358266d13011bfee7fd7d44",
+      setDestination: "b9006a6e14d3835d332cf6e6f8fa058bb59ab761f2286d9be6c295b63a956dcc"
+    },
     wasmUpload: "95c5c399052dbc83ef22c4f2ef6fc26db9dd708ce3f1dca54e630839b38d1b97"
   },
   proofRun: {
@@ -57073,7 +57083,7 @@ var INSTRUCTIONS = "Purse pays prizes that were promised in US dollars in XLM on
 var SECRET = /(?<![A-Z2-7])S[A-Z2-7]{55}(?![A-Z2-7])/;
 function mcpWorld(site) {
   const client = new PurseClient({ contractId: deployedContractId() ?? void 0 });
-  return { getRun: (id) => client.getRun(id), getRate: () => client.getRate(), check: checkDestination, site };
+  return { getRun: (id) => client.getRun(id), getRunBytes: (id) => client.getRunBytes(id), getRate: () => client.getRate(), check: checkDestination, site };
 }
 var ToolError = class extends Error {
 };
@@ -57164,7 +57174,8 @@ var TOOLS = [
     run: async (args, world) => {
       const run = await loadRun(args, world);
       if (run.receipts.length === 0) throw new ToolError(`Run ${run.id} has no payment to check. Its status is: ${runStatus(run).label}.`);
-      const checks = verifyReceipt(run, deployment2).map((c) => ({ check: c.label, passed: c.ok }));
+      const bytes = run.entries.some((e) => e.status === "held") ? await world.getRunBytes(run.id) : void 0;
+      const checks = verifyReceipt(run, deployment2, bytes).map((c) => ({ check: c.label, passed: c.ok }));
       const failed = checks.filter((c) => !c.passed).length;
       return { text: failed === 0 ? `All ${checks.length} checks pass for run ${run.id}.` : `${failed} of ${checks.length} checks fail for run ${run.id}.`, data: { run: run.id.toString(), passed: failed === 0, checks, receipt: `${world.site}/r/${run.id}` } };
     }

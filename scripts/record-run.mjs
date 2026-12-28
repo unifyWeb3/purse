@@ -50,7 +50,8 @@ for (const id of ids) {
     if (history.refusalTxs.length > 0) saved.refusals = history.refusalTxs;
     for (const [i, hash] of Object.entries(history.claims)) saved[`claim${i}`] = hash;
     for (const [i, hash] of Object.entries(history.reclaims)) saved[`reclaim${i}`] = hash;
-    if (id === String(deployment.demoRunId) || deployment.txs[id]?.setDestination) saved.setDestination = Object.values(history.fixes)[0];
+    const fixes = Object.values(history.fixes);
+    if (fixes.length > 0) saved.setDestination = fixes[0];
     deployment.txs[id] = { ...deployment.txs[id], ...saved };
     writeDeployment(deployment);
     console.log(`\nSaved the hashes of run ${id} to deployments/testnet.json.`);

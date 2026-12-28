@@ -15,6 +15,7 @@ const G = deployment.sampleWinners!.walletA;
 const ready: CheckResult = { status: "ready", code: "wallet_exists", headline: "Ready", detail: "Account exists on testnet and can receive XLM." };
 const world = (over: Partial<McpWorld> = {}): McpWorld => ({
   getRun: vi.fn(async (id: bigint) => (id === 1001n ? run1001 : null)),
+  getRunBytes: vi.fn(async () => 2_000),
   getRate: vi.fn(async (): Promise<RateQuote> => ({ status: "fresh", proof: run1001.receipts[0].rate })),
   check: vi.fn(async () => ready),
   site: SITE,
@@ -62,7 +63,9 @@ describe("the tools", () => {
   });
 
   it("verify_receipt reruns every check, and says which one fails", async () => {
-    expect((await call("verify_receipt", { run: 1001 })).structuredContent).toMatchObject({ passed: true });
+    // As many as the receipt page shows, which also measures the stored run.
+    expect((await call("verify_receipt", { run: 1001 })).content[0].text).toMatch(/^All 16 checks pass/);
+    expect((await call("verify_receipt", { run: 1001 }, world({ getRunBytes: async () => 70_000 }))).structuredContent).toMatchObject({ passed: false });
     const edited = structuredClone(run1001);
     edited.receipts[0].payouts[0].stroops += 1n;
     const bad = await call("verify_receipt", { run: 1001 }, world({ getRun: async () => edited }));

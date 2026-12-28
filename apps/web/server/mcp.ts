@@ -35,6 +35,7 @@ const SECRET = /(?<![A-Z2-7])S[A-Z2-7]{55}(?![A-Z2-7])/;
 /** What the tools need of the outside world. */
 export interface McpWorld {
   getRun: PurseClient["getRun"];
+  getRunBytes: PurseClient["getRunBytes"];
   getRate: PurseClient["getRate"];
   check: typeof checkDestination;
   /** Where links point to, without a slash at the end. */
@@ -43,7 +44,7 @@ export interface McpWorld {
 
 export function mcpWorld(site: string): McpWorld {
   const client = new PurseClient({ contractId: deployedContractId() ?? undefined });
-  return { getRun: (id) => client.getRun(id), getRate: () => client.getRate(), check: checkDestination, site };
+  return { getRun: (id) => client.getRun(id), getRunBytes: (id) => client.getRunBytes(id), getRate: () => client.getRate(), check: checkDestination, site };
 }
 
 /** Something the caller can put right. Its message is shown as the tool's answer. */
@@ -149,7 +150,9 @@ export const TOOLS: Tool[] = [
     run: async (args, world) => {
       const run = await loadRun(args, world);
       if (run.receipts.length === 0) throw new ToolError(`Run ${run.id} has no payment to check. Its status is: ${runStatus(run).label}.`);
-      const checks = verifyReceipt(run, deployment).map((c) => ({ check: c.label, passed: c.ok }));
+      // The site makes this check too: can every prize that still waits be claimed?
+      const bytes = run.entries.some((e) => e.status === "held") ? await world.getRunBytes(run.id) : undefined;
+      const checks = verifyReceipt(run, deployment, bytes).map((c) => ({ check: c.label, passed: c.ok }));
       const failed = checks.filter((c) => !c.passed).length;
       return { text: failed === 0 ? `All ${checks.length} checks pass for run ${run.id}.` : `${failed} of ${checks.length} checks fail for run ${run.id}.`, data: { run: run.id.toString(), passed: failed === 0, checks, receipt: `${world.site}/r/${run.id}` } };
     },

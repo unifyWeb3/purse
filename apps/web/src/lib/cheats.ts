@@ -179,7 +179,7 @@ export interface RecordedTx {
   hash: string;
 }
 const NAMES: Record<string, string> = {
-  create: "Saved", pay: "Paid", pay2: "Second payment", setDestination: "Address changed", arm: "Limit lowered for the test", restore: "Limit put back", tooBig: "Turned down: too many winners in one payment",
+  create: "Saved", pay: "Paid", pay2: "Second payment", setDestination: "Address changed", arm: "Limit lowered for the test", restore: "Limit put back", refusals: "Refused", tooBig: "Turned down: too many winners in one payment",
 };
 const isHash = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{64}$/.test(v);
 
@@ -189,7 +189,8 @@ export function recordedTxs(file: Record<string, unknown> = deployment): { title
   for (const [key, value] of Object.entries(file.txs as Record<string, unknown>)) {
     if (isHash(value)) contracts.push({ what: key === "wasmUpload" ? "Contract code uploaded" : key, hash: value });
     else {
-      const txs = Object.entries(value as Record<string, string>).map(([name, hash]) => ({ what: NAMES[name] ?? (/^claim\d+$/.test(name) ? "Claimed" : name), hash }));
+      const named = (name: string) => NAMES[name] ?? (/^claim\d+$/.test(name) ? "Claimed" : /^reclaim\d+$/.test(name) ? "Taken back" : name);
+      const txs = Object.entries(value as Record<string, string | string[]>).flatMap(([name, hashes]) => [hashes].flat().map((hash) => ({ what: named(name), hash })));
       groups.push({ title: `Run ${key}`, runId: key, txs });
     }
   }
