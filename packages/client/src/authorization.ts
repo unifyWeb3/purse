@@ -26,10 +26,11 @@ export class FeeTooHighError extends Error {
 
 /**
  * Ceilings for the network fee, in stroops. Rent on testnet moves: it rose by 40% from 27 to 28 December
- * 2026, when saving 50 winners asked for up to 8 XLM and paying 20 for under 2. Only a payment calls
- * contracts that aren't ours, which could store data at the organizer's cost, so its ceiling is the tight one.
+ * 2026, when saving 50 winners asked for up to 8 XLM and paying 20 for under 2. A payment has the tight one
+ * because it calls contracts that aren't ours, which could store data at the organizer's cost, and a claim
+ * because a winner should never spend a prize on collecting it.
  */
-const MAX_PAYMENT_FEE = 250_000_000n;
+const MAX_TIGHT_FEE = 250_000_000n;
 const MAX_FEE = 1_000_000_000n;
 
 export interface ExpectedCall {
@@ -41,6 +42,8 @@ export interface ExpectedCall {
   maxStroops?: bigint;
   /** The simulated payment was refused, so there is nothing to transfer. */
   refused?: boolean;
+  /** For a claim into the signer's own wallet: the prize on screen, and nothing else. */
+  claim?: { runId: bigint; entryIndex: number };
 }
 
 interface Call {
@@ -68,7 +71,13 @@ export function assertExpectedAuthorization(transactionXdr: string, expected: Ex
 
   const root = buildInvocationTree(auth[0].rootInvocation) as unknown as Call;
   if (root.type !== "execute" || root.args.source !== expected.contractId) throw new UnexpectedAuthorizationError("a call to another contract");
-  if (BigInt(tx.fee) > (root.args.function === "pay_run" ? MAX_PAYMENT_FEE : MAX_FEE)) throw new FeeTooHighError(BigInt(tx.fee));
+  const tight = root.args.function === "pay_run" || root.args.function === "claim";
+  if (BigInt(tx.fee) > (tight ? MAX_TIGHT_FEE : MAX_FEE)) throw new FeeTooHighError(BigInt(tx.fee));
+  if ((expected.claim !== undefined) !== (root.args.function === "claim")) throw new UnexpectedAuthorizationError(`a call to ${String(root.args.function)}`);
+  if (expected.claim) {
+    const [runId, entryIndex, destination] = root.args.args ?? [];
+    if (runId !== expected.claim.runId || entryIndex !== expected.claim.entryIndex || destination !== expected.organizer) throw new UnexpectedAuthorizationError("a claim for another prize or another wallet");
+  }
   if (root.invocations.length === 0) return; // saving, fixing, reclaiming, or a refused payment
 
   const [transfer, ...more] = root.invocations;

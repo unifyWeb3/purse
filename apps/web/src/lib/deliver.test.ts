@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { TransactionFailedError, type Entry, type Run } from "@purse/client";
-import { demoRound, explain, followPayment, followSave, payRound, saveRun } from "./deliver";
+import { claimPrize, demoRound, explain, followPayment, followSave, payRound, saveRun } from "./deliver";
 import type { SignedTx } from "./pending";
 import type { Settled } from "./settle";
 
@@ -169,5 +169,42 @@ describe("saveRun", () => {
   it("invites saving again only when the run can't exist", async () => {
     for (const status of ["never", "failed"] as const) expect(await followSave(tx, steps(async () => ({ runId: 1n, txHash: "" }), { status }))).toMatchObject({ message: expect.stringMatching(/can't go through any more. You can save it again/) });
     expect(await followSave(tx, steps(async () => ({ runId: 1n, txHash: "" }), { status: "forgotten" }))).toMatchObject({ message: expect.not.stringMatching(/You can save/) });
+  });
+});
+
+describe("claimPrize", () => {
+  const me = "GME";
+  const held = { status: "held", claimTo: null } as const;
+  const mine = { status: "claimed", claimTo: me } as const;
+  const theirs = { status: "claimed", claimTo: "GOTHER" } as const;
+  const claim = (over: Partial<Parameters<typeof claimPrize>[1]> = {}) => {
+    const s = { readPrize: vi.fn(async () => held), settle: vi.fn(async (): Promise<Settled> => ({ status: "stopped" })), send: async (onSigned: (t: SignedTx) => void) => (onSigned(tx), { txHash: tx.hash }), onSigned: vi.fn(), onUnknown: vi.fn(), slowMs: 5, ...over };
+    return claimPrize(me, s as Parameters<typeof claimPrize>[1]).then((end) => ({ end, s }));
+  };
+
+  it("reports the transaction that brought the prize", async () => {
+    expect((await claim()).end).toEqual({ kind: "claimed", txHash: tx.hash });
+  });
+
+  it("says someone else was first instead of a plain failure", async () => {
+    expect((await claim({ send: fails(new TransactionFailedError(tx.hash), true), readPrize: async () => theirs })).end).toEqual({ kind: "gone" });
+  });
+
+  it("recognises its own claim when the answer to it was lost", async () => {
+    expect((await claim({ send: fails(new Error("fetch failed"), true), settle: async () => ({ status: "overtaken" }), readPrize: async () => mine })).end).toEqual({ kind: "claimed", txHash: null });
+    const slow = await claim({ send: (onSigned) => (onSigned(tx), new Promise(() => {})), settle: async () => ({ status: "success", value: 1n }) });
+    expect(slow.end).toEqual({ kind: "claimed", txHash: tx.hash });
+    expect(slow.s.onUnknown).toHaveBeenCalled();
+  });
+
+  it("offers another try only when the first can no longer go through", async () => {
+    expect((await claim({ send: fails(new Error("fetch failed"), true), settle: async () => ({ status: "never" }) })).end).toMatchObject({ kind: "problem", message: expect.stringMatching(/can't go through any more. You can try again/) });
+    expect((await claim({ send: fails(new Error("fetch failed"), true) })).end).toEqual({ kind: "left" });
+  });
+
+  it("says that nothing was sent when the wallet was closed", async () => {
+    const { end, s } = await claim({ send: fails(new Error("User declined"), false) });
+    expect(end).toMatchObject({ kind: "problem", message: expect.stringMatching(/cancelled, so this claim wasn't sent/) });
+    expect(s.readPrize).not.toHaveBeenCalled();
   });
 });

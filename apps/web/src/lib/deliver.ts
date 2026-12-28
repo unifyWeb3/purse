@@ -15,7 +15,7 @@ const SLOW_MS = 12_000;
 type Delivery<T> = { kind: "answered"; value: T } | { kind: "unknown"; tx: SignedTx } | { kind: "problem"; problem: SendProblem };
 
 /** Sign and send once. `unknown` means the wallet signed and nobody has said how it ended. */
-async function deliver<T>(what: "payment" | "run", send: (onSigned: (tx: SignedTx) => void) => Promise<T>, remember: (tx: SignedTx) => void, forget: (hash: string) => void, slowMs: number): Promise<Delivery<T>> {
+async function deliver<T>(what: "payment" | "run" | "claim", send: (onSigned: (tx: SignedTx) => void) => Promise<T>, remember: (tx: SignedTx) => void, forget: (hash: string) => void, slowMs: number): Promise<Delivery<T>> {
   let tx: SignedTx | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let slow: () => void = () => {};
@@ -165,4 +165,45 @@ export async function saveRun(s: SaveSteps & { remember: (tx: SignedTx) => void;
   if (end.kind === "answered") return { kind: "saved", ...end.value };
   if (end.kind === "unknown") return followSave(end.tx, s);
   return { kind: "problem", message: end.problem.message, topUp: end.problem.kind === "no-account" || end.problem.kind === "low-balance" };
+}
+
+export type ClaimResult =
+  /** `txHash` is null when only the contract could say that it went through. */
+  | { kind: "claimed"; txHash: string | null }
+  /** Someone else holding the link was first, or the organizer took the prize back. */
+  | { kind: "gone" }
+  | { kind: "problem"; message: string }
+  | { kind: "left" };
+
+/** Claim a prize into the winner's own wallet. The contract pays a prize once, so the prize itself has the last word. */
+export async function claimPrize(
+  wallet: string,
+  s: {
+    /** The prize as it is on-chain now. Rejects or gives null when it can't be read. */
+    readPrize: () => Promise<Pick<Entry, "status" | "claimTo"> | null>;
+    settle: (tx: SignedTx, overtaken: () => Promise<boolean>) => Promise<Settled>;
+    send: (onSigned: (tx: SignedTx) => void) => Promise<{ txHash: string }>;
+    onSigned: () => void;
+    onUnknown: () => void;
+    slowMs?: number;
+  },
+): Promise<ClaimResult> {
+  const read = () => s.readPrize().catch(() => null);
+  const after = async (message: string): Promise<ClaimResult> => {
+    const prize = await read();
+    if (prize?.status === "claimed" && prize.claimTo === wallet) return { kind: "claimed", txHash: null };
+    if (prize && prize.status !== "held") return { kind: "gone" };
+    return { kind: "problem", message };
+  };
+  const end = await deliver("claim", s.send, s.onSigned, () => {}, s.slowMs ?? SLOW_MS);
+  if (end.kind === "answered") return { kind: "claimed", txHash: end.value.txHash };
+  if (end.kind === "problem") return end.problem.kind === "cancelled" ? { kind: "problem", message: end.problem.message } : after(end.problem.message);
+  s.onUnknown();
+  const settled = await s.settle(end.tx, async () => {
+    const prize = await read();
+    return prize !== null && prize.status !== "held";
+  });
+  if (settled.status === "stopped") return { kind: "left" };
+  if (settled.status === "success") return { kind: "claimed", txHash: end.tx.hash };
+  return after("The network didn't take this claim, and it can't go through any more. You can try again.");
 }

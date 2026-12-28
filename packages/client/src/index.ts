@@ -2,7 +2,7 @@ import { Buffer } from "buffer";
 import { rpc } from "@stellar/stellar-sdk";
 import { SentTransaction } from "@stellar/stellar-sdk/contract";
 import deploymentJson from "../../../deployments/testnet.json";
-import { assertExpectedAuthorization } from "./authorization";
+import { assertExpectedAuthorization, type ExpectedCall } from "./authorization";
 import { contractForRun, purseContracts } from "./contracts";
 import { Client as GeneratedClient } from "./generated/index";
 import { allowNextRunNumbers, runStorageKey } from "./runNumbers";
@@ -491,6 +491,19 @@ export async function retryRead<T>(step: () => Promise<T>, delaysMs: readonly nu
   return step();
 }
 
+interface ClaimParams {
+  runId: bigint;
+  entryIndex: number;
+  destination: string;
+  /** The one-time key's signature over this run, this prize and this destination. */
+  signature: Uint8Array;
+}
+
+const claimCall = (gen: any, p: ClaimParams): Promise<any> =>
+  gen.claim({ run_id: BigInt(p.runId), entry_index: p.entryIndex, destination: p.destination, signature: Buffer.from(p.signature) }, { fee: MAX_INCLUSION_FEE_STROOPS });
+
+type Expectation = Pick<ExpectedCall, "maxStroops" | "refused" | "claim">;
+
 export class PurseClient {
   readonly contractId: string;
   readonly config: { rpcUrl: string; networkPassphrase: string; horizonUrl: string; reflector: string; redstone: string; xlmSac: string };
@@ -538,7 +551,7 @@ export class PurseClient {
     return new GeneratedClient({ contractId, rpcUrl: this.config.rpcUrl, networkPassphrase: this.config.networkPassphrase } as any);
   }
 
-  private genForSigner(publicKey: string, runId: bigint | undefined, payment: { maxStroops?: bigint; refused?: boolean }): any {
+  private genForSigner(publicKey: string, runId: bigint | undefined, expect: Expectation): any {
     if (!this.options.signTransaction) {
       throw new Error("PurseClient: signTransaction option is required for signing methods");
     }
@@ -551,7 +564,7 @@ export class PurseClient {
         organizer: publicKey,
         xlmSac: this.config.xlmSac,
         networkPassphrase: this.config.networkPassphrase,
-        ...payment,
+        ...expect,
       });
       const res = await this.options.signTransaction!(xdr, {
         address: signOpts?.address ?? publicKey,
@@ -594,10 +607,10 @@ export class PurseClient {
     publicKey: string,
     call: (gen: any) => Promise<any>,
     runId?: bigint,
-    /** What the signing check should expect of a payment. The call may still fill it in. */
-    payment: { maxStroops?: bigint; refused?: boolean } = {},
+    /** What the signing check should expect. The call may still fill it in. */
+    expect: Expectation = {},
   ): Promise<{ result: T; txHash: string }> {
-    const gen = this.genForSigner(publicKey, runId, payment);
+    const gen = this.genForSigner(publicKey, runId, expect);
     const tries = this.resendRejected ? 3 : 1;
     for (let attempt = 1; ; attempt++) {
       // Building only loads the account and simulates, so it is always safe to repeat.
@@ -659,7 +672,7 @@ export class PurseClient {
     /** Don't sign if the payment comes out above this. The price may have moved since it was shown. */
     maxStroops?: bigint;
   }): Promise<{ outcome: PayOutcome; txHash: string }> {
-    const payment: { maxStroops?: bigint; refused?: boolean } = { maxStroops: params.maxStroops };
+    const payment: Expectation = { maxStroops: params.maxStroops };
     const { result, txHash } = await this.submit<any>(
       params.organizer,
       async (gen) => {
@@ -686,32 +699,28 @@ export class PurseClient {
   }
 
   /**
-   * Submit a claim. The transaction
-   * source/signer is `source` (or the client's `publicKey`), while the claim
-   * destination's own authorization must still be satisfied (e.g. by the
-   * smart-account kit in the browser). Useful for tests where destination is
-   * the signing G-account.
+   * Claim a prize into a wallet its owner already has. The wallet is both the destination and the
+   * transaction's source, so one signature covers the contract's check and the network fee.
+   * (A winner without a wallet claims with a passkey, through Smart Account Kit and the relayer.)
    */
-  async claim(params: {
-    runId: bigint;
-    entryIndex: number;
-    destination: string;
-    signature: Uint8Array | string;
-    source?: string;
-  }): Promise<{ stroops: bigint; txHash: string }> {
-    const source = params.source ?? this.options.publicKey;
-    if (!source) throw new Error("PurseClient.claim: source (or publicKey option) is required");
-    const signature = typeof params.signature === "string" ? hexToBytes(params.signature, 64) : params.signature;
-    const { result, txHash } = await this.submit<any>(source, (gen) =>
-      gen.claim({
-        run_id: BigInt(params.runId),
-        entry_index: Number(params.entryIndex),
-        destination: params.destination,
-        signature: Buffer.from(signature),
-      }),
-      BigInt(params.runId),
-    );
+  async claim(params: ClaimParams): Promise<{ stroops: bigint; txHash: string }> {
+    const { result, txHash } = await this.submit<any>(params.destination, (gen) => claimCall(gen, params), BigInt(params.runId), {
+      claim: { runId: BigInt(params.runId), entryIndex: params.entryIndex },
+    });
     return { stroops: toBigInt(result, "claimed stroops"), txHash };
+  }
+
+  /** The most a claim into this wallet can cost, in stroops. Simulates it, so a claim that can't work fails here. */
+  async claimFee(params: ClaimParams): Promise<bigint> {
+    const gen: any = new GeneratedClient({
+      contractId: this.contractFor(BigInt(params.runId)),
+      rpcUrl: this.config.rpcUrl,
+      networkPassphrase: this.config.networkPassphrase,
+      publicKey: params.destination,
+    } as any);
+    const tx: any = await retryRead(() => claimCall(gen, params));
+    void tx.result; // throws when the contract would turn the claim down
+    return BigInt(tx.built.fee);
   }
 
   /**

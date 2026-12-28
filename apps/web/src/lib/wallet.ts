@@ -136,25 +136,25 @@ export interface SendProblem {
  * The message speaks only about this attempt. It must not say that nothing was paid: an
  * earlier payment or another tab may have done it, and only reading the run can tell.
  */
-export function describeSendProblem(error: unknown, signed: boolean, what: "payment" | "run" | "change"): SendProblem {
+export function describeSendProblem(error: unknown, signed: boolean, what: "payment" | "run" | "change" | "claim"): SendProblem {
   const it = `this ${what}`;
   if (signed) {
     return wasNotApplied(error)
-      ? { kind: "failed", message: `The network turned ${it} down, so it had no effect.${what === "payment" ? " A price may have moved while you were signing." : what === "run" ? " Someone else may have saved a run while you were signing, which takes the next number. Your list is fine." : ""} Try again.` }
+      ? { kind: "failed", message: `The network turned ${it} down, so it had no effect.${what === "payment" ? " A price may have moved while you were signing." : what === "run" ? " Someone else may have saved a run while you were signing, which takes the next number. Your list is fine." : what === "claim" ? " The prize may have been claimed a moment earlier." : ""} Try again.` }
       : { kind: "unknown", message: `The network hasn't confirmed ${it} yet, so it may still go through. Don't do it again.` };
   }
   if (error instanceof AmountMovedError) {
     return { kind: "not-sent", message: `The price moved, so ${it} would take over 1% more XLM than the amount shown. It wasn't sent. Look at the new amount, then pay again.` };
   }
   if (error instanceof FeeTooHighError) {
-    return { kind: "not-sent", message: `The network wants up to ${formatXlmRounded(error.stroops)} XLM in fees for ${it}, far more than usual, so it wasn't sent. Fees on testnet move. Try again later, or with fewer winners.` };
+    return { kind: "not-sent", message: `The network wants up to ${formatXlmRounded(error.stroops)} XLM in fees for ${it}, far more than usual, so it wasn't sent. Fees on testnet move. Try again later, or ${what === "claim" ? "claim with a passkey, which is free" : "with fewer winners"}.` };
   }
   if (error instanceof UnexpectedAuthorizationError) {
     return { kind: "not-sent", message: `Purse stopped ${it} before your wallet saw it, because it asked for more than it should. Nothing was sent. Don't try again until the cause is known.` };
   }
   const text = rawErrorText(error).toLowerCase();
   if (/account not found/.test(text)) {
-    return { kind: "no-account", message: `This wallet isn't on Stellar testnet yet, so ${it} wasn't sent. It needs test XLM first. If it already has some, check your connection and try again.` };
+    return { kind: "no-account", message: `This wallet isn't on Stellar testnet yet, so ${it} wasn't sent. ${what === "claim" ? "It can't pay the network fee. Claim with a passkey instead, which is free." : "It needs test XLM first. If it already has some, check your connection and try again."}` };
   }
   if (/balance is not sufficient|resulting balance|insufficient/.test(text)) {
     return { kind: "low-balance", message: `Your wallet doesn't have enough XLM, so ${it} wasn't sent.` };

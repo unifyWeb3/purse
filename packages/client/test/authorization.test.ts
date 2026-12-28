@@ -100,3 +100,35 @@ test("a network fee no real run needs is not signed, and a payment has the lower
 test("a payment above what was shown is not signed", () => {
   assert.throws(refusal(pay, { maxStroops: PAID - 1n }), AmountMovedError);
 });
+
+/** A claim as the contract asks for it: one call, no transfer of the winner's own. */
+function claimTx(args: xdr.ScVal[], { fee = "30000000", name = "claim", children = [] as xdr.SorobanAuthorizedInvocation[] } = {}): string {
+  const tx = parse(create);
+  const op = tx.operations[0] as { auth?: xdr.SorobanAuthorizationEntry[] };
+  const call = new xdr.InvokeContractArgs({ contractAddress: new Address(expected.contractId).toScAddress(), functionName: name, args });
+  const auth = [
+    new xdr.SorobanAuthorizationEntry({
+      credentials: op.auth![0].credentials,
+      rootInvocation: new xdr.SorobanAuthorizedInvocation({ function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(call), subInvocations: children }),
+    }),
+  ];
+  return TransactionBuilder.cloneFrom(tx, { fee }).clearOperations().addOperation(Operation.invokeHostFunction({ func: xdr.HostFunction.hostFunctionTypeInvokeContract(call), auth })).build().toXDR();
+}
+const claimArgs = (runId: bigint, entry: number, to: string) => [nativeToScVal(runId, { type: "u64" }), nativeToScVal(entry, { type: "u32" }), new Address(to).toScVal(), nativeToScVal(Buffer.alloc(64), { type: "bytes" })];
+
+test("a winner signs a claim only for the prize on screen, into their own wallet", () => {
+  const me = expected.organizer;
+  const other = Keypair.random().publicKey();
+  const claim = { claim: { runId: 1500n, entryIndex: 2 } };
+  refusal(claimTx(claimArgs(1500n, 2, me)), claim)();
+  assert.throws(refusal(claimTx(claimArgs(1501n, 2, me)), claim), UnexpectedAuthorizationError);
+  assert.throws(refusal(claimTx(claimArgs(1500n, 1, me)), claim), UnexpectedAuthorizationError);
+  assert.throws(refusal(claimTx(claimArgs(1500n, 2, other)), claim), UnexpectedAuthorizationError);
+  // Nothing else may be signed on a claim page, and no claim anywhere else.
+  assert.throws(refusal(pay, claim), UnexpectedAuthorizationError);
+  assert.throws(refusal(create, claim), UnexpectedAuthorizationError);
+  assert.throws(refusal(claimTx(claimArgs(1500n, 2, me))), UnexpectedAuthorizationError);
+  // Collecting a prize never moves the winner's own money, and never costs more than a prize.
+  assert.throws(refusal(claimTx(claimArgs(1500n, 2, me), { children: [transferCall(expected.xlmSac, "transfer", me, other, 1n)] }), claim), UnexpectedAuthorizationError);
+  assert.throws(refusal(claimTx(claimArgs(1500n, 2, me), { fee: "300000000" }), claim), FeeTooHighError);
+});
