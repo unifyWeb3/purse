@@ -6,6 +6,7 @@ import type { Entry, RateProof, Receipt as Round, Run } from "@purse/client";
 import { Keypair } from "@stellar/stellar-sdk";
 import { ClaimLinkRow } from "../components/ClaimLinkRow";
 import { deployment } from "../deployment";
+import { buildReplyLink, parseReply } from "../lib/addressReply";
 import { claimPubkeyHexForSecret } from "../lib/claim";
 import { buildClaimLink, rememberClaimLink } from "../lib/claimLinks";
 import { quoteStroops } from "../lib/format";
@@ -14,6 +15,7 @@ import { CheckView } from "./Check";
 import { ClaimView } from "./Claim";
 import { PayView } from "./Pay";
 import { Receipt } from "./Receipt";
+import { ReplyView } from "./Reply";
 
 // What the money pages say in each state, drawn once without a browser. Clicks and wallets are tested by hand.
 const text = (node: ReactNode) =>
@@ -66,8 +68,25 @@ describe("the claim page", () => {
     expect(page(run, 1)).toMatch(/150\.0000000 XLM, at \$0\.200000 each/);
   });
 
+  it("offers a passkey account or the winner's own wallet", () => {
+    const said = page(makeRun([claim(0)], [{ price: TEN_CENTS, winners: [0] }]), 0);
+    expect(said).toMatch(/Where should it go\?.*Create one with a passkey.*Use my own wallet/);
+  });
+
+  it("lets a winner name an address only while the prize is unpaid", () => {
+    expect(page(makeRun([claim(0)]), 0)).toMatch(/Or have it sent straight to your wallet/);
+    expect(page(makeRun([claim(0)], [{ price: TEN_CENTS, winners: [0] }]), 0)).not.toMatch(/sent straight to your wallet/);
+  });
+
+  it("shows what a claimed prize did and what to do next, for a wallet and for a passkey account", () => {
+    const claimed = (claimTo: string) => page(makeRun([claim(0, { status: "claimed", claimTo, claimedAt: 1_798_318_900 })], [{ price: TEN_CENTS, winners: [0] }]), 0);
+    expect(claimed(G)).toMatch(/went to your wallet .*It's there now.*View the receipt/);
+    expect(claimed(G)).not.toMatch(/Send it on|passkey that claimed/);
+    expect(claimed(C)).toMatch(/Only the passkey that claimed it can open that account.*View the receipt.*Send it on/);
+  });
+
   it.each([
-    ["not paid yet", claim(0), false, /Not funded yet/],
+    ["not paid yet", claim(0), false, /hasn't paid it. Keep this link/],
     ["past its deadline", claim(0, { deadline: 1 }), true, /This claim expired on 1 Jan 1970/],
     ["taken back", claim(0, { status: "reclaimed" }), true, /Returned to the organizer/],
     ["claimed", claim(0, { status: "claimed", claimTo: C, claimedAt: 1_798_318_900 }), true, /Claimed on 26 Dec 2026/],
@@ -163,5 +182,33 @@ describe("the pay page", () => {
     expect(said).toMatch(/Every winner is paid or can claim/);
     expect(said).toMatch(/One prize is waiting for its winner/);
     expect(said).not.toMatch(/Claim as/); // only in the demo
+  });
+});
+
+describe("a winner's reply, as the organizer sees it", () => {
+  const secret = Keypair.random().secret();
+  const prize = (over: Partial<Entry> = {}) => claim(0, { destination: { kind: "claim", pubkeyHex: claimPubkeyHexForSecret(secret) }, ...over });
+  const page = (entry: Entry, address = G, key = secret, id = 5000n) => {
+    const reply = parseReply(buildReplyLink(id, 0, address, key).split("#")[1])!;
+    return text(<ReplyView run={makeRun([entry])} index={0} reply={reply} reload={noop} />);
+  };
+
+  it("shows whose prize it is, where it goes now and where it would go", () => {
+    expect(page(prize())).toMatch(new RegExp(`Winner 0 wants to be paid straight to a wallet.*\\$30\\.00, not paid yet.*their claim link, open until.*${G}`));
+    expect(page(prize())).toMatch(/Connect wallet and approve/);
+  });
+
+  it("offers nothing to approve when the reply can't be trusted or comes too late", () => {
+    const cases: [string, RegExp][] = [
+      [page(prize(), G, Keypair.random().secret()), /can't be trusted/],
+      [page(prize(), G, secret, 5001n), /can't be trusted/],
+      [page(prize({ status: "held" })), /too late.*can still claim it with their link/],
+      [page(prize({ destination: { kind: "wallet", address: C } })), /already goes to another address/],
+      [page(prize({ destination: { kind: "wallet", address: G } })), /already set/],
+    ];
+    for (const [said, says] of cases) {
+      expect(said).toMatch(says);
+      expect(said).not.toMatch(/approve/i);
+    }
   });
 });

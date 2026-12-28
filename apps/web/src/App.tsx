@@ -8,6 +8,8 @@ import Landing from "./pages/Landing";
 import NewRunPage from "./pages/NewRun";
 import PayPage from "./pages/Pay";
 import ReceiptPage from "./pages/Receipt";
+import ReceivePage from "./pages/Receive";
+import ReplyPage from "./pages/Reply";
 
 // All pages ship together on purpose. Splitting them was measured on a slow phone: it saved 10%
 // of the download and made receipts and claims readable 0.8 s later, because the Stellar SDK that
@@ -35,6 +37,8 @@ export default function App() {
         <Route path="/r/:runId" element={<ReceiptPage />} />
         <Route path="/run/:runId/check" element={<CheckPage />} />
         <Route path="/run/:runId/pay" element={<PayPage />} />
+        <Route path="/receive" element={<ReceivePage />} />
+        <Route path="/reply/:runId/:entryIndex" element={<ReplyPage />} />
         <Route path="/c/:runId/:entryIndex" element={<ClaimPage />} />
         <Route path="*" element={<NotFound />} />
       </Route>

@@ -10,14 +10,14 @@ import type { ChainRunTxs } from "./runEvents";
  * one ledger. Each match is then checked against the amounts the network moved.
  */
 
-interface Operation {
+export interface Operation {
   type: string;
   created_at: string;
   paging_token: string;
   transaction_hash: string;
   transaction_successful: boolean;
   parameters?: Array<{ value: string }> | null;
-  asset_balance_changes?: Array<{ from?: string; to?: string; amount: string }> | null;
+  asset_balance_changes?: Array<{ asset_type?: string; from?: string; to?: string; amount: string; destination_muxed_id?: string }> | null;
 }
 
 type HistoryRun = Pick<Run, "id" | "organizer" | "createdAt" | "entries" | "receipts" | "refusals">;
@@ -28,7 +28,7 @@ const MAX_PAGES = 6;
 const SECONDS_PER_LEDGER = 5;
 
 const unix = (iso: string) => Math.floor(Date.parse(iso) / 1000);
-const toStroops = (amount: string) => {
+export const toStroops = (amount: string) => {
   const [whole, fraction = ""] = amount.split(".");
   return BigInt(whole + fraction.padEnd(7, "0"));
 };
@@ -124,14 +124,15 @@ export async function firstDestinations(createTx: string, fetchImpl: Fetch = fet
 }
 
 /** Decode a direct call to the Purse contract, or null for anything else. */
-function purseCall(op: Operation, contract: string | null): { name: string; runId?: bigint; entryIndex?: number } | null {
+/** What an operation asked of a Purse contract, or null when it was something else. */
+export function purseCall(op: Operation, contract: string | null): { name: string; runId?: bigint; entryIndex?: number } | null {
   if (op.type !== "invoke_host_function" || !op.transaction_successful || !op.parameters || op.parameters.length < 2) return null;
   try {
     const at = (i: number) => scValToNative(xdr.ScVal.fromXdr(op.parameters![i].value, "base64")) as unknown;
     if (at(0) !== contract) return null;
     const name = String(at(1));
     if (name === "create_run") return { name };
-    const entryIndex = name === "set_destination" || name === "reclaim" ? Number(at(3)) : undefined;
+    const entryIndex = name === "set_destination" || name === "reclaim" || name === "claim" ? Number(at(3)) : undefined;
     return { name, runId: BigInt(at(2) as bigint), entryIndex };
   } catch {
     return null;

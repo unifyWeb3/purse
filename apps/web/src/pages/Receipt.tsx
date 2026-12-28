@@ -33,7 +33,7 @@ function Received({ entry }: { entry: Entry }) {
     const m = muxedString(d);
     return <span className="mono" title={m ?? d.address}><span className="nowrap">{shortAddress(m ?? d.address)}</span> <span className="muted nowrap">→ {shortAddress(d.address)}</span></span>;
   }
-  if (entry.status === "claimed" && entry.claimTo) return <span>claimed to <ContractLink id={entry.claimTo} /></span>;
+  if (entry.status === "claimed" && entry.claimTo) return <span>claimed to {entry.claimTo.startsWith("G") ? <AccountLink address={entry.claimTo} /> : <ContractLink id={entry.claimTo} />}</span>;
   if (entry.status === "reclaimed") return <span className="muted">returned to the organizer</span>;
   if (entry.status === "held") return <span>claim link, open until {formatUtcDeadline(entry.deadline)}</span>;
   return <span className="muted">claim link (not funded)</span>;

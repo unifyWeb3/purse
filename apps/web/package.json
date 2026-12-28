@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "license": "MIT",
   "type": "module",
-  "description": "Purse \u2014 pay dollar-priced prizes in XLM with a public rate receipt (Stellar testnet).",
+  "description": "Purse — pay dollar-priced prizes in XLM with a public rate receipt (Stellar testnet).",
   "scripts": {
     "dev": "vite",
     "build": "npm run build:api && tsc --noEmit && vite build",
@@ -22,17 +22,18 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-router-dom": "7.18.8",
-    "smart-account-kit": "0.11.1"
+    "smart-account-kit": "0.11.1",
+    "uqr": "0.1.3"
   },
   "devDependencies": {
     "@types/node": "24.10.1",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
+    "esbuild": "0.25.12",
     "tsx": "4.23.16",
     "typescript": "5.9.3",
     "vite": "8.4.4",
-    "vitest": "5.1.2",
-    "esbuild": "0.25.12"
+    "vitest": "5.1.2"
   }
 }
