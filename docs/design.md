@@ -9,27 +9,37 @@ Two rules stand above the others:
 
 IBM Carbon was the rulebook for tables, forms, density and status. Purse uses none of its packages or its look.
 
-## The look: marigold and paper
+## The look: printed like money
+
+A proof is a printer's word: the first impression pulled from an engraved plate. Purse pays money and proves it, so it is drawn the way banknotes and cheques are, where the decoration is there to be checked.
 
 | Element | Rule |
 | --- | --- |
-| **Marigold** | Means the prize. The band at the top of every page, and the mark on a prize that waits for its winner. Never a button, never decoration elsewhere |
-| **Ink** | Means act. There is one near-black button per screen, and one focus ring that reads on marigold, on paper and on the page |
-| **The slip** | White paper with a torn edge and a double rule under the total. **Only for what the contract has recorded**: the receipt, the example on the front page, the prize on the claim page. Estimates and forms sit on plain panels |
+| **The seal** | Drawn from a receipt's own numbers. The recorded figures, names and destinations are hashed, and the hash sets every petal, strand and turn of the line work (`apps/web/src/lib/seal.ts`). The same receipt always gets the same seal, and changing one stroop gives another. Only paid runs have one. It is a picture of a fingerprint, not a check: the checks are listed next to it |
+| **The paper** | Fine lines that hide a word, as on a cheque. "Try an altered copy" shifts the lines and the paper says VOID. That happens only there, and the text next to it says that nothing on the network changed |
+| **The purse** | Says what the money does. Open with a receipt in it: a payment is on record. Shut: the contract refuses, or a prize still waits. On the claim page it opens when the prize is claimed. Never used as filler |
+| **The ribbon** | Engine-turned line work along the top of every page and every slip, in inks that run into each other |
+| **The slip** | White paper with an ink outline, the ribbon and a double rule under the total. **Only for what the contract has recorded**: the receipt, the example on the front page, the prize on the claim page. Estimates and forms sit on plain panels |
+| **Ink** | Means act. There is one green-black button per screen, and one focus ring that reads on every ground |
+| **Gold** | A prize that waits for its winner, and the step you are on |
 | **Light only** | A receipt is a document. It is read on phones outdoors, forwarded and printed |
 
-The double rule is what bookkeeping has always used for a final total. The paper needs no shadow, gradient or animation.
+The purse is our own drawing. Its shape is described in code and engraved line by line, where a line gets thicker as the surface gets darker ([design/purse.frag](design/purse.frag)). It was rendered once to WebP at the sizes the pages use, so the browser never scales the lines into a moiré.
+
+The colour stays in the artwork. Panels, tables, forms and buttons are plain, so a number is never decorated.
 
 ### Tokens (`apps/web/src/styles.css`)
 
 | Kind | Values | Use |
 | --- | --- | --- |
-| Colour | page `#f2f4f1`, sheet `#ffffff`, ink `#1b1d18`, muted `#5a6058`, prize `#f6b72c`, ok `#1e7a3e`, warn `#8f4a00`, bad `#b3261e` | Status colours appear only in marks and messages |
-| Type | Public Sans. 14/20 help · 16/24 text and tables · 18/26 section titles and key figures · 24/30 · 32/38 page title · 48/52 claim amount · 64/66 front page | Nothing below 14. On phones 64 becomes 40, and 32 becomes 24 |
-| Space | 4, 8, 12, 16, 24, 32, 48, 64 px | 16 inside a panel, 32 between sections, 64 between parts of the front page |
-| Radius | 8 px; 6 on fields and slips | |
+| Colour | page `#eff2ec`, sheet `#ffffff`, ink `#10231d`, muted `#51605a`, gold `#e8b93c`, ok `#1a6f38`, warn `#8a4600`, bad `#a3151c` | Status colours appear only in marks and messages |
+| Inks | `#0b5f4e`, `#1f7f5c`, `#7f8a2c`, `#b98a16`, in that order | The seal and the ribbon, nothing else. Never red: a red seal is an altered copy |
+| Headlines | Bodoni Moda, 500 and 600. 20/26 on slips, 28/34, 40/44 page title, 64/68 claim amount, 86/84 front page | Never below 20 px, never in tables. On phones 86 becomes 56, and 40 becomes 30 |
+| Text | Public Sans. 14/20 help, 16/24 text and tables, 18/26 section titles and key figures | Nothing below 14 |
+| Space | 4, 8, 12, 16, 24, 32, 48, 64, 112 px | 16 inside a panel, 32 between sections, 112 between parts of the front page |
+| Radius | 6 px; 2 on slips | |
 
-Public Sans was chosen for a measurable reason: its digits all have the same width, so columns of amounts line up. It is self-hosted, 27 KB, licensed under the [OFL](../apps/web/src/fonts/OFL.txt). Its lesson came from testing: the web build of the first candidate had lost that feature.
+Bodoni is a typeface for engraving: its thin strokes need size, so the small optical cut (13) is used at every size to keep them visible. Public Sans was chosen for a measurable reason: its digits all have the same width, so columns of amounts line up. Both are self-hosted, 27 and 20 KB, under the [OFL](../apps/web/src/fonts/OFL.txt). A run name with letters Bodoni Moda lacks, such as Ọjà or Łódź, is set in Public Sans whole.
 
 Contrast, computed from the tokens: text 5.0:1 or better everywhere, field borders 3.5:1 or better.
 
@@ -96,7 +106,7 @@ A status is a mark with its own shape, plus a word. It never depends on colour. 
 | Mark | Words | Meaning |
 | --- | --- | --- |
 | Round, tick | Ready · Paid · Claimed · Complete | Checked, or the money arrived |
-| Half marigold | Claim link · Waiting to be claimed | Held in the contract for a winner without a wallet |
+| Half gold | Claim link · Waiting to be claimed | Held in the contract for a winner without a wallet |
 | Triangle | Look again · Could not check · Part paid | Needs a look; nothing is lost |
 | Square, cross | To fix · Blocked · Refused, nobody paid | Won't be paid until it is fixed |
 | Empty circle | Not paid yet · Returned to organizer | Nothing has moved, or it went back |
@@ -124,7 +134,7 @@ A whole run is never just "Paid" while a prize waits: it says "Paid, 1 waiting t
 
 ## Motion, keyboard and print
 
-- Motion only says "still working": a turning mark and a pulsing skeleton. Both stop when the system asks for reduced motion.
+- Motion says "still working" (a turning mark, a pulsing skeleton), or shows a receipt arriving: the paper rises and its seal is drawn once. All of it stops when the system asks for reduced motion.
 - Everything works with Tab, Enter and Space, with a visible 3 px focus ring. A skip link leads to the main content. Each page has its own title and exactly one `h1`.
 - Groups of radio buttons have a legend. Tables have a name and column scopes.
 - A receipt prints as a document, without navigation or buttons.
@@ -133,7 +143,7 @@ A whole run is never just "Paid" while a prize waits: it says "Paid, 1 waiting t
 
 | Screen | Its one job | Primary action |
 | --- | --- | --- |
-| Front page | Show what Purse does with a real receipt, and let anyone try it at once | Try the demo |
+| Front page | Show what Purse does with a real receipt, let anyone break a copy of it, and let them try a payout at once | Try the demo |
 | New run | Turn a list of winners into a saved run | Save run |
 | Pay (after the address check) | Show exactly what leaves the wallet, then pay | Pay N winners, $ |
 | Receipt | Prove who got what, and the rate behind it | none; Copy link, CSV, Print |

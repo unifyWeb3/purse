@@ -33,7 +33,7 @@ npm run check   # lint, types, tests, build, contract tests, clippy (needs Rust 
 - The app shows chain data or "unavailable". Never a placeholder number.
 - A signed transaction that isn't confirmed is **unknown**, not failed: `lib/pending.ts` remembers it and `lib/settle.ts` asks the network until it's certain. `lib/deliver.ts` decides what the pay and save pages say, and is tested without a screen. An error message speaks only about its own attempt; say nobody was paid only after reading the run again.
 - The list import needs a heading line with three known columns and stops at anything else (`apps/web/src/lib/winnerList.ts`). Don't make it guess: two versions that did paid XLM amounts as dollars. Winners are previewed before they are added. Never drop or repair a row silently.
-- Screens follow `docs/design.md`: tokens, one primary button, a reason next to every disabled button. The torn paper slip is only for what the contract has recorded.
+- Screens follow `docs/design.md`: tokens, one primary button, a reason next to every disabled button. The slip and its seal are only for what the contract has recorded. The seal is computed (`apps/web/src/lib/seal.ts`); a recorded receipt must keep the seal it has, and a test pins one.
 - All pages ship in one bundle; `App.tsx` says why, with the measurement. The wallet kit and the passkey kit load on demand.
 - Security headers live in `apps/web/vercel.json`, and the local server applies the same ones. Claim pages allow only our own code and the two testnet APIs.
 - Server keys (`CHANNELS_API_KEY`, `DEMO_ORGANIZER_SECRET`) stay in the server environment. Never prefix them with `VITE_`.
