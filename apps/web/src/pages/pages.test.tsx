@@ -265,7 +265,7 @@ describe("the rate page", () => {
 
   it("says how much less arrived, and doesn't call it wrong", () => {
     const t = answer({}, 3000n);
-    expect(t).toContain("4.85% less XLM than the market rate");
+    expect(t).toContain("You got 4.85% less XLM than at the market rate");
     expect(t).toContain("259.4978907 XLM for $30.00 means a rate of $0.11560787 per XLM");
     expect(t).toContain("The payment itself doesn't say which rate was used");
     expect(t).toContain("isn't proof of a mistake");

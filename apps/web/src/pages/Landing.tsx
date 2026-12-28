@@ -74,7 +74,7 @@ export default function Landing() {
         <div className="stack">
           <h2 id="rate-h" className="h1">If the price can't be trusted, the purse stays shut</h2>
           <p>
-            The contract reads two independent prices in the same transaction that pays. {limitsSentence(deployment.limits)} The refusal goes on record too.
+            The contract reads prices from two separate services, Reflector and RedStone, in the same transaction that pays. {limitsSentence(deployment.limits)} The refusal goes on record too.
             {refusal !== null ? <> <Link to={`/r/${refusal}`}>See a payment the contract refused</Link>.</> : null}
           </p>
           <LivePrices load={rate.load} reading={rate.reading} onRefresh={rate.refresh} />
@@ -146,7 +146,7 @@ function HowItWorks({ run, loading }: { run: Run | null; loading: boolean }) {
             </div>
           </div>
           <h3>2. Check addresses</h3>
-          <p>Known exchange addresses and accounts that don't exist are stopped before any money moves.</p>
+          <p>This site stops known exchange addresses and accounts that don't exist before any money moves.</p>
         </Reveal>
         <Reveal as="li" index={2}>
           <div className="step-show" aria-hidden="true" hidden={!show}>

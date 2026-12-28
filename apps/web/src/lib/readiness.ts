@@ -5,7 +5,7 @@ import { isMemoRequiredAddress, memoEntryFor } from "./memoList";
 import { underlyingAccount } from "./address";
 
 export const BLOCKED_EXCHANGE_DETAIL =
-  "This is an exchange deposit address. It needs a memo, which this payment can't carry, so the money could be lost. Ask for a personal wallet address.";
+  "This is an exchange deposit address. It needs a memo, a tag that says whose money it is. This payment can't carry one, so the money could be lost. Ask for a personal wallet address.";
 /** The account itself asks for a memo (SEP-29 `config.memo_required` = "1"). */
 export const BLOCKED_MEMO_FLAG_DETAIL =
   "This account says it needs a memo, which this payment can't carry. Ask for its M… address or a personal wallet address.";

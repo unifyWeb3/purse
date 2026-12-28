@@ -56671,7 +56671,7 @@ function memoEntryFor(address) {
 }
 
 // src/lib/readiness.ts
-var BLOCKED_EXCHANGE_DETAIL = "This is an exchange deposit address. It needs a memo, which this payment can't carry, so the money could be lost. Ask for a personal wallet address.";
+var BLOCKED_EXCHANGE_DETAIL = "This is an exchange deposit address. It needs a memo, a tag that says whose money it is. This payment can't carry one, so the money could be lost. Ask for a personal wallet address.";
 var BLOCKED_MEMO_FLAG_DETAIL = "This account says it needs a memo, which this payment can't carry. Ask for its M\u2026 address or a personal wallet address.";
 var BLOCKED_NOT_FOUND_DETAIL = "This account doesn't exist yet. Ask them to fund it, or use a claim link.";
 var MUXED_READY_DETAIL = "An M\u2026 address: the payment carries its ID.";

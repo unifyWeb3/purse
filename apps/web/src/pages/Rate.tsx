@@ -133,6 +133,8 @@ export default function RatePage() {
         ) : state.kind === "problem" ? (
           <Notice tone="warn" title={state.title} action={state.retry ? <button type="button" className="btn" onClick={() => void check(tx, usd, to)}>Try again</button> : undefined}>{state.text}</Notice>
         ) : (
+          <div className="stack">
+          {state.payment.hash === example?.tx ? <p><strong>This is our example, not your payment.</strong> We sent it at a two-day-old rate on purpose.</p> : state.payment.hash === KRAKEN ? <p><strong>This is our example, not your payment.</strong> It isn't a prize, so it has no promised dollars.</p> : null}
           <RateAnswer
             payment={state.payment}
             market={state.market}
@@ -143,6 +145,7 @@ export default function RatePage() {
               window.history.replaceState(null, "", rateHash({ hash: state.payment.hash, usd: usd.trim(), to: address }));
             }}
           />
+          </div>
         )}
       </section>
     </div>
@@ -193,12 +196,12 @@ export function RateAnswer({ payment, market, cents, to, onChoose }: { payment: 
         {choice}
         {c && size !== null ? (
           <>
-            <Chip tone={close || c.bps > 0n ? "ok" : "warn"}><strong>{close ? "In line with the market" : `${formatBps(size)} ${c.bps < 0n ? "less" : "more"} XLM than the market rate`}</strong></Chip>
+            <Chip tone={close || c.bps > 0n ? "ok" : "warn"}><strong>{close ? "In line with the market" : `You got ${formatBps(size)} ${c.bps < 0n ? "less" : "more"} XLM than at the market rate`}</strong></Chip>
             <p className="lead">{formatXlm(mine.stroops)} XLM for {formatUsdCents(cents)} means a rate of ${formatRate(c.used)} per XLM.</p>
             <RateScale used={c.used} market={market.price} />
             <dl className="figures">
               <div><dt>Rate you got</dt><dd>${formatRate(c.used)}</dd></div>
-              <div><dt>Market at that minute</dt><dd>${formatRate(market.price)} <span className="meta block">shaded: 2% each way</span></dd></div>
+              <div><dt>Market at that minute</dt><dd>${formatRate(market.price)} <span className="meta block">the shaded part is within 2% of it</span></dd></div>
               <div><dt>{formatUsdCents(cents)} at the market rate</dt><dd>{formatXlmRounded(c.fair)} XLM <span className="meta block">{formatXlmRounded(gap!)} {mine.stroops >= c.fair ? "less" : "more"} than arrived, {formatBps(size)}</span></dd></div>
             </dl>
           </>
@@ -212,7 +215,7 @@ export function RateAnswer({ payment, market, cents, to, onChoose }: { payment: 
           {purse ? <><strong>This payment says its own rate</strong>, because Purse made it. Compare it with {receipt}.</> : <><strong>The payment itself doesn't say which rate was used.</strong> {c ? "We worked it out from the dollars you typed." : null} <Link to="/">With Purse it would</Link>.</>}
         </p>
         <p className="small muted">
-          Paid {when}. The market price is the average of {groupDigits(String(market.trades))} trades of XLM for USDC on Stellar's own exchange, {formatUtcTime(market.from).replace(/:\d\d UTC$/, "")} to {formatUtcTime(market.to).replace(/:\d\d UTC$/, " UTC")}, taking one USDC as one dollar.{" "}
+          Paid {when}{payment.network === "testnet" ? ", with test money" : ""}. The market price is real: it is the average of {groupDigits(String(market.trades))} trades of XLM for USDC on Stellar's own exchange, {formatUtcTime(market.from).replace(/:\d\d UTC$/, "")} to {formatUtcTime(market.to).replace(/:\d\d UTC$/, " UTC")}, taking one USDC as one dollar.{" "}
         </p>
         <details>
           <summary>Add it up yourself</summary>
