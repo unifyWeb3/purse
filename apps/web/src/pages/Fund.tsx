@@ -86,8 +86,8 @@ export function Fund({ run }: { run: Run }) {
               <div className="row start">
                 <QrCode text={link} label={`QR code: pay ${xlm(amount!)} to the organizer`} size={176} />
                 <div className="stack grow">
-                  <a className="btn primary" href={link}>Pay {xlm(amount!)} from a wallet app</a>
-                  <p className="small muted">For a wallet that opens Stellar pay links (SEP-7). Nothing happens if you don't have one: copy the address instead.</p>
+                  <a className="btn primary" href={link}>Open in a wallet app</a>
+                  <p className="small muted">It asks you to send {xlm(amount!)}. For a wallet that opens Stellar pay links (SEP-7). Nothing happens if you don't have one: copy the address instead.</p>
                 </div>
               </div>
             ) : null}

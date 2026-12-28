@@ -526,6 +526,9 @@ html:has(.pay-page) { scroll-padding-bottom: 128px; }
 
 /* ---- Address check ---- */
 .address-page > div > p { max-width: 60ch; }
+.address-page { max-width: 760px; }
+.list-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s2) var(--s4); }
+.list-top > .import { flex: 1 1 100%; }
 .answer { min-height: 200px; }
 .answer-panel .panel-body > .lead { font-weight: 600; }
 

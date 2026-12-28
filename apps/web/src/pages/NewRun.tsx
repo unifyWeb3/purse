@@ -232,7 +232,7 @@ export default function NewRunPage() {
   /** The button that moves the run forward. Without a wallet that is connecting; Save waits beside it. */
   function buttons(where: "summary" | "bar"): ReactNode {
     const connect = (
-      <button type="button" className="btn primary" onClick={() => void wallet.connect()} disabled={wallet.busy}>{wallet.busy ? "Connecting…" : "Connect wallet"}</button>
+      <button type="button" className={action === "connect" ? "btn primary" : "btn"} onClick={() => void wallet.connect()} disabled={wallet.busy}>{wallet.busy ? "Connecting…" : "Connect wallet"}</button>
     );
     const saveButton = (
       <button type="button" className={action === "save" ? "btn primary" : "btn"} onClick={() => void save()} disabled={reason !== null} aria-describedby="save-reason">{saving ? "Saving…" : "Save run"}</button>
@@ -274,20 +274,19 @@ export default function NewRunPage() {
       <div className="pay-grid">
         {/* Locked while saving: a change made now would not be in the run that was signed. */}
         <fieldset className="plain stack-lg pay-main" disabled={saving}>
-          <section className="panel" aria-labelledby="name-h">
-            <div className="panel-head"><h2 id="name-h">What are the prizes for?</h2></div>
+          <section className="panel" aria-label="Prizes and winners">
             <div className="panel-body field">
-              <label htmlFor="run-name">Run name</label>
+              <label htmlFor="run-name">What are the prizes for?</label>
               <input id="run-name" type="text" value={name} maxLength={100} placeholder="Spring Hackathon prizes" aria-invalid={showAll && nameProblem ? true : undefined} aria-describedby="run-name-help" onChange={(e) => setName(e.target.value)} />
               <span id="run-name-help" className={showAll && nameProblem ? "err" : "hint"}>{showAll && nameProblem ? nameProblem : "Winners see this name when they claim, and it is on the public receipt."}</span>
             </div>
-          </section>
-
-          <section className="panel" aria-labelledby="list-h">
-            <div className="panel-head"><h2 id="list-h">Winners</h2></div>
-            <div className="panel-body stack">
+            <div className="panel-body rule stack">
               {prepared && importing ? <p>This list came with the link you opened. Check it like any other: nothing is added until you say so, and nothing is paid here.</p> : null}
-              <ImportWinners open={importing} given={prepared?.list} onOpen={openImport} onAdd={addList} />
+              {/* The import's button sits beside the heading; once open, its box takes the whole width. */}
+              <div className="list-top">
+                <h2>Winners</h2>
+                <ImportWinners open={importing} given={prepared?.list} onOpen={openImport} onAdd={addList} />
+              </div>
               {imported ? <p role="status" tabIndex={-1} ref={importNote}>{imported}</p> : null}
               {onlyImporting ? null : (
                 <>

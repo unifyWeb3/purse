@@ -46,7 +46,7 @@ export function ImportWinners({ open, given = "", onOpen, onAdd }: { open: boole
     check(content);
   }
 
-  if (!open) return <button ref={opener} type="button" className="btn" onClick={() => onOpen(true)}>Add winners from a spreadsheet</button>;
+  if (!open) return <button ref={opener} type="button" className="btn link" onClick={() => onOpen(true)}>Add winners from a spreadsheet</button>;
   if (preview) {
     return (
       <Preview

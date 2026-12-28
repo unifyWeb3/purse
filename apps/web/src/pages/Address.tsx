@@ -81,6 +81,12 @@ export default function AddressPage() {
     void check(text);
   }
 
+  function tryOne(address: string) {
+    setText(address);
+    void check(address);
+  }
+
+  const sample = deployment.sampleWinners;
   const busy = state.kind === "checking";
   return (
     <div className="stack-lg address-page">
@@ -112,6 +118,11 @@ export default function AddressPage() {
           </div>
           <div className="row">
             <button type="submit" className="btn primary" disabled={busy}>{busy ? "Checking…" : "Check address"}</button>
+            {sample ? (
+              <p className="small">
+                Or try <button type="button" className="btn link" onClick={() => tryOne(sample.walletA)}>a personal wallet</button> or <button type="button" className="btn link" onClick={() => tryOne(sample.exchangeBlocked)}>an exchange's deposit address</button>.
+              </p>
+            ) : null}
           </div>
         </div>
       </form>
