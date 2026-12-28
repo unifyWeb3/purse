@@ -9,7 +9,6 @@ import { OpenPurse, ShutPurse } from "../components/Purse";
 import { RunSlip } from "../components/RunSlip";
 import { Seal } from "../components/Seal";
 import { Chip, Notice, SkeletonRows, useTitle } from "../components/ui";
-import { YourRuns } from "../components/YourRuns";
 import { formatRate, shortAddress } from "../lib/format";
 
 export default function Landing() {
@@ -45,8 +44,6 @@ export default function Landing() {
           </div>
         ) : null}
       </section>
-
-      <YourRuns />
 
       {example ? <CheckReceipt run={example} title="Change one payment and the seal won't match" /> : null}
 
