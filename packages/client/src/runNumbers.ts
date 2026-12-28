@@ -5,7 +5,7 @@ const AHEAD = 3;
 /**
  * The other runs come back in our transaction and count as written, though nothing in them changes.
  * This is room for three ordinary runs or one of 40 winners. It was 64 KB at first, 23% of all a ledger
- * can write: on 28 December 2026, with testnet's ledgers nearly full, such saves were never taken.
+ * can write, which made it hard to get in when testnet was busy.
  */
 const EXTRA_WRITE_BYTES = 20 * 1024;
 /** The most a transaction may write on this network. */

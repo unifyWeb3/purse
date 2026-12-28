@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { Address, FeeBumpTransaction, Keypair, Networks, nativeToScVal, Operation, TransactionBuilder, xdr, type Transaction } from "@stellar/stellar-sdk";
-import { AmountMovedError, UnexpectedAuthorizationError, assertExpectedAuthorization } from "../src/authorization";
+import { AmountMovedError, FeeTooHighError, UnexpectedAuthorizationError, assertExpectedAuthorization } from "../src/authorization";
 import { deployment } from "../src/index";
 
 // Real envelopes of run 1001 from testnet: transactions eced572a… (pay, 864.7871075 XLM) and 43c706bb… (create).
@@ -89,10 +89,12 @@ test("a refused payment may not carry a transfer", () => {
   refusal(altered((root) => [withChildren(root, [])]), { refused: true })();
 });
 
-test("a network fee no real run needs is not signed", () => {
-  const withFee = (fee: string) => TransactionBuilder.cloneFrom(parse(pay), { fee }).build().toXDR();
-  refusal(withFee("50000000"))();
-  assert.throws(refusal(withFee("4000000000")), /fee of up to 40[01] XLM/);
+test("a network fee no real run needs is not signed, and a payment has the lower ceiling", () => {
+  const withFee = (text: string, xlm: number) => TransactionBuilder.cloneFrom(parse(text), { fee: String(xlm * 1e7) }).build().toXDR();
+  refusal(withFee(pay, 20))();
+  assert.throws(refusal(withFee(pay, 30)), FeeTooHighError);
+  refusal(withFee(create, 30))(); // saving a long list when rent is high
+  assert.throws(refusal(withFee(create, 110)), FeeTooHighError);
 });
 
 test("a payment above what was shown is not signed", () => {

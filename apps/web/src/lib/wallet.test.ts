@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AmountMovedError, TransactionFailedError, UnexpectedAuthorizationError } from "@purse/client";
+import { AmountMovedError, FeeTooHighError, TransactionFailedError, UnexpectedAuthorizationError } from "@purse/client";
 import { describeSendProblem } from "./wallet";
 
 const kind = (message: string, signed: boolean) => describeSendProblem(new Error(message), signed, "run").kind;
@@ -29,6 +29,7 @@ describe("describeSendProblem", () => {
 
   it("says why Purse itself stopped a payment before the wallet opened", () => {
     expect(describeSendProblem(new AmountMovedError(1n), false, "payment")).toMatchObject({ kind: "not-sent", message: expect.stringMatching(/price moved.*wasn't sent/) });
+    expect(describeSendProblem(new FeeTooHighError(300_000_000n), false, "run")).toMatchObject({ kind: "not-sent", message: expect.stringMatching(/up to 30\.00 XLM in fees for this run.*Try again later/) });
     expect(describeSendProblem(new UnexpectedAuthorizationError("x"), false, "payment")).toMatchObject({ kind: "not-sent", message: expect.stringMatching(/stopped this payment before your wallet saw it/) });
   });
 

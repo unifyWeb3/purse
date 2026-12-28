@@ -43,15 +43,15 @@ Fees charged on testnet, in XLM, on 26 December 2026.
 | Pay, 20 winners | 0.045 | 0.926 |
 | First 180 days of code, paid once by the deployer | extended by hand, 50.2 | 48.2 |
 
-**Rent moves.** Most of these fees is storage rent, which rises with the size of testnet's state. On 28 December the same calls cost about a third more: 0.62 to 0.64 to save four winners, 0.38 to pay three of them, 6.74 to save fifty.
+**Rent moves.** Most of these fees is storage rent, which rises with the size of testnet's state. On the morning of 28 December the same calls cost about a third more: 0.62 to 0.64 to save four winners, 0.38 to pay three of them, 6.74 to save fifty.
 
-**Getting in.** Purse offers at most 0.15 XLM for a place in a ledger. When ledgers are full the network takes the best offers and everyone pays what the lowest of them offered; otherwise the price is the minimum. With the minimum as the offer, saves were dropped after five minutes on the morning of 28 December, when testnet's ledgers were 70 to 100% full.
+**Getting in.** Purse offers at most 0.15 XLM for a place in a ledger. When ledgers are full the network takes the best offers and everyone pays what the lowest of them offered; otherwise the price is the minimum. On the morning of 28 December, with testnet's ledgers 70 to 100% full, a demo save that offered the minimum and asked for 64 KB of room was never taken; the server gave up after five minutes.
 
 **Run numbers.** Runs share one counter, so a save also names the next three numbers and asks for 20 KB more room, for passing over runs that others save while the wallet is open (`packages/client/src/runNumbers.ts`). That adds about 0.01 XLM. On testnet a save got through after one other, three ordinary ones, or one with 40 winners, and failed without changing anything after four, or three with 40 winners each. What isn't used of the maximum the wallet shows is refunded.
 
-So a four-winner run costs about 1 XLM in fees and a 40-winner run 5 to 8. The first write of a day also tops up the code, about 0.29 XLM for each day missing and 2 at most. A claim made late also renews the run itself, so on day 90 it should cost about 2.6 XLM for a four-winner run and 4.8 for 40 winners (estimates). The largest claim the relayer has been tested with cost 2.07 XLM.
+At 26 December's rent, a four-winner run costs about 1 XLM in fees and a 40-winner run about 5.4. The first write of a day also tops up the code, about 0.29 XLM for each day missing and 2 at most. A claim made late also renews the run itself, so on day 90 it should cost about 2.6 XLM for a four-winner run and 4.8 for 40 winners (estimates). The largest claim the relayer has been tested with cost 2.07 XLM.
 
-**On mainnet** the bill would be about the same. Mainnet charges the same rent today, 1,000 stroops per KB per 1,215 ledgers, which is the floor; it rises as the network's stored state grows. Mainnet also starts every new entry at 120 days instead of 7, so most of this rent is paid there whatever the contract does. At 0.116 USD per XLM that is about $0.11 for a four-winner run, $0.62 for 40 winners, and $12 a year to keep the code. Whoever runs the relayer pays for claims.
+**On mainnet** the bill would be about what testnet asked on 26 December. Both networks then charged 1,000 stroops per KB per 1,215 ledgers, which is the floor. The rate rises as a network's stored state grows: testnet's was about 1,520 two days later and still climbing. Mainnet also starts every new entry at 120 days instead of 7, so most of this rent is paid there whatever the contract does. At 0.116 USD per XLM that is about $0.11 for a four-winner run, $0.62 for 40 winners, and $12 a year to keep the code. Whoever runs the relayer pays for claims.
 
 ## Replacing the contract
 

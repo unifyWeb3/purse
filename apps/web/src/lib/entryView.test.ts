@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Entry, EntryStatus, Run } from "@purse/client";
-import { runStatus } from "./entryView";
+import { demoOrganizer } from "../deployment";
+import { runName, runStatus } from "./entryView";
 
 const run = (statuses: EntryStatus[], rounds: number, refusals = 0) =>
   ({
@@ -30,5 +31,16 @@ describe("runStatus", () => {
   it("tells an unpaid run from a refused one", () => {
     expect(runStatus(run(["pending"], 0)).label).toBe("Not paid yet");
     expect(runStatus(run(["pending"], 0, 1)).label).toBe("Refused, nobody paid");
+  });
+});
+
+describe("runName", () => {
+  it("shows an organizer's name exactly as they recorded it", () => {
+    expect(runName({ id: 5000n, organizer: "GA", name: "Lagos Hack \u2014 finals" })).toBe("Lagos Hack \u2014 finals");
+  });
+
+  it("writes Purse's own older demo and example names without the long dash", () => {
+    expect(runName({ id: 5000n, organizer: demoOrganizer()!, name: "Full Orbit \u2014 demo payout" })).toBe("Full Orbit - demo payout");
+    expect(runName({ id: 1002n, organizer: "GA", name: "Refusal drill \u2014 RedStone" })).toBe("Refusal drill - RedStone");
   });
 });

@@ -16,7 +16,7 @@ import {
 } from "./encoding";
 
 export { buildClaimMessage, encodeMuxedAddress, parseMuxedAddress, stroopsForUsdCents, bytesToHex, hexToBytes };
-export { AmountMovedError, UnexpectedAuthorizationError } from "./authorization";
+export { AmountMovedError, FeeTooHighError, UnexpectedAuthorizationError } from "./authorization";
 export * as generated from "./generated/index";
 export { contractForRun, purseContracts, type PurseContract } from "./contracts";
 export { default as deployment } from "../../../deployments/testnet.json";
@@ -453,7 +453,7 @@ const RESEND_DELAY_MS = 5_000;
 /**
  * The most we offer for a place in a ledger: 0.15 XLM. When ledgers are full the network takes the best
  * offers and everyone pays what the lowest of them offered; otherwise the price is the minimum, 0.00001.
- * With the minimum as our offer, saves waited five minutes and were dropped (testnet, 28 December 2026).
+ * A save that offered the minimum was never taken while testnet's ledgers were full (28 December 2026).
  */
 const MAX_INCLUSION_FEE_STROOPS = "1500000";
 

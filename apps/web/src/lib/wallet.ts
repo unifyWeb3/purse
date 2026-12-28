@@ -1,6 +1,7 @@
 import { FeeBumpTransaction, TransactionBuilder } from "@stellar/stellar-sdk";
-import { AmountMovedError, UnexpectedAuthorizationError, wasNotApplied, type SignTransaction } from "@purse/client";
+import { AmountMovedError, FeeTooHighError, UnexpectedAuthorizationError, wasNotApplied, type SignTransaction } from "@purse/client";
 import { bytesToHex } from "@purse/client/encoding";
+import { formatXlmRounded } from "./format";
 import type { SignedTx } from "./pending";
 
 type WalletKitModule = typeof import("@creit.tech/stellar-wallets-kit");
@@ -144,6 +145,9 @@ export function describeSendProblem(error: unknown, signed: boolean, what: "paym
   }
   if (error instanceof AmountMovedError) {
     return { kind: "not-sent", message: `The price moved, so ${it} would take over 1% more XLM than the amount shown. It wasn't sent. Look at the new amount, then pay again.` };
+  }
+  if (error instanceof FeeTooHighError) {
+    return { kind: "not-sent", message: `The network wants up to ${formatXlmRounded(error.stroops)} XLM in fees for ${it}, far more than usual, so it wasn't sent. Fees on testnet move. Try again later, or with fewer winners.` };
   }
   if (error instanceof UnexpectedAuthorizationError) {
     return { kind: "not-sent", message: `Purse stopped ${it} before your wallet saw it, because it asked for more than it should. Nothing was sent. Don't try again until the cause is known.` };

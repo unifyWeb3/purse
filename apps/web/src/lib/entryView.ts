@@ -1,13 +1,18 @@
 import type { Entry, Run } from "@purse/client";
+import { isRecordedRun } from "../deployment";
 import { muxedString } from "./address";
+import { isDemoOrSeeded } from "./demoRuns";
 import { shortAddress } from "./format";
 import { paymentState } from "./rounds";
 
 export type Tone = "ok" | "warn" | "bad" | "muted" | "accent";
 
-/** A run's name for the screen. Older names were recorded with a long dash, which Purse no longer uses. */
-export function runName(run: Pick<Run, "name">): string {
-  return run.name.replace(/\u2014/g, "-");
+/**
+ * A run's name for the screen. An organizer's name is shown as they recorded it. Purse's own demo and
+ * example runs were once named with a long dash, which the app no longer uses, so those get a hyphen.
+ */
+export function runName(run: Pick<Run, "id" | "name" | "organizer">): string {
+  return isDemoOrSeeded(run) || isRecordedRun(run.id) ? run.name.replace(/\u2014/g, "-") : run.name;
 }
 
 /** Short destination text for tables (never invents data). */

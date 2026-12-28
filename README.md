@@ -12,7 +12,7 @@ A hackathon promises "$400, paid in XLM". Someone then picks a rate off a websit
 
 ## Try it in 2 minutes
 
-1. Open the [live app](https://purse-lime.vercel.app) and press **Try the demo**. Four winners, $120.00. It opens at once and saves itself on testnet while you read, in 5 to 10 seconds.
+1. Open the [live app](https://purse-lime.vercel.app) and press **Try the demo**. Four winners, $120.00. It opens at once and saves itself on testnet while you read, usually in 5 to 10 seconds.
 2. **Address check.** One winner gave an exchange deposit address, so they are blocked. Two others are ready, and one has no wallet and gets a claim link.
 3. **Pay.** The contract reads two price oracles, converts at the midpoint and pays. Open the receipt.
 4. **Claim as Lagos student.** This winner has no wallet. A passkey creates one and claims the prize; fees are sponsored. It takes about half a minute.
@@ -51,7 +51,7 @@ npm run demo     # one command: makes a throwaway testnet organizer, creates a r
 
 - **Two-oracle rate, enforced on-chain.** The rate isn't quoted first and used later: `pay_run` reads Reflector and RedStone in the same transaction as the payment. It refuses if Reflector is older than 15 minutes, RedStone is older than 6 hours, or they differ by more than 2%. A refusal pays nobody and is recorded.
 - **A receipt anyone can check.** Both prices, their ages, the limits, the midpoint and each winner's XLM are stored in the contract, with a line showing that funded = paid + held + returned.
-- **Nothing signed that you didn't see.** Just before your wallet opens, the client checks what the signature would approve: one call to Purse, at most one transfer, of XLM, from you to Purse, and a network fee under 15 XLM. An extra request, say from a price contract gone bad, stops it. So does an amount more than 1% above the one on screen.
+- **Nothing signed that you didn't see.** Just before your wallet opens, the client checks what the signature would approve: one call to Purse, at most one transfer, of XLM, from you to Purse, and a network fee that isn't far above normal. An extra request, say from a price contract gone bad, stops it. So does an amount more than 1% above the one on screen.
 - **Check it yourself.** Every write keeps a run in storage for another 180 days. Its receipt links its transactions, and still finds them after the network's seven days of recent events are gone ([how, and what it costs](docs/receipts.md)). Its "Check this receipt" panel recomputes the numbers in your browser and shows an altered copy failing. It downloads as a spreadsheet, in exact units and without claim links, and it prints.
 - **Fix and pay later.** A blocked winner stays unpaid until the organizer fixes the address, then is paid in a new round at a fresh rate.
 - **Muxed addresses keep their ID.** Paying an `M…` address sends its ID in the transfer, so a service can tell whose money it is.
