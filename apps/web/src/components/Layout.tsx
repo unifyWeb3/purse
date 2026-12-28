@@ -37,7 +37,8 @@ export function Layout() {
   const links: { to: string; text: string; current: boolean; /** How it leaves a narrow screen; the footer has it then. */ narrow?: string }[] = [
     { to: "/new", text: "Pay winners", current: pathname === "/new" || pathname.startsWith("/run/") },
     { to: "/receive", text: "Receive", current: pathname === "/receive" },
-    { to: "/address", text: "Address check", current: pathname === "/address" },
+    { to: "/rate", text: "Check a rate", current: pathname === "/rate" },
+    { to: "/address", text: "Address check", current: pathname === "/address", narrow: "nav-wide" },
     { to: "/proof", text: "Proof", current: pathname === "/proof", narrow: "nav-proof" },
     ...(example ? [{ to: example, text: "Example receipt", current: pathname === example, narrow: "nav-wide" }] : []),
   ];
@@ -66,6 +67,7 @@ export function Layout() {
         <div className="wrap">
           <span>Stellar testnet only. No real money.</span>
           {winner ? null : <Link to="/proof">Proof</Link>}
+          {winner ? null : <Link to="/address" className="foot-example">Address check</Link>}
           {example ? <Link to={example} className="foot-example">Example receipt</Link> : null}
           <span>Contract <ContractLink id={deployedContractId()} /></span>
           <a href="/licenses.txt">Licences</a>

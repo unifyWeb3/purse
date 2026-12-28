@@ -23,8 +23,8 @@ export default function Landing() {
   const { load, reload } = useRun(runId);
   const example = load.state === "ready" ? load.data : null;
 
-  // Things below the fold come up as they are reached. The hidden start state exists only under this
-  // class, so it is added only when it is certain they will be shown (before the first paint).
+  // Things below the fold rise into place as they are reached. The class is added before the first paint,
+  // and only when motion is welcome.
   useLayoutEffect(() => {
     if (!motionAllowed(window)) return;
     const root = document.documentElement;
@@ -48,7 +48,7 @@ export default function Landing() {
                 <Link to="/demo" className="btn primary">Try the demo</Link>
                 <Link to="/new" className="btn">Pay your winners</Link>
               </div>
-              <p>Been sent a prize? <Link to="/receive">Open it here</Link>.</p>
+              <p>Been sent a prize? <Link to="/receive">Open it here</Link>. Already paid in XLM? <Link to="/rate">See which rate you got</Link>.</p>
               <p className="small muted">Stellar testnet, so no real money. The demo takes two minutes and no wallet.</p>
             </>
           ) : (
@@ -83,14 +83,15 @@ export default function Landing() {
 
       <Reveal><section aria-labelledby="who-h">
         <h2 id="who-h" className="h2">Priced in dollars, paid in tokens</h2>
-        <p className="under-h">An ordinary payment doesn't say which rate was used.</p>
+        <p className="under-h">An ordinary payment doesn't say which rate was used. Purse can work it out for any payment on Stellar, even one it didn't make.</p>
+        <p className="under-h"><Link to="/rate" className="btn">Check a payment you received</Link></p>
         <dl className="columns">
           <div><dt>This hackathon</dt><dd>"Valued in U.S. dollars and paid in XLM." <a className="block" href="https://dorahacks.io/hackathon/stellar-hacks-full-orbit/rules">Rules, section 6 ↗</a></dd></div>
           <div><dt>Stellar Community Fund</dt><dd>Awards of up to $150,000, "valued in USD", paid in XLM. <a className="block" href="https://stellar.gitbook.io/scf-handbook/additional-support/faq">Handbook ↗</a></dd></div>
           <div><dt>Stellar's bug bounty</dt><dd>A "USD value", turned into XLM on the day it is paid. <a className="block" href="https://stellar.org/grants-and-funding/bug-bounty">Rules, section 1.6 ↗</a></dd></div>
           <div><dt>NEAR Hackathon</dt><dd>$250,000, "fixed in USD and paid in NEAR". Purse pays only XLM. <a className="block" href="https://nearhackathon.com/HACKATHON.md">Rules ↗</a></dd></div>
         </dl>
-        <p className="small muted">From their own pages, read on 28 December 2026. None of them uses Purse. Someone outside the project has tried it: <Link to="/r/1570">$600.00 of test money to three winners</Link>.</p>
+        <p className="small muted">From their own pages, read on 28 December 2026. None of them uses Purse, and the two other Stellar programmes name one price index, so they would have to accept these two sources first. Someone outside the project has tried it: <Link to="/r/1570">$600.00 of test money to three winners</Link>.</p>
       </section></Reveal>
 
       <Reveal><section aria-labelledby="know-h">

@@ -15,6 +15,8 @@ import { CheckView } from "./Check";
 import { ClaimView } from "./Claim";
 import { PayView } from "./Pay";
 import ProofPage from "./Proof";
+import { RateAnswer } from "./Rate";
+import { MarketLine } from "../components/MarketCheck";
 import { Receipt } from "./Receipt";
 import { ReplyView } from "./Reply";
 
@@ -110,7 +112,7 @@ describe("the receipt", () => {
     expect(said).toMatch(/Total sent \$80\.00 800\.0000000/);
     expect(said).toMatch(/Sent 800\.0000000 XLM = paid 500\.0000000 \+ held for claims 300\.0000000/);
     expect(said).not.toMatch(/returned 0/);
-    expect(said).toMatch(/All 8 checks pass/);
+    expect(said).toMatch(/All 10 checks pass/);
   });
 
   it("totals only what was paid in a part-paid run, and leads to the rest", () => {
@@ -123,7 +125,7 @@ describe("the receipt", () => {
   it("fails its own check, with the reason in view, when the price came from somewhere else", () => {
     const run = makeRun([wallet(0)], [{ price: TEN_CENTS, winners: [0] }]);
     run.receipts[0].rate.redstone = C;
-    expect(page(run)).toMatch(/1 of 8 checks fail/);
+    expect(page(run)).toMatch(/1 of 10 checks fail/);
     expect(renderToStaticMarkup(<MemoryRouter><Receipt run={run} reload={noop} /></MemoryRouter>)).toMatch(/<details open=""/);
   });
 
@@ -253,5 +255,40 @@ describe("the proof page", () => {
   it("claims nothing before something was tried", () => {
     expect(html.match(/Not tried yet\./g)).toHaveLength(5);
     expect(html).not.toMatch(/Stopped|were stopped/);
+  });
+});
+
+describe("the rate page", () => {
+  const market = { price: 11_000_000_000_000n, trades: 1_204, usd: 1n, from: 1_798_496_200, to: 1_798_496_860, url: "https://horizon.stellar.org/x", steps: [] };
+  const payment = { network: "public" as const, hash: "ab".repeat(32), at: 1_798_496_506, successful: true, received: [{ to: G, stroops: 2_594_978_907n }], purse: null };
+  const answer = (over: object, cents: bigint | null, to = "", m: typeof market | null = market) => text(<RateAnswer payment={{ ...payment, ...over }} market={m} cents={cents} to={to} onChoose={() => {}} />);
+
+  it("says how much less arrived, and doesn't call it wrong", () => {
+    const t = answer({}, 3000n);
+    expect(t).toContain("4.85% less XLM than the market rate");
+    expect(t).toContain("259.4978907 XLM for $30.00 means a rate of $0.11560787 per XLM");
+    expect(t).toContain("The payment itself doesn't say which rate was used");
+    expect(t).toContain("isn't proof of a mistake");
+  });
+  it("calls a rate within 2% in line, and gives only the worth when nothing was promised", () => {
+    expect(answer({}, 2860n)).toContain("In line with the market");
+    expect(answer({}, null)).toContain("worth $28.54 at that minute");
+  });
+  it("asks which account is yours instead of guessing", () => {
+    const two = { received: [...payment.received, { to: C, stroops: 5n }] };
+    expect(answer(two, 3000n)).toContain("Which one is yours?");
+    expect(answer(two, 3000n)).not.toContain("means a rate");
+    expect(answer(two, 3000n, G)).toContain("means a rate");
+  });
+  it("sends a prize claimed through Purse to its receipt, and never prices a failed or priceless payment", () => {
+    expect(answer({ purse: { runId: 1570n, claimed: true } }, 20000n)).toContain("receipt 1570");
+    expect(answer({ successful: false, received: [] }, 3000n)).toContain("nobody received anything");
+    expect(answer({}, 3000n, "", null)).toContain("no market price for that time");
+  });
+  it("shows a receipt an outside price, or says that it couldn't", () => {
+    const line = (look: Parameters<typeof MarketLine>[0]["look"], paid: bigint) => text(<MarketLine look={look} paid={paid} rounds={1} />);
+    expect(line(market, 11_011_000_000_000n)).toContain("agrees within 0.10%");
+    expect(line(market, 11_440_000_000_000n)).toContain("is further off: 4.00%");
+    expect(line("unanswered", 1n)).toContain("The receipt doesn't depend on it");
   });
 });

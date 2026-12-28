@@ -537,6 +537,18 @@ html:has(.pay-page) { scroll-padding-bottom: 128px; }
 .answer { min-height: 200px; }
 .answer-panel .panel-body > .lead { font-weight: 600; }
 
+/* ---- Which rate did you get? ---- */
+.short-input { max-width: 200px; }
+.tight td, .tight th { font-size: 14px; line-height: 20px; padding: 6px 3px; }
+.rate-scale { width: 100%; max-width: 600px; height: auto; display: block; font: 16px var(--font); }
+.rate-scale text { fill: var(--muted); }
+.rate-scale .strong { fill: var(--ink); font-weight: 700; }
+.rate-scale .band { fill: var(--ok-pale); }
+.rate-scale .axis { stroke: var(--field); stroke-width: 1; }
+.rate-scale .market { stroke: var(--ink); stroke-width: 2; }
+.rate-scale .used { fill: var(--prize); stroke: var(--ink); stroke-width: 2; }
+@media (max-width: 600px) { .rate-scale { font-size: 26px; } }
+
 /* ---- Front page: one prize, two sides. The figures in the middle of the slip stay still while the sides flip ---- */
 .sides-grid { display: grid; gap: var(--s6); align-items: center; }
 @media (min-width: 860px) { .sides-grid { grid-template-columns: minmax(0, 1fr) 480px; gap: var(--s8); } }
@@ -575,8 +587,8 @@ html:has(.pay-page) { scroll-padding-bottom: 128px; }
 .js-motion .hero h1 .line-in { animation: line-up 900ms var(--out) both; animation-delay: calc(var(--i) * 90ms); }
 /* It starts with the top of the letters already showing, so the headline is on screen in the first frame. */
 @keyframes line-up { from { transform: translateY(60%); } }
-.js-motion .reveal { transition: opacity 800ms var(--out), transform 800ms var(--out); transition-delay: calc(var(--i, 0) * 80ms); }
-.js-motion .reveal:not(.in) { opacity: 0; transform: translateY(22px); }
+.js-motion .reveal { transition: transform 800ms var(--out); transition-delay: calc(var(--i, 0) * 80ms); }
+.js-motion .reveal:not(.in) { transform: translateY(22px); } /* moved, never hidden: a page that is captured or read without scrolling must be whole */
 
 /* ---- After a payment: what to do next, as a short numbered list ---- */
 .next-steps { list-style: none; padding: 0; counter-reset: step; }

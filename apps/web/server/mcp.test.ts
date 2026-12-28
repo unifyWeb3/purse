@@ -64,7 +64,7 @@ describe("the tools", () => {
 
   it("verify_receipt reruns every check, and says which one fails", async () => {
     // As many as the receipt page shows, which also measures the stored run.
-    expect((await call("verify_receipt", { run: 1001 })).content[0].text).toMatch(/^All 16 checks pass/);
+    expect((await call("verify_receipt", { run: 1001 })).content[0].text).toMatch(/^All 19 checks pass/);
     expect((await call("verify_receipt", { run: 1001 }, world({ getRunBytes: async () => 70_000 }))).structuredContent).toMatchObject({ passed: false });
     const edited = structuredClone(run1001);
     edited.receipts[0].payouts[0].stroops += 1n;

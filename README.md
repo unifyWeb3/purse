@@ -5,7 +5,7 @@
 # Purse
 
 [![MIT](https://img.shields.io/badge/license-MIT-black)](LICENSE)
-![tests](https://img.shields.io/badge/tests-501%20passing-1a6f38)
+![tests](https://img.shields.io/badge/tests-529%20passing-1a6f38)
 [![CI](https://github.com/unifyWeb3/purse/actions/workflows/ci.yml/badge.svg)](https://github.com/unifyWeb3/purse/actions/workflows/ci.yml)
 ![network](https://img.shields.io/badge/network-Stellar%20testnet-e8b93c)
 [![live](https://img.shields.io/badge/live-purse--lime.vercel.app-10231d)](https://purse-lime.vercel.app)
@@ -16,7 +16,9 @@ Purse is for people who run hackathons, grants and bounties, and for the winners
 dollars and paid in XLM. **The payment itself reads two price oracles, refuses if they can't be trusted, and records
 the rate** in a receipt anyone can recompute. A winner without a wallet claims with a fingerprint.
 
-**[ Live app ↗ ](https://purse-lime.vercel.app)** · **[ Watch the film, 91 seconds ↗ ](https://youtu.be/F-WEVk_smqs)** · **[ Try to cheat it ↗ ](https://purse-lime.vercel.app/proof)** · **[ An outside organizer's receipt ↗ ](https://purse-lime.vercel.app/r/1570)** · **[ Verify it yourself ↗ ](#verify-it-yourself)**
+Paid some other way? **[Paste any XLM payment](https://purse-lime.vercel.app/rate)**, on the main network too, and see which rate you got.
+
+**[ Live app ↗ ](https://purse-lime.vercel.app)** · **[ Watch the film, 91 seconds ↗ ](https://youtu.be/F-WEVk_smqs)** · **[ Which rate did you get? ↗ ](https://purse-lime.vercel.app/rate)** · **[ Try to cheat it ↗ ](https://purse-lime.vercel.app/proof)** · **[ An outside organizer's receipt ↗ ](https://purse-lime.vercel.app/r/1570)** · **[ Verify it yourself ↗ ](#verify-it-yourself)**
 
 </div>
 
@@ -44,12 +46,14 @@ the rate** in a receipt anyone can recompute. A winner without a wallet claims w
 4. **Claim as Lagos student.** Now you are the winner: a passkey opens an account and the prize arrives.
 5. Open [the proof page](https://purse-lime.vercel.app/proof) and press **Try all five**. Each cheat stands beside its honest version, and says whether it
    is a live simulation, a recorded transaction or a check in your browser.
+6. Open [Which rate did you get?](https://purse-lime.vercel.app/rate) and press an example: a $30 prize we sent at an old rate on purpose, or a real
+   transfer on the main network. Or paste a payment of your own.
 
 | Criterion | Where to look |
 | --- | --- |
 | Working product | The two minutes above, or `npm run demo` for the same in a terminal. [Run 1570](https://purse-lime.vercel.app/r/1570) was paid by someone outside the project |
-| Innovation | `evaluate_rate` and `pay_run` in [`lib.rs`](contracts/purse/src/lib.rs): the rate is read, enforced and recorded inside the payment, and so is a refusal ([run 1002](https://purse-lime.vercel.app/r/1002)) |
-| Market fit | [Five programmes](#why-it-exists) whose own rules describe this job, and [who has tried it](#tested-by-people) |
+| Innovation | `evaluate_rate` and `pay_run` in [`lib.rs`](contracts/purse/src/lib.rs): the rate is read, enforced and recorded inside the payment, and so is a refusal ([run 1002](https://purse-lime.vercel.app/r/1002)). [`/rate`](https://purse-lime.vercel.app/rate) works out the rate of payments Purse didn't make |
+| Market fit | [Five programmes](#why-it-exists) whose own rules describe this job, and [who has tried it](#tested-by-people). [`/rate`](https://purse-lime.vercel.app/rate) is useful today, with real money, to anyone paid in XLM: no organizer has to adopt anything |
 | Code quality | `npm run check`. [`authorization.ts`](packages/client/src/authorization.ts): what a wallet may sign. [`settle.ts`](apps/web/src/lib/settle.ts): what happens when the network doesn't answer. `test_money_adds_up_after_any_sequence_of_actions`: every stroop counted after random actions |
 
 ## Why it exists
@@ -76,15 +80,17 @@ pages, read on 28 December 2026:
 | Tool | What it does | What Purse does instead |
 | --- | --- | --- |
 | [Guard Orbit](https://github.com/willdinata/guard-orbit) | An agent wallet in this same event. Its vault blocks a USDC payment when Reflector and RedStone are old or 2% apart, and logs every attempt in a file | The same kind of guard, used to work out the amounts: dollars become XLM at the midpoint, for up to 20 winners at once. The refusal and the rate are stored on-chain |
+| [PayLine](https://github.com/Ritapossible/PayLine) | Also in this event. Turns USDC into naira for a bank account (its bank side is a sandbox), with a rate guard and an on-chain receipt that shows its rate next to the Central Bank of Nigeria's | Prizes in XLM, for a list of winners. The rate is read from two sources Purse doesn't run, and `/rate` checks payments made without Purse |
 | [Stellar Disbursement Platform](https://github.com/stellar/stellar-disbursement-platform-backend) | Bulk payments for organizations that run its server and database, also to [passkey wallets through a link](https://developers.stellar.org/docs/platforms/stellar-disbursement-platform/admin-guide/embedded-wallets) | Nothing to host: the organizer's own wallet pays. Prizes are set in dollars, and the rate is part of the payment |
 | [Kleym](https://github.com/artisam-kleym/kleym) | USDC prizes through claim links, claimed with a wallet | Pays XLM at a proven dollar rate, and a winner needs no wallet |
-| [ClaimDrop](https://github.com/Goutbtc/claimdrop) | A CSV becomes claim links into new accounts | The amount is set in dollars and enforced on-chain, with one public receipt for the run |
+| [ClaimDrop](https://github.com/Goutbtc/claimdrop) | Also in this event. A CSV becomes claim links into new accounts | The amount is set in dollars and enforced on-chain, with one public receipt for the run |
 | [Pennyfirst](https://github.com/Ryugi62/pennyfirst) | Sends a small test first and the rest once it arrived | Checks addresses before paying. It doesn't send tests; Pennyfirst is better for that |
 | [Podium](https://github.com/Investorquab/Podium) | Two of three signers approve, winners are paid to a bank, and the receipt shows a market rate beside the provider's | The contract that pays also reads the rate and refuses. Purse has no approvals and no bank payouts |
 | [Juicebox](https://github.com/Bananapus/nana-core-v6) | Project payouts on EVM chains, priced through a feed that refuses a stale price | Two feeds instead of one, on Stellar, for a list of winners, with a receipt per payment |
 
 **So what is new is the combination:** the contract that pays a list of prizes also sets the rate from two sources, says no
-when they are old or disagree, and stores everything needed to recompute each amount.
+when they are old or disagree, and stores everything needed to recompute each amount. And the question it answers, which rate was used, can be put to any payment
+on Stellar. Explorers show what was sent; we found none that says which rate a promise was paid at.
 
 ## How it works
 
@@ -107,10 +113,13 @@ when they are old or disagree, and stores everything needed to recompute each am
   this receipt" redoes the arithmetic in your browser, and shows an altered copy failing.
 - **Nothing is signed that you didn't see.** The client checks each transaction just before the wallet opens: one call
   to Purse, at most one transfer, nothing over 1% above the amount on screen.
-- **A claim can't be redirected.** A one-time key signs the run, the prize and the wallet together.
+- **A claim on its way can't be redirected.** The link's one-time key signs the run, the prize and the wallet together. The link
+  itself works like cash, so keep it private.
 - **Money goes both ways.** On [Receive](https://purse-lime.vercel.app/receive) a winner can open a claim link, watch prizes arrive, or
   send the organizer a request link that fills in the list. A sponsor can fund a run from a QR code.
-- **Software can read, never pay.** `https://purse-lime.vercel.app/api/mcp` offers five read-only MCP tools. `prepare_run` returns a
+- **An outside price on every receipt.** The page also shows what XLM traded for in the same minutes on Stellar's main network, a
+  price the contract never reads. Every payment recorded here is within 0.53% of it (`npm run market-check`).
+- **Tools that read, and can't pay.** `https://purse-lime.vercel.app/api/mcp` offers five read-only MCP tools. `prepare_run` returns a
   link; a person reviews the list and signs. ([details](https://purse-lime.vercel.app/llms.txt))
 
 **Built on Stellar:** a Soroban contract, Reflector and RedStone, the XLM asset contract with muxed addresses,
@@ -182,11 +191,13 @@ Apart from the tests by people, these are our own runs. Runs below 1001 are on t
   needs a new contract.
 - **No price, no payment.** RedStone only promises an update every 12 to 24 hours in quiet markets, and Purse refuses after 6. In the
   week to 28 December its XLM price was never older than 5.3 hours (`npm run oracle-age`).
+- **`/rate` compares, it doesn't judge.** It takes the average of XLM trades for USDC on Stellar's own exchange around that minute. A programme
+  may name another day or another index. Main network payments older than about a year can't be looked up.
 - **A claim link works like cash:** whoever opens it first can claim, and the organizer has seen it.
 - **Each passkey claim opens a new account,** and it opens only at this web address. Purse doesn't pay to contract (C…) addresses.
 - **A prize can't be paid twice; a person can.** The contract stops a second payment of the same prize, not a second prize for
   the same address. The app warns about those.
-- **Tested with one real wallet, Varial.** Albedo, Hana and Rabet are offered but untested. Request and reply links have
+- **Tested with two real wallets.** People used Varial. We tested Albedo ourselves ([run 1657](https://purse-lime.vercel.app/r/1657)). Hana and Rabet are offered but untested. Request and reply links have
   only been used by us.
 
 <details>
@@ -219,6 +230,7 @@ npm run demo     # one command: saves, checks and pays a real testnet run
 | `npm run relayer-key` | Once, optional: a free key, so your copy uses the relayer first, as the live site does |
 | `npm run smoke` | Read-only checks of the live contract and every transaction above |
 | `npm run oracle-age` | How old RedStone's price got in the last week, against the contract's limit |
+| `npm run market-check` | Every recorded payment's rate, next to what XLM traded for in the same minutes |
 | `npm run mcp` | The five read-only tools for an MCP client on your computer |
 | `npm run check` | Lint, types, all tests, build, contract tests, clippy. Needs Rust stable |
 

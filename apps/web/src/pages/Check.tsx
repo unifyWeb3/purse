@@ -96,7 +96,7 @@ export function CheckView({ run, reload, saving }: { run: Run; reload: () => voi
               <span className="row">
                 <Link to={`/run/${id}/fund`} className="small">Add funds first</Link>
                 <Link to={`/run/${id}/pay`} className="btn primary">
-                  Pay {pluralize(sum.ready.length, "winner")}, {formatUsdCents(sum.readyCents)}
+                  Continue to payment, {formatUsdCents(sum.readyCents)}
                 </Link>
               </span>
             ) : null}

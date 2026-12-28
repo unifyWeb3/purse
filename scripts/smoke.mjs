@@ -177,6 +177,7 @@ async function main() {
     return `${wasm.length} bytes, sha256 ${short(hash)}`;
   });
   await verifyTxSuccess("wasm upload tx confirmed on-chain", deployment.txs?.wasmUpload);
+  await verifyTxSuccess("the rate page's example payment is on-chain", deployment.rateExample?.tx);
   await verifyTxSuccess("contract deploy tx confirmed on-chain", deployment.deployTxHash);
 
   // ---- Demo run (fully paid in two rounds) --------------------------------

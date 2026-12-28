@@ -24,6 +24,7 @@ import { deployedContractId, deployment, isRecordedRun, isRefusalExample } from 
 import { limitDuration } from "../lib/limits";
 import { LinkSource } from "../components/LinkSource";
 import { CheckReceipt } from "../components/CheckReceipt";
+import { MarketCheck } from "../components/MarketCheck";
 import { ClaimLinkActions } from "../components/ClaimLinkActions";
 import { usdByOutcome } from "../lib/conservation";
 
@@ -185,7 +186,7 @@ export function Receipt({ run, reload }: { run: Run; reload: () => void }) {
             <h2 id="proof-h">The rate, and where it came from</h2>
             <p className="muted">{rounds === 1 ? "Recorded by the contract in the payment itself." : "Each round read the prices again. Recorded by the contract in the payment itself."}</p>
           </div>
-          <div className="panel-body">
+          <div className="panel-body stack">
             <RateTable
               label="Rates recorded with each payment"
               rows={receipts.map((r, i) => {
@@ -197,6 +198,7 @@ export function Receipt({ run, reload }: { run: Run; reload: () => void }) {
                 };
               })}
             />
+            <MarketCheck receipts={receipts} />
           </div>
         </section>
       ) : null}

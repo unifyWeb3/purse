@@ -171,6 +171,10 @@
       "claim1": "ed9736ddb8b75b2207549b8fac3e3338a994389614915d972d063c5d7be6e08a",
       "claim2": "d55969b27094f93989865ce8acad95714ba051dd3fa6deb7c12b6a757a39b953"
     },
+    "1657": {
+      "create": "4cb05cedeed52804c91a94eb3250ed8e78ad6f7d1233447a3281b994c29291db",
+      "pay": "d4df5297dab8c0001f3519cb226134fd520b9821f1a89e1f4fb90c5427b7ec63"
+    },
     "wasmUpload": "95c5c399052dbc83ef22c4f2ef6fc26db9dd708ce3f1dca54e630839b38d1b97"
   },
   "proofRun": {
@@ -185,5 +189,10 @@
     "createTxHash": "4ecf88d3553b7854c7ddd795d606d84c4764cbfafe41391baefa2585a2f0174b",
     "payTxHash": "6c0a11a67e96259ee0328a2dec63a30b3f03025cc22b0621e26e7396c8089409",
     "recordedAt": "2026-12-28T07:44:32.147Z"
+  },
+  "rateExample": {
+    "tx": "d4c5adff51ea0b87a4b50e9bef710145ac89e16d15ac3f588eb163bbd78ee089",
+    "usd": "30.00",
+    "what": "A test on purpose: an ordinary payment of a $30.00 prize on 28 December 2026 at the rate of two days earlier"
   }
 }

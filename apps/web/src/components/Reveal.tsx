@@ -1,7 +1,7 @@
 import { useEffect, useRef, type CSSProperties, type ElementType, type ReactNode } from "react";
 
 /**
- * Something that comes up once, the first time it is in view. It is hidden only while the page has
+ * Something that rises into place once, the first time it is in view. It is never hidden. It moves only while the page has
  * the `js-motion` class, which the front page adds after checking that motion is welcome. Without
  * the class (no script, reduced motion, no observer) it is just there.
  */

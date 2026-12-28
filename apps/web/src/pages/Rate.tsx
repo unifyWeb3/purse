@@ -1,0 +1,232 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
+import { BackLink, Chip, CopyButton, Notice, Skeleton, useTitle } from "../components/ui";
+import { FieldMessage } from "../components/FieldMessage";
+import { RateScale } from "../components/RateScale";
+import { deployment } from "../deployment";
+import { absoluteAppUrl } from "../lib/claimLinks";
+import { receiptPath } from "../lib/explorer";
+import { formatBps, formatRate, formatUsdCents, formatUtcDateTime, formatUtcTime, formatXlm, formatXlmRounded, groupDigits, parseUsdToCents, shortAddress } from "../lib/format";
+import { marketAt, type MarketPrice } from "../lib/market";
+import { compare, findPayment, rateHash, readPaymentInput, readRateHash, worthCents, type FoundPayment } from "../lib/paymentRate";
+
+/** On the main network: Kraken moving 1.1 million of its own XLM into storage, by the names in StellarExpert's directory. */
+const KRAKEN = "1c8eaef4e54f3d34e0507032f7c96ba75beff7ebd3eb09fd1ad1f972960ae8f1";
+
+type State =
+  | { kind: "empty" }
+  | { kind: "looking" }
+  | { kind: "problem"; title: string; text: string; retry: boolean }
+  | { kind: "answer"; payment: FoundPayment; market: MarketPrice | null; cents: bigint | null };
+
+export default function RatePage() {
+  useTitle("Which rate did you get?");
+  const [tx, setTx] = useState("");
+  const [usd, setUsd] = useState("");
+  const [to, setTo] = useState("");
+  const [txError, setTxError] = useState<string | null>(null);
+  const [usdError, setUsdError] = useState<string | null>(null);
+  const [state, setState] = useState<State>({ kind: "empty" });
+  const latest = useRef(0);
+  const txField = useRef<HTMLInputElement>(null);
+  const usdField = useRef<HTMLInputElement>(null);
+
+  const check = useCallback(async (raw: string, dollars: string, chosen: string) => {
+    const turn = ++latest.current;
+    const input = readPaymentInput(raw);
+    if (input.kind === "secret") setTx("");
+    const amount = dollars.trim() === "" ? null : parseUsdToCents(dollars);
+    setTxError(input.kind === "hash" ? null : input.kind === "secret" ? "That was a secret key, so we removed it. Never paste one anywhere. Paste the transaction instead." : raw.trim() === "" ? "Paste the transaction" : "There is no transaction in this. It has 64 letters and digits, 0 to 9 and a to f");
+    setUsdError(amount && !amount.ok ? amount.error : null);
+    if (input.kind !== "hash" || (amount && !amount.ok)) {
+      setState({ kind: "empty" });
+      (input.kind !== "hash" ? txField : usdField).current?.focus();
+      return;
+    }
+    setTo(chosen);
+    setState({ kind: "looking" });
+    window.history.replaceState(null, "", rateHash({ hash: input.hash, usd: dollars.trim(), to: chosen }));
+    try {
+      const payment = await findPayment(input.hash);
+      const market = payment?.received.length ? await marketAt(payment.at) : null;
+      if (turn !== latest.current) return; // something newer was asked meanwhile
+      setState(
+        payment === null
+          ? { kind: "problem", title: "No such transaction", text: "Neither Stellar's main network nor testnet has it. Check the link. The public service keeps main network payments for about a year.", retry: false }
+          : { kind: "answer", payment, market, cents: amount?.ok ? amount.cents : null },
+      );
+    } catch {
+      if (turn === latest.current) setState({ kind: "problem", title: "The network didn't answer", text: "So we can't say anything about this payment yet.", retry: true });
+    }
+  }, []);
+
+  // A link may carry a whole check. This runs when the page opens and when only the fragment changes.
+  useEffect(() => {
+    function fromLink() {
+      const q = readRateHash(window.location.hash);
+      if (!q) return;
+      setTx(q.tx);
+      setUsd(q.usd);
+      void check(q.tx, q.usd, q.to);
+    }
+    fromLink();
+    window.addEventListener("hashchange", fromLink);
+    return () => window.removeEventListener("hashchange", fromLink);
+  }, [check]);
+
+  function edit(set: (v: string) => void, value: string) {
+    latest.current++; // an answer for the old text is no longer an answer
+    set(value);
+    setState((s) => (s.kind === "empty" ? s : { kind: "empty" }));
+  }
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    void check(tx, usd, "");
+  }
+  function tryOne(hash: string, dollars: string) {
+    setTx(hash);
+    setUsd(dollars);
+    void check(hash, dollars, "");
+  }
+
+  const example = deployment.rateExample;
+  const busy = state.kind === "looking";
+  return (
+    <div className="stack-lg address-page">
+      <BackLink to="/">Front page</BackLink>
+      <div>
+        <h1 className="big">Which rate did you get?</h1>
+        <p className="muted">Paid a dollar prize in XLM? See the rate behind it, next to what XLM really traded for at that minute. It works for any payment on Stellar, with real money too, whoever sent it.</p>
+      </div>
+
+      <form className="panel" onSubmit={submit} noValidate>
+        <div className="panel-body stack">
+          <div className="field">
+            <label htmlFor="rate-tx">Transaction</label>
+            <input id="rate-tx" ref={txField} type="text" className="mono" value={tx} placeholder="https://stellar.expert/explorer/public/tx/…" autoComplete="off" autoCapitalize="off" spellCheck={false} aria-invalid={txError ? true : undefined} aria-describedby="rate-tx-help" onChange={(e) => { setTxError(null); edit(setTx, e.target.value); }} />
+            {txError ? <FieldMessage id="rate-tx-help" error={txError} /> : <span id="rate-tx-help" className="hint">A link from your wallet or an explorer, or the transaction's hash. Main network or testnet. Nothing is signed or sent.</span>}
+          </div>
+          <div className="field">
+            <label htmlFor="rate-usd">Dollars you were promised</label>
+            <input id="rate-usd" ref={usdField} type="text" inputMode="decimal" className="num short-input" value={usd} placeholder="30.00" autoComplete="off" aria-invalid={usdError ? true : undefined} aria-describedby="rate-usd-help" onChange={(e) => { setUsdError(null); edit(setUsd, e.target.value); }} />
+            {usdError ? <FieldMessage id="rate-usd-help" error={usdError} /> : <span id="rate-usd-help" className="hint">Leave it empty to see only what the payment was worth.</span>}
+          </div>
+          <div className="row">
+            <button type="submit" className="btn primary" disabled={busy}>{busy ? "Checking…" : "Check the rate"}</button>
+            {example ? (
+              <p className="small">
+                Or try <button type="button" className="btn link" onClick={() => tryOne(example.tx, example.usd)}>a $30 prize we sent at an old rate, on purpose</button> or <button type="button" className="btn link" onClick={() => tryOne(KRAKEN, "")}>Kraken moving real XLM</button>.
+              </p>
+            ) : null}
+          </div>
+        </div>
+      </form>
+
+      <section aria-label="Answer" className="answer" role="status">
+        {state.kind === "empty" ? (
+          <p className="muted">Nothing checked yet. The answer appears here.</p>
+        ) : state.kind === "looking" ? (
+          <div className="stack">
+            <p>Looking up the payment, then every trade around that minute…</p>
+            <Skeleton height={20} width="70%" />
+          </div>
+        ) : state.kind === "problem" ? (
+          <Notice tone="warn" title={state.title} action={state.retry ? <button type="button" className="btn" onClick={() => void check(tx, usd, to)}>Try again</button> : undefined}>{state.text}</Notice>
+        ) : (
+          <RateAnswer
+            payment={state.payment}
+            market={state.market}
+            cents={state.cents}
+            to={to}
+            onChoose={(address) => {
+              setTo(address);
+              window.history.replaceState(null, "", rateHash({ hash: state.payment.hash, usd: usd.trim(), to: address }));
+            }}
+          />
+        )}
+      </section>
+    </div>
+  );
+}
+
+/** The answer for one payment, drawn from what was found. Nothing is fetched here. */
+export function RateAnswer({ payment, market, cents, to, onChoose }: { payment: FoundPayment; market: MarketPrice | null; cents: bigint | null; to: string; onChoose: (address: string) => void }) {
+  const { purse, received } = payment;
+  const receipt = purse ? <Link to={receiptPath(purse.runId)}>receipt {purse.runId.toString()}</Link> : null;
+  const when = `${formatUtcDateTime(payment.at)}, on ${payment.network === "public" ? "the main network" : "testnet"}`;
+  if (!payment.successful) return <Notice tone="warn" title="This transaction failed">The network turned it down, so nobody received anything.</Notice>;
+  if (purse?.claimed) return <Notice tone="ok" title="Purse made this payment, so its rate is on record">The amount was fixed earlier, when the organizer paid. The rate, both prices and their ages are on {receipt}.</Notice>;
+  if (received.length === 0)
+    return purse ? (
+      <Notice tone="ok" title="Purse made this payment, so its rate is on record">These prizes went to claim links, so no winner is named here. See {receipt}.</Notice>
+    ) : (
+      <Notice tone="warn" title="Nobody received XLM in this transaction">Purse can only check payments made in XLM.</Notice>
+    );
+
+  const mine = received.length === 1 ? received[0] : received.find((r) => r.to === to);
+  const choice =
+    received.length > 1 ? (
+      <div className="field">
+        <label htmlFor="rate-to">This transaction paid {received.length} accounts. Which one is yours?</label>
+        <select id="rate-to" value={mine?.to ?? ""} onChange={(e) => onChoose(e.target.value)}>
+          <option value="" disabled>Choose an account</option>
+          {received.map((r) => <option key={r.to} value={r.to}>{shortAddress(r.to)}, {formatXlm(r.stroops)} XLM</option>)}
+        </select>
+      </div>
+    ) : null;
+  if (!mine) return <div className="panel"><div className="panel-body">{choice}</div></div>;
+  if (!market)
+    return (
+      <div className="stack">
+        {choice}
+        <Notice tone="warn" title={`${formatXlm(mine.stroops)} XLM, but no market price for that time`}>Too little XLM changed hands on Stellar's own exchange around {when} to say what it was worth.</Notice>
+      </div>
+    );
+
+  const c = cents === null ? null : compare(cents, mine.stroops, market.price);
+  const size = c && (c.bps < 0n ? -c.bps : c.bps);
+  const close = size !== null && size <= 200n;
+  const gap = c && (mine.stroops > c.fair ? mine.stroops - c.fair : c.fair - mine.stroops);
+  return (
+    <div className={`panel answer-panel ${c && !close && c.bps < 0n ? "warn" : "ok"}`}>
+      <div className="panel-body stack">
+        {choice}
+        {c && size !== null ? (
+          <>
+            <Chip tone={close || c.bps > 0n ? "ok" : "warn"}><strong>{close ? "In line with the market" : `${formatBps(size)} ${c.bps < 0n ? "less" : "more"} XLM than the market rate`}</strong></Chip>
+            <p className="lead">{formatXlm(mine.stroops)} XLM for {formatUsdCents(cents)} means a rate of ${formatRate(c.used)} per XLM.</p>
+            <RateScale used={c.used} market={market.price} />
+            <dl className="figures">
+              <div><dt>Rate you got</dt><dd>${formatRate(c.used)}</dd></div>
+              <div><dt>Market at that minute</dt><dd>${formatRate(market.price)} <span className="meta block">shaded: 2% each way</span></dd></div>
+              <div><dt>{formatUsdCents(cents)} at the market rate</dt><dd>{formatXlmRounded(c.fair)} XLM <span className="meta block">{formatXlmRounded(gap!)} {mine.stroops >= c.fair ? "less" : "more"} than arrived, {formatBps(size)}</span></dd></div>
+            </dl>
+          </>
+        ) : (
+          <>
+            <p className="lead">{formatXlm(mine.stroops)} XLM, worth {formatUsdCents(worthCents(mine.stroops, market.price))} at that minute.</p>
+            <p>XLM traded at ${formatRate(market.price)}. Add the dollars you were promised to see which rate was used.</p>
+          </>
+        )}
+        <p>
+          {purse ? <><strong>This payment says its own rate</strong>, because Purse made it. Compare it with {receipt}.</> : <><strong>The payment itself doesn't say which rate was used.</strong> {c ? "We worked it out from the dollars you typed." : null} <Link to="/">With Purse it would</Link>.</>}
+        </p>
+        <p className="small muted">
+          Paid {when}. The market price is the average of {groupDigits(String(market.trades))} trades of XLM for USDC on Stellar's own exchange, {formatUtcTime(market.from).replace(/:\d\d UTC$/, "")} to {formatUtcTime(market.to).replace(/:\d\d UTC$/, " UTC")}, taking one USDC as one dollar.{" "}
+        </p>
+        <details>
+          <summary>Add it up yourself</summary>
+          <div className="table-wrap gap-top">
+            <table aria-label="Trades around that minute" className="tight">
+              <thead><tr><th scope="col">From, UTC</th><th scope="col" className="num">Trades</th><th scope="col" className="num">XLM</th><th scope="col" className="num">USDC</th></tr></thead>
+              <tbody>{market.steps.map((s) => <tr key={s.at}><td>{formatUtcTime(s.at).slice(0, 5)}</td><td className="num">{groupDigits(String(s.trades))}</td><td className="num">{formatXlmRounded(s.xlm)}</td><td className="num">{formatXlmRounded(s.usd)}</td></tr>)}</tbody>
+            </table>
+          </div>
+          <p className="small gap-top">All the USDC divided by all the XLM is the market price above. <a href={market.url} target="_blank" rel="noreferrer noopener">The same numbers from Stellar's public service ↗</a></p>
+        </details>
+        {c && !close ? <p className="small">A difference isn't proof of a mistake. The rules may name another day or another price source, so ask before you call it wrong.</p> : null}
+        <div><CopyButton text={() => absoluteAppUrl(`/rate${rateHash({ hash: payment.hash, usd: cents === null ? "" : formatUsdCents(cents).slice(1), to: received.length > 1 ? mine.to : "" })}`)} label="Copy link to this check" /></div>
+      </div>
+    </div>
+  );
+}

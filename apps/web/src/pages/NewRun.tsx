@@ -337,7 +337,7 @@ export default function NewRunPage() {
               )}
 
               {wallet.address === null ? (
-                <p className="hint">Set your wallet to Testnet. Tested with Varial (formerly Freighter); Albedo, Hana and Rabet are offered too.</p>
+                <p className="hint">Set your wallet to Testnet. Tested with Varial (formerly Freighter) and Albedo. Hana and Rabet are offered too.</p>
               ) : funds?.state === "missing" ? (
                 <Notice tone="warn" title="This wallet isn't on testnet yet" action={<GetTestXlm address={wallet.address} onFunded={refreshFunds} />}>
                   It needs test XLM to save and pay a run. It's free, and it isn't real money.

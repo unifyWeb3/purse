@@ -63,7 +63,7 @@ export default function ProofPage() {
               <li>Only the organizer pays, changes an unpaid address, or takes a prize back after its deadline.</li>
               <li>A claim goes only to the wallet the link's key signed for.</li>
             </ul>
-            <p className="small">One thing rests on trust: an admin key can change the limits for later payments. Every receipt records the limits it was paid under. Contract <ContractLink id={deployedContractId()} />.</p>
+            <p className="small">What still rests on trust: an admin key can change the limits for later payments, though every receipt records the ones it was paid under. The organizer has seen every claim link. And one who calls the contract without this site can fill a run until a claim no longer fits; the claim page measures that and warns. Contract <ContractLink id={deployedContractId()} />.</p>
           </div></div>
           <div className="panel"><div className="panel-body stack">
             <h3 className="h3">This site, for people who use it</h3>
@@ -81,7 +81,7 @@ export default function ProofPage() {
       <section aria-labelledby="own-h">
         <h2 id="own-h" className="h2">Check it with your own tools</h2>
         <div className="panel gap-top"><div className="panel-body stack">
-          <p>A script or an assistant can read rates and receipts, rerun the checks and prepare a list. Only a person can pay.</p>
+          <p>A script or an assistant can read rates and receipts, rerun the checks and prepare a list. These tools can't sign or pay: that takes the organizer's own key.</p>
           <dl className="facts">
             <div><dt>MCP endpoint</dt><dd className="mono">{absoluteAppUrl("/api/mcp")}</dd></div>
             <div><dt>Tools</dt><dd>check_address, get_live_rate, get_receipt, verify_receipt, prepare_run</dd></div>

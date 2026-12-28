@@ -76,7 +76,7 @@ export function ClaimToWallet({ run, entry, secret, onClaimed, onGone, onBusy }:
       <>
         <button type="button" className="btn primary wide" onClick={() => void wallet.connect()} disabled={wallet.busy}>{wallet.busy ? "Connecting…" : "Connect my wallet"}</button>
         {wallet.error ? <p className="err" role="alert">{wallet.error}</p> : null}
-        <p>Set your wallet to Testnet. Tested with Varial (formerly Freighter); Albedo, Hana and Rabet are offered too.</p>
+        <p>Set your wallet to Testnet. Tested with Varial (formerly Freighter) and Albedo. Hana and Rabet are offered too.</p>
       </>
     );
   }

@@ -54589,6 +54589,10 @@ var testnet_default = {
       claim1: "ed9736ddb8b75b2207549b8fac3e3338a994389614915d972d063c5d7be6e08a",
       claim2: "d55969b27094f93989865ce8acad95714ba051dd3fa6deb7c12b6a757a39b953"
     },
+    "1657": {
+      create: "4cb05cedeed52804c91a94eb3250ed8e78ad6f7d1233447a3281b994c29291db",
+      pay: "d4df5297dab8c0001f3519cb226134fd520b9821f1a89e1f4fb90c5427b7ec63"
+    },
     wasmUpload: "95c5c399052dbc83ef22c4f2ef6fc26db9dd708ce3f1dca54e630839b38d1b97"
   },
   proofRun: {
@@ -54603,6 +54607,11 @@ var testnet_default = {
     createTxHash: "4ecf88d3553b7854c7ddd795d606d84c4764cbfafe41391baefa2585a2f0174b",
     payTxHash: "6c0a11a67e96259ee0328a2dec63a30b3f03025cc22b0621e26e7396c8089409",
     recordedAt: "2026-12-28T07:44:32.147Z"
+  },
+  rateExample: {
+    tx: "d4c5adff51ea0b87a4b50e9bef710145ac89e16d15ac3f588eb163bbd78ee089",
+    usd: "30.00",
+    what: "A test on purpose: an ordinary payment of a $30.00 prize on 28 December 2026 at the rate of two days earlier"
   }
 };
 
@@ -57065,18 +57074,19 @@ function hasRoomForClaims(run, storedBytes) {
   const held = run.entries.filter((e) => e.status === "held").length;
   return held === 0 || storedBytes + HEADER_BYTES + held * CLAIM_BYTES <= MAX_ENTRY_BYTES;
 }
-function verifyReceipt(run, oracles, storedBytes) {
+function verifyReceipt(run, usual, storedBytes) {
   const checks = [];
   run.receipts.forEach((receipt, i) => {
     const r = receipt.rate;
     const at = run.receipts.length > 1 ? `Round ${i + 1}: ` : "";
     const add = (label, ok) => checks.push({ label: at + label, ok });
-    add("the prices came from the Reflector and RedStone contracts", r.reflector === oracles.reflector && r.redstone === oracles.redstone);
+    add("the prices came from the Reflector and RedStone contracts", r.reflector === usual.reflector && r.redstone === usual.redstone);
+    add("the limits were the usual ones", r.reflectorMaxAge === usual.limits.reflectorMaxAgeSec && r.redstoneMaxAge === usual.limits.redstoneMaxAgeSec && r.maxDivergenceBps === usual.limits.maxDivergenceBps);
     const fresh = (ts, maxAge) => ts <= r.observedAt && r.observedAt - ts <= maxAge;
     add("both prices were recent enough", fresh(r.reflectorTs, r.reflectorMaxAge) && fresh(r.redstoneTs, r.redstoneMaxAge));
     const midpoint = (r.reflectorPrice + r.redstonePrice) / 2n;
     const diff = r.reflectorPrice > r.redstonePrice ? r.reflectorPrice - r.redstonePrice : r.redstonePrice - r.reflectorPrice;
-    add("the two prices were close enough", midpoint > 0n && diff * 10000n <= midpoint * BigInt(r.maxDivergenceBps));
+    add("the two prices were close enough", midpoint > 0n && diff * 10000n <= midpoint * BigInt(r.maxDivergenceBps) && diff * 10000n / midpoint === BigInt(r.divergenceBps));
     add("the rate is the midpoint of the two prices", midpoint > 0n && midpoint === r.medianPrice);
     add(
       "every winner's XLM is their dollars at that rate",
@@ -57089,10 +57099,14 @@ function verifyReceipt(run, oracles, storedBytes) {
         return entry !== void 0 && entry.usdCents === p.usdCents && entry.stroops === p.stroops;
       })
     );
-    add("the total is the sum of the payouts", receipt.payouts.reduce((sum, p) => sum + p.stroops, 0n) === receipt.paidStroops);
+    add(
+      "the totals are the sums of the payouts",
+      receipt.payouts.reduce((sum, p) => sum + p.stroops, 0n) === receipt.paidStroops && receipt.payouts.reduce((sum, p) => sum + p.usdCents, 0n) === receipt.paidUsdCents
+    );
   });
   if (run.receipts.length > 0) {
     checks.push({ label: "XLM sent = paid + held + returned", ok: computeConservation(run).state === "balanced" });
+    checks.push({ label: "the run's total is the sum of its prizes", ok: run.entries.reduce((sum, e) => sum + e.usdCents, 0n) === run.totalUsdCents });
   }
   if (storedBytes !== void 0 && run.entries.some((e) => e.status === "held")) {
     checks.push({ label: "the stored run has room for every waiting prize to be claimed", ok: hasRoomForClaims(run, storedBytes) });

@@ -199,5 +199,7 @@ export function recordedTxs(file: Record<string, unknown> = deployment): { title
   for (const old of (file.previousContracts ?? []) as { deployTxHash: string; wasmUploadTxHash: string }[]) {
     contracts.push({ what: "Earlier contract deployed", hash: old.deployTxHash }, { what: "Earlier contract code uploaded", hash: old.wasmUploadTxHash });
   }
-  return [{ title: "The contract", runId: null, txs: contracts.filter((t) => isHash(t.hash)) }, ...groups.sort((a, b) => Number(b.runId) - Number(a.runId))];
+  const example = file.rateExample as { tx: string } | undefined;
+  const rate = example ? [{ title: "The rate page's example", runId: null, txs: [{ what: "An ordinary payment at an old rate, on purpose", hash: example.tx }] }] : [];
+  return [{ title: "The contract", runId: null, txs: contracts.filter((t) => isHash(t.hash)) }, ...rate, ...groups.sort((a, b) => Number(b.runId) - Number(a.runId))];
 }

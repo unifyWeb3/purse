@@ -46,6 +46,8 @@ export interface PurseDeployment {
     snapshotDate: string;
     count: number;
   };
+  /** An ordinary payment at an old rate, made on purpose for the rate page. */
+  rateExample?: { tx: string; usd: string; what: string };
   /** Optional deployment-supplied transaction hashes; shape is read tolerantly. */
   txs?: Record<string, unknown> | unknown[];
   [key: string]: unknown;
