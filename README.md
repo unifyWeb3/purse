@@ -202,7 +202,7 @@ Needs Node 22.12 or later. No keys, no `.env`, no wallet.
 ```bash
 git clone https://github.com/unifyWeb3/purse.git && cd purse
 npm ci
-npm run demo     # one command: a new testnet organizer saves a run, checks the addresses, pays, and prints the receipt
+npm run demo     # one command: saves, checks and pays a real testnet run
 ```
 
 | Command | What it does |
