@@ -54,7 +54,7 @@ Contrast, computed from the tokens: text 5.0:1 or better everywhere, field borde
 | 3 Pay | What leaves my wallet, who is held, who is left out? | A price outside the limits, too little XLM, or a claim link nobody saved |
 | 4 Share the receipt | Can anyone check it? | Nothing: the receipt is public and needs no wallet |
 
-**The winner has one job and one button.** The claim page answers a stranger's questions in the order they come up: who is this from, how much, is it real money, until when, what happens when I press this, and why should I trust it. It has no organizer navigation and asks for no wallet.
+**The winner has one job and one button.** The claim page answers a stranger's questions in the order they come up: who is this from, how much, is it real money, until when, what happens when I press this, and why should I trust it. It has no organizer navigation. A wallet is a choice, never a condition.
 
 ## Which kind of number is it?
 
@@ -118,6 +118,7 @@ A whole run is never just "Paid" while a prize waits: it says "Paid, 1 waiting t
 - Info and success stay until the page changes. Nothing important disappears on a timer.
 - An error says what happened to the money first, then what to do.
 - **Unknown is not an error.** When a signed transaction isn't confirmed, the page says so, checks the network until it knows, and doesn't offer to repeat it. A reload or another tab goes on waiting.
+- **A result waits for its proof.** "Paid $100.00 to 3 winners" opens once the run was read again and holds the payment. Until then the page says "Payment confirmed. Reading the run again." and the button stays off.
 - A failed attempt says only that *this* payment wasn't sent. "Nobody was paid" needs a fresh look at the run.
 - A claim whose answer got lost is "not confirmed", and the page keeps looking.
 - Only errors interrupt a screen reader (`role="alert"`). Notices that are part of the page are plain text.
@@ -136,13 +137,12 @@ A whole run is never just "Paid" while a prize waits: it says "Paid, 1 waiting t
 
 - The front page moves each thing once: the headline's lines rise out of a mask (900 ms, 90 ms apart) and the sections below the fold come up 22 px as they are reached (800 ms, 80 ms apart). The hidden start state exists only under `html.js-motion`, which the page adds before its first paint after checking that the visitor hasn't asked for less motion and that the browser has `IntersectionObserver`. Without script, with reduced motion, or if anything fails, everything is simply visible. The headline starts with the top of its letters showing, so it is on screen in the first frame, and its line boxes carry padding so descenders are never cut. Largest paint was measured on the production build, five runs each way: it is the purse picture either way, and the times overlap.
 - Tokens: `--ease`, `--fast` (160 ms), `--slow` (280 ms). Buttons and links change colour or press 1 px; nothing lifts, glows or loops. An estimate that changes (the total, the XLM figure) settles: the new figure rises 3 px and fades in over 240 ms. A recorded number never does.
-
 - Motion says "still working" (a turning mark, a pulsing skeleton), or shows a receipt arriving: the paper rises and its seal is drawn once. All of it stops when the system asks for reduced motion.
 - Everything works with Tab, Enter and Space, with a visible 3 px focus ring. A skip link leads to the main content. Each page has its own title and exactly one `h1`.
 - Groups of radio buttons have a legend. Tables have a name and column scopes.
 - A receipt prints as a document, without navigation or buttons, and with its web address, so paper can be compared with the original.
 
-## The five screens
+## The screens
 
 | Screen | Its one job | Primary action |
 | --- | --- | --- |
@@ -151,6 +151,9 @@ A whole run is never just "Paid" while a prize waits: it says "Paid, 1 waiting t
 | Address check | Say whether one pasted address can receive a prize, without a wallet | Check address |
 | Pay (after the address check) | Winners on the left; on the right a summary that stays in view (dollars paid, XLM leaving the wallet, held for claim links, fee, rate) and the one button. Each row follows the real payment: checking, ready, paying (before the wallet signs), confirming (after), paid or held. One payment is one transaction, so its rows move together. The result says what was paid and what is still to pay, then what to do next | Pay N winners, $ |
 | Receipt | Prove who got what, and the rate behind it. The total paid comes first, in the large figure, with the XLM under it | none; Copy link, CSV, Print |
-| Claim | Get the prize to a winner with no wallet | Claim my prize, then Send with passkey |
+| Claim | Get the prize to a winner, with a passkey or into a wallet they have. Before it is paid, let them name an address instead | Claim my prize, then Send with passkey |
+| Receive | The winner's own front door: open a claim link, watch an address for prizes, or ask an organizer with a link | Open my prize |
+| Add funds | What the organizer's wallet still needs for one run, for the organizer or a sponsor. It watches the balance and says when it is enough | Open in a wallet app, then Go on to pay |
+| Proof | Let anyone try to cheat. Every cheat runs beside its honest version, so a refusal means something, and each says whether the contract or only this site stops it | Try all five |
 
 The demo is not a separate design. It is the same four steps with a test organizer, so what a visitor learns there is what they use for their own list.

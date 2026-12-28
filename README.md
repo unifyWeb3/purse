@@ -27,7 +27,7 @@ No clicking: read [a run paid in two rounds](https://purse-lime.vercel.app/r/100
 | Working product | The two minutes above, on testnet. `npm run demo` does the same without a browser. Every transaction we rely on is listed on [/proof](https://purse-lime.vercel.app/proof) and in [Verified artifacts](#verified-artifacts) |
 | Innovation | The rate is read, enforced and recorded inside the payment, and a refusal is recorded too: `evaluate_rate` and `pay_run` in [`contracts/purse/src/lib.rs`](contracts/purse/src/lib.rs). Then press **Try an altered copy** on [a receipt](https://purse-lime.vercel.app/r/1001) |
 | Market fit | This event's own rules, section 6, quoted above. [Tested by people](#tested-by-people) says exactly who has used it, and who hasn't |
-| Code quality | `npm run check`: lint, types, app, client and contract tests, clippy. What a wallet may sign: [`authorization.ts`](packages/client/src/authorization.ts). When a payment is unconfirmed: [`settle.ts`](apps/web/src/lib/settle.ts) |
+| Code quality | `npm run check`: lint, types, app, client and contract tests, clippy. One contract test takes random actions and counts every stroop after each: `test_money_adds_up_after_any_sequence_of_actions`. What a wallet may sign: [`authorization.ts`](packages/client/src/authorization.ts). When a payment is unconfirmed: [`settle.ts`](apps/web/src/lib/settle.ts) |
 
 ## Money goes both ways
 
@@ -75,13 +75,13 @@ npm run demo     # one command: makes a throwaway testnet organizer, creates a r
 - **Muxed addresses keep their ID.** Paying an `M…` address sends its ID in the transfer, so a service can tell whose money it is.
 - **Claims with or without a wallet.** The contract holds the prize for a one-time key. A passkey opens an account, claims the prize and can send it on, with fees sponsored; a wallet the winner already has can claim too. A signed claim names its destination, so it can't be redirected.
 
+**What breaks without the Stellar pieces:** no Reflector or RedStone, no provable rate. No contract, and the receipt is a screenshot. No Smart Account Kit or OpenZeppelin relayer, and a winner without a wallet can't be paid.
+
 ## Tools for software
 
 `https://purse-lime.vercel.app/api/mcp` answers the Model Context Protocol, both the 2026-07-28 revision and older clients. Five read-only tools: `check_address`, `get_live_rate`, `get_receipt`, `verify_receipt`, `prepare_run`. None of them signs, sends or needs a key, and a request with a secret key or a claim link in it is refused. `prepare_run` returns a link that opens the list on **Pay winners**; a person reviews it and signs.
 
-On 28 December 2026 OpenCode 2.3.0, connected to the live endpoint and given only these tools, verified receipt 1001 (every check passed), was told that an exchange address can't take a prize, and prepared a two-winner list for $65.50 whose link opened with both winners in the preview. To connect it, add `"mcp": { "purse": { "type": "remote", "url": "https://purse-lime.vercel.app/api/mcp" } }` to `opencode.json`.
-
-**What breaks without the Stellar pieces:** no Reflector or RedStone, no provable rate. No contract, and the receipt is a screenshot. No Smart Account Kit or OpenZeppelin relayer, and a winner without a wallet can't be paid.
+On 28 December 2026 OpenCode 2.3.0, connected to the live endpoint and told to use only these tools, verified receipt 1001 (every check passed), was told that an exchange address can't take a prize, and prepared a two-winner list for $65.50 whose link opened with both winners in the preview. To connect it, add `"mcp": { "purse": { "type": "remote", "url": "https://purse-lime.vercel.app/api/mcp" } }` to `opencode.json`.
 
 ## Verified artifacts
 
@@ -110,7 +110,7 @@ These are our own test runs. Runs below 1001 are on the [first contract](https:/
 All on Stellar Testnet, with test money. The winners' test was on 26 December 2026, on the [first contract](https://stellar.expert/explorer/testnet/contract/CAP3W4US6GHLZHCJBU3FP4GJMTKDCGARX7DJWLVEDXCIGMFJEMPNCI43).
 
 - **Winners, outside the project:** in [run 41](https://purse-lime.vercel.app/r/41), three invited people each opened their own link, made a passkey account and claimed $1.00 ([1](https://stellar.expert/explorer/testnet/tx/919fc315089e56369898a5be4685b6c4ad490c9779a90395ade24751ed2db1b7), [2](https://stellar.expert/explorer/testnet/tx/f4b0d3d1e32802c7b84bf56d295c497d7f0d3cdc7796ac26a0ccaea03d33f516), [3](https://stellar.expert/explorer/testnet/tx/79fa04c81bf71b2f1c2e8efcbddf13a1a034ccc757a5fee816c0122ca75f40d7)), within ten minutes of the payment. Each then sent the prize on to a new account ([1](https://stellar.expert/explorer/testnet/tx/6d8ff7045f92a5fc876fb4ac92e593b71b7c37733f020bf9acfbea219557f234), [2](https://stellar.expert/explorer/testnet/tx/95b01104e6e57414aab6bcf6b08c60eb0069cbef447f16d1aea5be60f819c91c), [3](https://stellar.expert/explorer/testnet/tx/57b93c5303622c4168be926b7587fda90b56346e464ee3b3c73b362a27c1d25a)). The chain shows the separate accounts. That they are outsiders who used their own phones is our word. The fourth claim in that run is ours.
-- **Organizer: us.** The project's author made and paid [run 40](https://purse-lime.vercel.app/r/40) and run 41 from their own Varial wallet, and on 27 December [run 1212](https://purse-lime.vercel.app/r/1212) on the current contract ([create](https://stellar.expert/explorer/testnet/tx/e64f23a33cae201171f93ec07f084fe0076131364c232fce1ed36bfa25c477d8), [pay](https://stellar.expert/explorer/testnet/tx/4f93ba2a01260e1b489c7b65cd82a5fb48f457d0499104350aa58802d235adf3)). That was one version before this one, which changed the screens and the check before signing.
+- **Organizer: us.** The project's author made and paid [run 40](https://purse-lime.vercel.app/r/40) and run 41 from their own Varial wallet, and on 27 December [run 1212](https://purse-lime.vercel.app/r/1212) on the current contract ([create](https://stellar.expert/explorer/testnet/tx/e64f23a33cae201171f93ec07f084fe0076131364c232fce1ed36bfa25c477d8), [pay](https://stellar.expert/explorer/testnet/tx/4f93ba2a01260e1b489c7b65cd82a5fb48f457d0499104350aa58802d235adf3)). The screens and the check before signing have changed since then.
 
 These testers were invited. They are not customers, and no outside organizer has used Purse yet.
 
@@ -123,7 +123,6 @@ These testers were invited. They are not customers, and no outside organizer has
 - **Passkeys belong to the site's address.** A winner's account opens only at `purse-lime.vercel.app`, so real money needs a permanent address first. No phone has claimed since the claim page and the relayer rules changed on 27 December.
 - **Shared things on testnet.** Anyone can pay, fix or claim the shared demo runs. If four other people save a run while your wallet is open, or fewer with long lists, yours fails and has to be repeated, for a small fee.
 - **Fixed in this version, present up to commit `52a1ef4`:** replacing a claim link in a second tab, then reloading the first and ticking "I've saved it", paid the prize to a link nobody had kept. The pay page now needs the current link in the same tab (`apps/web/src/lib/claimLinks.test.ts`).
-
 - **Not built:** a balance page or account of its own (your wallet has that), cashing out to a bank, repeat payouts, notes on the chain. A note in a request link stays in the link.
 
 ## Layout
