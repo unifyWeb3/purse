@@ -9,9 +9,9 @@ use soroban_sdk::{
 };
 use std::{format, vec::Vec as List};
 
-const NOW: u64 = 1_800_000_000;
-const DAY: u64 = 86_400;
-const XLM: i128 = 10_000_000;
+pub const NOW: u64 = 1_800_000_000;
+pub const DAY: u64 = 86_400;
+pub const XLM: i128 = 10_000_000;
 
 #[contract]
 struct Reflector;
@@ -53,12 +53,12 @@ mod redstone {
 }
 use redstone::{Redstone, RedstoneClient};
 
-struct Passkey(SigningKey);
+pub struct Passkey(SigningKey);
 impl Passkey {
-    fn new(seed: u8) -> Self {
+    pub fn new(seed: u8) -> Self {
         Self(SigningKey::from_bytes(&[seed; 32].into()).unwrap())
     }
-    fn public(&self, env: &Env) -> BytesN<65> {
+    pub fn public(&self, env: &Env) -> BytesN<65> {
         BytesN::from_array(
             env,
             self.0
@@ -70,10 +70,16 @@ impl Passkey {
         )
     }
     /// What a browser returns for this challenge.
-    fn approve(&self, env: &Env, challenge: &BytesN<32>) -> Assertion {
+    pub fn approve(&self, env: &Env, challenge: &BytesN<32>) -> Assertion {
         self.approve_as(env, challenge, "webauthn.get", 0x1d)
     }
-    fn approve_as(&self, env: &Env, challenge: &BytesN<32>, kind: &str, flags: u8) -> Assertion {
+    pub fn approve_as(
+        &self,
+        env: &Env,
+        challenge: &BytesN<32>,
+        kind: &str,
+        flags: u8,
+    ) -> Assertion {
         let client = format!(
             r#"{{"type":"{kind}","challenge":"{}","origin":"https://purse-lime.vercel.app","crossOrigin":false}}"#,
             passkey::encode(&challenge.to_array())
@@ -92,22 +98,22 @@ impl Passkey {
     }
 }
 
-struct World {
-    env: Env,
-    clasp: ClaspClient<'static>,
-    purse: ::purse::PurseClient<'static>,
-    xlm: token::Client<'static>,
-    reflector: ReflectorClient<'static>,
-    redstone: RedstoneClient<'static>,
-    sponsor: Address,
-    judges: [Passkey; 3],
+pub struct World {
+    pub env: Env,
+    pub clasp: ClaspClient<'static>,
+    pub purse: ::purse::PurseClient<'static>,
+    pub xlm: token::Client<'static>,
+    pub reflector: ReflectorClient<'static>,
+    pub redstone: RedstoneClient<'static>,
+    pub sponsor: Address,
+    pub judges: [Passkey; 3],
 }
 
 impl World {
-    fn new() -> Self {
+    pub fn new() -> Self {
         Self::within(Env::default())
     }
-    fn within(env: Env) -> Self {
+    pub fn within(env: Env) -> Self {
         env.mock_all_auths();
         env.ledger().set_timestamp(NOW);
         let admin = Address::generate(&env);
@@ -142,18 +148,18 @@ impl World {
         world.price(10_000_000_000_000); // $0.10
         world
     }
-    fn price(&self, price: i128) {
+    pub fn price(&self, price: i128) {
         let now = self.env.ledger().timestamp();
         self.reflector.set(&price, &now);
         self.redstone
             .put(&((price / 1_000_000) as u128), &(now * 1000));
     }
-    fn later(&self, seconds: u64) {
+    pub fn later(&self, seconds: u64) {
         self.env
             .ledger()
             .set_timestamp(self.env.ledger().timestamp() + seconds);
     }
-    fn text(&self, s: &str) -> String {
+    pub fn text(&self, s: &str) -> String {
         String::from_str(&self.env, s)
     }
     fn panel(&self) -> Vec<Judge> {
@@ -167,7 +173,7 @@ impl World {
         v
     }
     /// $100.00 promised, 1,100 XLM locked (1,000 needed), two of three judges, a week to decide.
-    fn lock(&self) -> u64 {
+    pub fn lock(&self) -> u64 {
         self.clasp.lock(
             &self.sponsor,
             &self.text("Spring prizes"),
@@ -186,7 +192,7 @@ impl World {
             deadline: 0,
         }
     }
-    fn winners(&self) -> (Vec<NewEntry>, Address, Address) {
+    pub fn winners(&self) -> (Vec<NewEntry>, Address, Address) {
         let (a, b) = (Address::generate(&self.env), Address::generate(&self.env));
         (
             vec![
@@ -209,10 +215,10 @@ impl World {
         );
     }
     /// From here on nobody's permission is taken for granted.
-    fn strict(&self) {
+    pub fn strict(&self) {
         self.env.set_auths(&[]);
     }
-    fn held(&self) -> i128 {
+    pub fn held(&self) -> i128 {
         self.xlm.balance(&self.clasp.address)
     }
 }
@@ -383,8 +389,10 @@ fn a_signature_is_worth_nothing_anywhere_else() {
     );
     let twin = ClaspClient::new(
         &w.env,
-        &w.env
-            .register(Clasp, (w.purse.address.clone(), w.xlm.address.clone(), 101u64)),
+        &w.env.register(
+            Clasp,
+            (w.purse.address.clone(), w.xlm.address.clone(), 101u64),
+        ),
     );
     twin.lock(
         &w.sponsor,
@@ -710,7 +718,7 @@ fn ready_says_what_is_missing() {
     );
 }
 
-fn next_rand(state: u64) -> u64 {
+pub fn next_rand(state: u64) -> u64 {
     let mut x = state;
     x ^= x << 13;
     x ^= x >> 7;
