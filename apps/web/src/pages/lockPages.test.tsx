@@ -166,6 +166,16 @@ describe("a judging in secret, on its page", () => {
     expect(count(html, /class="btn primary"/g)).toBe(1);
     expect(plain(html)).toMatch(/There is nothing to choose.*Count and pay/);
   });
+  it("shows the judge who scored last what became of their scores, before the count", () => {
+    const g = globalThis as unknown as { localStorage?: unknown };
+    g.localStorage = { getItem: () => JSON.stringify([{ keyHex: `04${"3".repeat(128)}`, credentialId: "a" }]) };
+    try {
+      expect(plain(inSecret("xxx"))).toMatch(/Your sheet is in.*3 of 3 sheets are in.*Count and pay/);
+    } finally {
+      delete g.localStorage;
+    }
+    expect(plain(inSecret("xxx"))).not.toContain("Your sheet is in");
+  });
   it("tells the others what to do when a judge never scored", () => {
     const out = plain(inSecret("xx.", past));
     expect(out).toContain("Ngozi never scored");

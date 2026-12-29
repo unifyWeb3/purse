@@ -187,6 +187,8 @@ function Action({ lock, ballot, phase, mine, demo, sheets, onKept, reload }: { l
   if (phase === "ready")
     return (
       <div className="panel"><div className="panel-body stack" aria-live="polite">
+        {/* Whoever scores last lands here at once, and still has to see what became of their scores. */}
+        {mine && ballot.cast[mine.seat] ? <YourSheet lock={lock} ballot={ballot} mine={mine} demo={demo} sheet={sheets[mine.seat]} /> : null}
         <p><Chip tone="ok"><strong>{ballot.cast.filter(Boolean).length} of {lock.judges.length} sheets are in</strong></Chip></p>
         <p>Anyone can start the count. There is nothing to choose: <strong>the contract adds the sheets up and pays.</strong></p>
         <div><button type="button" className="btn primary" onClick={() => void count()} disabled={busy !== null}>{busy === "count" ? "Counting on testnet…" : "Count and pay"}</button></div>
