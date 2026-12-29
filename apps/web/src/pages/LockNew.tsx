@@ -8,7 +8,7 @@ import { isDeploymentReady } from "../deployment";
 import { useRate } from "../hooks/data";
 import { useWallet } from "../hooks/useWallet";
 import { useWalletFunds } from "../hooks/useWalletFunds";
-import { formatUsdCents, formatUtcDeadline, formatXlmRounded, parseUsdToCents, pluralize } from "../lib/format";
+import { formatUsdCents, formatUtcDeadline, formatXlmRounded, parseUsdToCents, pluralize, shortAddress } from "../lib/format";
 import type { JudgeIdentity } from "../lib/judgeCode";
 import {
   DEFAULT_DAYS, LONGEST_DAYS, MAX_EVENT_NAME_BYTES, MAX_JUDGES, decideByFor, eventNameProblem, forgetLock, lockBlocker, lockProblem, lockStroops, neededSignatures, parseDays, pendingLock, readJudgeLines, rememberLock,
@@ -223,7 +223,7 @@ export default function LockNewPage() {
                 <div><dt>Signatures needed</dt><dd>{judges.length === 0 ? <span className="muted">none yet</span> : `${needed} of ${judges.length}`}</dd></div>
                 <div><dt>Decide by</dt><dd>{deadline ?? <span className="muted">choose the days</span>}</dd></div>
                 {wallet.address === null ? null : <div><dt>Your wallet can spend</dt><dd>{funds?.state === "missing" ? "0 XLM" : funds?.state === "ready" ? `${formatXlmRounded(funds.spendable)} XLM` : <span className="muted">{funds?.state === "loading" ? "reading…" : "unavailable"}</span>}</dd></div>}
-                <div><dt>Wallet</dt><dd>{wallet.address === null ? <span className="muted">not connected</span> : <span className="mono">{wallet.address}</span>}</dd></div>
+                <div><dt>Wallet</dt><dd>{wallet.address === null ? <span className="muted">not connected</span> : <span className="mono" title={wallet.address}>{shortAddress(wallet.address)}</span>}</dd></div>
               </dl>
               <p>What isn't needed comes back to your wallet.</p>
 

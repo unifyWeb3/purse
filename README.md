@@ -12,13 +12,16 @@
 
 ### Prize money with **public proof.**
 
-Purse is for people who run hackathons, grants and bounties, and for the winners they pay. Prizes are promised in
-dollars and paid in XLM. **The payment itself reads two price oracles, refuses if they can't be trusted, and records
-the rate** in a receipt anyone can recompute. A winner without a wallet claims with a fingerprint.
+Purse is for people who run hackathons, grants and bounties, and for the judges and winners in them.
+It makes three things about prize money provable:
+
+**The money was there.** The sponsor locks it in public before the judging.<br>
+**The judges chose these winners.** It pays only the exact list they signed with their fingerprint.<br>
+**The rate was fair.** The payment reads two price sources itself, and refuses a bad one.
 
 Paid some other way? **[Paste any XLM payment](https://purse-lime.vercel.app/rate)**, on the main network too, and see which rate you got.
 
-**[ Live app ↗ ](https://purse-lime.vercel.app)** · **[ Watch the film, 91 seconds ↗ ](https://youtu.be/F-WEVk_smqs)** · **[ Which rate did you get? ↗ ](https://purse-lime.vercel.app/rate)** · **[ Try to cheat it ↗ ](https://purse-lime.vercel.app/proof)** · **[ An outside organizer's receipt ↗ ](https://purse-lime.vercel.app/r/1570)** · **[ Verify it yourself ↗ ](#verify-it-yourself)**
+**[ Take a seat on the jury ↗ ](https://purse-lime.vercel.app/lock)** · **[ Live app ↗ ](https://purse-lime.vercel.app)** · **[ Watch the film, 91 seconds ↗ ](https://youtu.be/F-WEVk_smqs)** · **[ Which rate did you get? ↗ ](https://purse-lime.vercel.app/rate)** · **[ Try to cheat it ↗ ](https://purse-lime.vercel.app/proof)** · **[ An outside organizer's receipt ↗ ](https://purse-lime.vercel.app/r/1570)** · **[ Verify it yourself ↗ ](#verify-it-yourself)**
 
 </div>
 
@@ -38,7 +41,11 @@ Paid some other way? **[Paste any XLM payment](https://purse-lime.vercel.app/rat
 
 ## For judges
 
-**Try it in 2 minutes.** No wallet, no login, no real money.
+**Be the judge, in one minute.** No wallet, no login, no real money. Open [Lock prizes](https://purse-lime.vercel.app/lock) and press **Take your seat**.
+$100.00 is locked on testnet with you as the third judge. Sign the winners with a real passkey, try to swap one for the
+sponsor and see the contract refuse, then press Pay. In a terminal: `npm run lock-demo`.
+
+**Then the payout, in two.**
 
 1. Open the [live app](https://purse-lime.vercel.app) and press **Try the demo**: four winners, $120.00, saved on testnet while you read.
 2. **Check.** One winner gave an exchange deposit address, so they are blocked before any money moves.
@@ -52,14 +59,18 @@ Paid some other way? **[Paste any XLM payment](https://purse-lime.vercel.app/rat
 | Criterion | Where to look |
 | --- | --- |
 | Working product | The two minutes above, or `npm run demo` for the same in a terminal. [Run 1570](https://purse-lime.vercel.app/r/1570) was paid by someone outside the project |
-| Innovation | `evaluate_rate` and `pay_run` in [`lib.rs`](contracts/purse/src/lib.rs): the rate is read, enforced and recorded inside the payment, and so is a refusal ([run 1002](https://purse-lime.vercel.app/r/1002)). [`/rate`](https://purse-lime.vercel.app/rate) works out the rate of payments Purse didn't make |
+| Innovation | [`contracts/clasp`](contracts/clasp/src/lib.rs): prize money that opens only for the list enough judges signed with passkeys, checked in the contract ([lock 6](https://purse-lime.vercel.app/lock/6)). `evaluate_rate` and `pay_run` in [`lib.rs`](contracts/purse/src/lib.rs): the rate is read, enforced and recorded inside the payment, and so is a refusal ([run 1002](https://purse-lime.vercel.app/r/1002)). [`/rate`](https://purse-lime.vercel.app/rate) works out the rate of payments Purse didn't make |
 | Market fit | [Five programmes](#why-it-exists) whose own rules describe this job, and [who has tried it](#tested-by-people). [`/rate`](https://purse-lime.vercel.app/rate) is useful today, with real money, to anyone paid in XLM: no organizer has to adopt anything |
 | Code quality | `npm run check`. [`authorization.ts`](packages/client/src/authorization.ts): what a wallet may sign. [`settle.ts`](apps/web/src/lib/settle.ts): what happens when the network doesn't answer. `test_money_adds_up_after_any_sequence_of_actions`: every stroop counted after random actions |
 
 ## Why it exists
 
-A hackathon promises "$400, paid in XLM". Someone picks a rate off a website, converts by hand, and hopes no winner
-pasted an exchange address that needs a memo. The payment doesn't say which rate was used.
+Winners ask the same questions everywhere. Is the money really there? Were these the winners the judges chose? Was the amount
+right? People wait [months for prizes](https://www.kaggle.com/discussions/accomplishments/756494), and platforms say they
+[never hold the money](https://help.devpost.com/article/307-how-hackathons-on-devpost-work), so they can't pay when an organizer doesn't.
+
+And when a prize is "$400, paid in XLM", someone picks a rate off a website, converts by hand, and hopes no winner pasted
+an exchange address that needs a memo. The payment doesn't say which rate was used.
 
 | Programme | Its own rules, read on 28 December 2026 |
 | --- | --- |
@@ -74,12 +85,13 @@ accept these two oracles first. This event's rules leave the choice of rate open
 
 ## What already exists
 
-Paying many people, claim links, receipts and price guards are not new. This is what we found, from each project's own
+Escrow, multisig, paying many people, claim links, receipts and price guards are not new. This is what we found, from each project's own
 pages, read on 28 December 2026:
 
 | Tool | What it does | What Purse does instead |
 | --- | --- | --- |
 | [Guard Orbit](https://github.com/willdinata/guard-orbit) | An agent wallet in this same event. Its vault blocks a USDC payment when Reflector and RedStone are old or 2% apart, and logs every attempt in a file | The same kind of guard, used to work out the amounts: dollars become XLM at the midpoint, for up to 20 winners at once. The refusal and the rate are stored on-chain |
+| [Trustless Work](https://github.com/Trustless-Work/trustlesswork-smart-contract-stellar) | Escrow on Stellar: money is held until a client approves a milestone | Judges need no wallet, only a fingerprint. They sign the exact winners and amounts, any stranger can trigger the payment, and the dollars become XLM at a rate the contract reads |
 | [PayLine](https://github.com/Ritapossible/PayLine) | Also in this event. Turns USDC into naira for a bank account (its bank side is a sandbox), with a rate guard and an on-chain receipt that shows its rate next to the Central Bank of Nigeria's | Prizes in XLM, for a list of winners. The rate is read from two sources Purse doesn't run, and `/rate` checks payments made without Purse |
 | [Stellar Disbursement Platform](https://github.com/stellar/stellar-disbursement-platform-backend) | Bulk payments for organizations that run its server and database, also to [passkey wallets through a link](https://developers.stellar.org/docs/platforms/stellar-disbursement-platform/admin-guide/embedded-wallets) | Nothing to host: the organizer's own wallet pays. Prizes are set in dollars, and the rate is part of the payment |
 | [Kleym](https://github.com/artisam-kleym/kleym) | USDC prizes through claim links, claimed with a wallet | Pays XLM at a proven dollar rate, and a winner needs no wallet |
@@ -88,11 +100,34 @@ pages, read on 28 December 2026:
 | [Podium](https://github.com/Investorquab/Podium) | Two of three signers approve, winners are paid to a bank, and the receipt shows a market rate beside the provider's | The contract that pays also reads the rate and refuses. Purse has no approvals and no bank payouts |
 | [Juicebox](https://github.com/Bananapus/nana-core-v6) | Project payouts on EVM chains, priced through a feed that refuses a stale price | Two feeds instead of one, on Stellar, for a list of winners, with a receipt per payment |
 
-**So what is new is the combination:** the contract that pays a list of prizes also sets the rate from two sources, says no
-when they are old or disagree, and stores everything needed to recompute each amount. And the question it answers, which rate was used, can be put to any payment
+**So what is new is the chain of proof:** the prize money is locked before the judging, it can go only to the list the judges signed
+with passkeys, and the payment sets its own rate from two sources and says no when they are old or disagree. We found nothing that
+joins the judges' decision to the money like this. And the question it answers, which rate was used, can be put to any payment
 on Stellar. Explorers show what was sent; we found none that says which rate a promise was paid at.
 
 ## How it works
+
+**Before the judging, with [`contracts/clasp`](contracts/clasp/src/lib.rs).** It is optional: a run can also be paid straight from a wallet.
+
+```
+  sponsor                 Clasp contract                                  judges
+  ───────                 ──────────────                                  ──────
+  lock $ in XLM     ──►   refuse if it is worth less than the promise
+                          keep it, whoever asks                  ◄──      sign the winners with a passkey
+  a changed list    ──►   refuse: nobody signed that one
+  anyone presses Pay ──►  enough signatures on this exact list?
+                            make and pay an ordinary Purse run   ──►      winners, and the receipt below
+                            the rest goes back to the sponsor
+  no decision in time     the money goes back to the sponsor
+```
+
+- **A signature fits one list only.** Each judge's passkey signs a hash of the names, amounts and addresses, this lock and this contract.
+  The contract checks the P-256 signature and that the device really asked for a fingerprint, face or screen lock.
+- **Nobody can stop it.** Once enough judges agree, anyone can trigger the payment. The sponsor then has to wait a week longer to
+  take unpaid money back, so they can't win a race. The contract has no admin and can't be changed.
+- **It uses Purse as it is.** Clasp is the organizer of the run, so the rate, the refusals and the receipt are the same as below.
+
+**The payment, with [`contracts/purse`](contracts/purse/src/lib.rs).**
 
 ```
   organizer               Purse contract (Soroban)                        winner
@@ -122,7 +157,7 @@ on Stellar. Explorers show what was sent; we found none that says which rate a p
 - **Tools that read, and can't pay.** `https://purse-lime.vercel.app/api/mcp` offers five read-only MCP tools. `prepare_run` returns a
   link; a person reviews the list and signs. ([details](https://purse-lime.vercel.app/llms.txt))
 
-**Built on Stellar:** a Soroban contract, Reflector and RedStone, the XLM asset contract with muxed addresses,
+**Built on Stellar:** two Soroban contracts, passkey signatures checked on-chain, Reflector and RedStone, the XLM asset contract with muxed addresses,
 passkey accounts through Smart Account Kit, fees sponsored by OpenZeppelin's relayer (when it is down or slow, our own server sends the same call), and SEP-7 pay links. Without the
 oracles there is no provable rate; without the passkey accounts, a winner without a wallet can't be paid.
 
@@ -182,6 +217,8 @@ Apart from the tests by people, these are our own runs. Runs below 1001 are on t
 
 ## Limits
 
+- **A lock can't prove the judging was fair,** or who holds a judge's passkey: the sponsor names the judges. It pays G and M addresses, not claim
+  links, up to 20 winners, and the whole promise or nothing. If XLM falls by more than the cushion, somebody has to add some first.
 - **Testnet only, with no outside audit,** so it can't pay a real prize yet. An admin key can change the oracle limits,
   which every receipt records; it can't move funds or change the code.
 - **Only this site blocks exchange addresses,** and only the 107 on a list dated 2026-12-21. This event accepts an exchange address
@@ -228,6 +265,7 @@ npm run demo     # one command: saves, checks and pays a real testnet run
 | --- | --- |
 | `npm run build && npm start` | The whole app at http://localhost:3000, with its own test organizer |
 | `npm run relayer-key` | Once, optional: a free key, so your copy uses the relayer first, as the live site does |
+| `npm run lock-demo` | Locks prize money, signs as two judges, tries a swapped winner, pays, on testnet. No key needed |
 | `npm run smoke` | Read-only checks of the live contract and every transaction above |
 | `npm run oracle-age` | How old RedStone's price got in the last week, against the contract's limit |
 | `npm run market-check` | Every recorded payment's rate, next to what XLM traded for in the same minutes |
@@ -241,9 +279,10 @@ To pay your own list, open [Pay winners](https://purse-lime.vercel.app/new). A s
 
 | Path | What is in it |
 | --- | --- |
-| `contracts/purse` | The Soroban contract and its tests |
+| `contracts/purse` | The contract that pays, and its tests |
+| `contracts/clasp` | The contract that keeps the money locked until the judges sign, and its tests |
 | `packages/client` | The typed client, and the check on what a wallet may sign |
-| `apps/web` | The React app and its three server routes |
+| `apps/web` | The React app and its four server routes |
 | `scripts` | Demo, smoke checks, deploy, recording, MCP over stdio |
 | `deployments/testnet.json` | Every ID and transaction, in one place |
 | `docs` | [How the screens work](docs/design.md), [how receipts last](docs/receipts.md) |

@@ -2,11 +2,12 @@
 
 > Purse pays prizes that were promised in US dollars in XLM on Stellar, and publishes a receipt that proves the rate. Stellar testnet only: no real money.
 
-For people who run hackathons, grants and bounties, and for the winners they pay. A contract reads two independent prices in the same transaction that pays, uses the midpoint, and pays nobody when a price is old or the two disagree. A winner without a wallet claims with a passkey.
+For people who run hackathons, grants and bounties, and for the winners they pay. Prize money can be locked in a contract before the judging, and then goes only to the exact list the judges signed. The paying contract reads two independent prices in the same transaction that pays, uses the midpoint, and pays nobody when a price is old or the two disagree. A winner without a wallet claims with a passkey.
 
 ## Pages
 
 - [Pay winners](https://purse-lime.vercel.app/new): list winners, check addresses, pay from your own wallet
+- [Lock prizes](https://purse-lime.vercel.app/lock): lock prize money before the judging; it pays only the winners list enough judges sign with their passkeys. Includes a demo where the visitor is a judge
 - [Receive](https://purse-lime.vercel.app/receive): open a claim link, see prizes arrive, ask for one with a link
 - [Address check](https://purse-lime.vercel.app/address): can this address safely receive a prize?
 - [Proof](https://purse-lime.vercel.app/proof): five ways to cheat Purse, two of them run live against the contract, and every recorded transaction

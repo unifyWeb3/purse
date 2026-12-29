@@ -27,7 +27,9 @@ jobs:
       - name: Cache Rust build
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: contracts/purse -> target
+          workspaces: |
+            contracts/purse -> target
+            contracts/clasp -> target
 
       - name: Install JS dependencies
         run: npm ci

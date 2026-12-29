@@ -251,7 +251,7 @@ function Facts({ lock }: { lock: Lock }) {
       <dl className="columns gap-top">
         <div><dt>Locked</dt><dd>{formatUtcDateTime(lock.lockedAt)} by <AccountLink address={lock.sponsor} /></dd></div>
         <div><dt>In it now</dt><dd>{formatXlmRounded(lock.held)} XLM{lock.state.kind === "locked" ? covers !== null ? `, ${covers}% of the promise at the rate right now` : "" : ""}</dd></div>
-        {lock.state.kind === "locked" ? <div><dt>The sponsor's money again</dt><dd>After {formatUtcDateTime(lock.decideBy)}, if nobody was paid. A week later if the judges have agreed by then.</dd></div> : null}
+        {lock.state.kind === "locked" ? <div><dt>When the sponsor can take it back</dt><dd>After {formatUtcDateTime(lock.decideBy)}, if nobody was paid. A week later if the judges have agreed by then.</dd></div> : null}
         <div><dt>Contract</dt><dd><ContractLink id={deployment.clasp.contractId} />. It has no admin.</dd></div>
       </dl>
       <p className="small muted gap-top">Test money on Stellar testnet. It proves the money was there, who signed and that only their list was paid. It can't prove the judging was fair, or who holds a passkey.</p>
