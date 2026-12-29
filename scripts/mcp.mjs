@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The same five read-only tools as /api/mcp, for an MCP client on this computer:  npm run mcp
+// The same seven tools as /api/mcp, for an MCP client on this computer:  npm run mcp
 // One JSON-RPC message per line on stdin, one answer per line on stdout. No keys, no .env.
 import net from "node:net";
 import readline from "node:readline";

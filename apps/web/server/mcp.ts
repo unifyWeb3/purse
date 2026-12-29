@@ -1,13 +1,18 @@
 /**
- * /api/mcp: five read-only tools for software that helps an organizer or a winner. It speaks the Model
+ * /api/mcp: seven tools for software that helps an organizer, a judge or a winner. It speaks the Model
  * Context Protocol over plain HTTP, one request at a time and with no session, in both of its forms:
  * revision 2026-07-28, where every request carries its version, and the older ones that begin with
  * `initialize`. (https://modelcontextprotocol.io/specification/2026-07-28)
  *
- * Nothing here holds a key, signs, sends or knows a claim link. `prepare_run` only writes a link: a
- * person opens it, looks at the list and signs with their own wallet.
+ * Six of them only read. Nothing here holds a key, signs or knows a claim link. `prepare_run` only
+ * writes a link: a person opens it, looks at the list and signs with their own wallet.
+ *
+ * `pay_lock` is the one that moves money, and it decides nothing. The judges have already signed the
+ * winners and amounts, the contract checks that, and anyone may make the call. A changed list has no
+ * signatures. So it is safe in the hands of software nobody trusts, and needs no spending limit.
  */
-import { PurseClient, type Run } from "@purse/client";
+import { PurseClient, type NewEntry, type Run } from "@purse/client";
+import { ClaspClient, freeAfter, type Lock, type Ready } from "@purse/client/clasp";
 import { deployedContractId, deployment } from "../src/deployment";
 import { addressText } from "../src/lib/addressReply";
 import { parseAddressInput } from "../src/lib/address";
@@ -15,6 +20,7 @@ import { parseRunIdParam } from "../src/lib/client";
 import { entryStatus, runStatus } from "../src/lib/entryView";
 import { formatRate, formatUsdCents, formatXlm, parseUsdToCents } from "../src/lib/format";
 import { limitsText } from "../src/lib/limits";
+import { listInFragment, listTotal, listToText } from "../src/lib/lockList";
 import { buildPrefillLink } from "../src/lib/prefill";
 import { checkDestination } from "../src/lib/readiness";
 import { describeRefusal } from "../src/lib/refusal";
@@ -28,7 +34,7 @@ const LEGACY = ["2025-11-25", "2025-06-18", "2025-03-26"];
 const MAX_BODY_BYTES = 64 * 1024;
 const SERVER = { name: "purse", title: "Purse", version: "1.0.0" };
 const INSTRUCTIONS =
-  "Purse pays prizes that were promised in US dollars in XLM on Stellar testnet, and publishes a receipt with the rate. These tools read and check; none of them pays, signs or needs a key. To pay, use prepare_run and give its link to the organizer, who reviews the list and signs in their own wallet. Never ask anyone for a secret key or a claim link.";
+  "Purse pays prizes that were promised in US dollars in XLM on Stellar testnet, and publishes a receipt with the rate. None of these tools signs or needs a key. To pay a list of winners, use prepare_run and give its link to the organizer, who reviews the list and signs in their own wallet. One tool moves money: pay_lock pays prizes that were locked before a judging, only to the exact winners enough judges signed. You can't choose or change who gets paid, so if it refuses, report that and don't edit the list. Never ask anyone for a secret key or a claim link.";
 /** A Stellar secret key anywhere in a request, including the one inside a claim link. */
 const SECRET = /(?<![A-Z2-7])S[A-Z2-7]{55}(?![A-Z2-7])/;
 
@@ -38,13 +44,23 @@ export interface McpWorld {
   getRunBytes: PurseClient["getRunBytes"];
   getRate: PurseClient["getRate"];
   check: typeof checkDestination;
+  getLock: (id: bigint) => Promise<Lock | null>;
+  /** The contract's own count of the signatures on this exact list. */
+  ready: (id: bigint, winners: NewEntry[]) => Promise<Ready>;
+  listHash: (id: bigint, winners: NewEntry[]) => string;
+  /** Asks /api/lock to deliver the payment, with that route's checks and limits. */
+  openLock: OpenLock;
   /** Where links point to, without a slash at the end. */
   site: string;
 }
 
-export function mcpWorld(site: string): McpWorld {
+export type OpenLock = (body: string) => Promise<Response>;
+
+export function mcpWorld(site: string, openLock: OpenLock = (body) => fetch(`${site}/api/lock`, { method: "POST", headers: { "content-type": "application/json" }, body })): McpWorld {
   const client = new PurseClient({ contractId: deployedContractId() ?? undefined });
-  return { getRun: (id) => client.getRun(id), getRunBytes: (id) => client.getRunBytes(id), getRate: () => client.getRate(), check: checkDestination, site };
+  const clasp = new ClaspClient();
+  const locks = { getLock: (id: bigint) => clasp.getLock(id), ready: (id: bigint, w: NewEntry[]) => clasp.ready(id, w), listHash: (id: bigint, w: NewEntry[]) => clasp.listHash(id, w), openLock };
+  return { ...locks, getRun: (id) => client.getRun(id), getRunBytes: (id) => client.getRunBytes(id), getRate: () => client.getRate(), check: checkDestination, site };
 }
 
 /** Something the caller can put right. Its message is shown as the tool's answer. */
@@ -56,6 +72,8 @@ interface Tool {
   title: string;
   description: string;
   inputSchema: object;
+  /** It sends a transaction. When its answer is lost, nobody may say that nothing happened. */
+  sends?: true;
   run: (args: Args, world: McpWorld) => Promise<{ text: string; data: Record<string, unknown> }>;
 }
 
@@ -76,6 +94,26 @@ function text(args: Args, name: string, max: number): string {
   if (value.length > max) throw new ToolError(`\`${name}\` is too long: at most ${max} characters.`);
   return value.trim();
 }
+
+const LOCK_INPUT = (description: string) => ({ type: "object", properties: { link: { type: "string", description } }, required: ["link"], additionalProperties: false });
+
+/** A lock's link, whole or only its path, or its number. The winners travel after `#w=`. */
+function lockLink(args: Args): { id: bigint; winners: NewEntry[] | null } {
+  const link = typeof args.link === "number" ? String(args.link) : text(args, "link", 9_000);
+  const m = link.match(/^(?:https?:\/\/[^/\s#]+)?\/lock\/([1-9]\d{0,17})(?:#(\S*))?$/) ?? link.match(/^([1-9]\d{0,17})$/);
+  if (!m) throw new ToolError("`link` must be a lock's link, like https://purse-lime.vercel.app/lock/6#w=…, or its number.");
+  const winners = m[2] ? listInFragment(m[2]) : null;
+  if (m[2]?.includes("w=") && !winners) throw new ToolError("The list of winners in this link can't be read. Copy the whole link again.");
+  return { id: BigInt(m[1]), winners };
+}
+
+async function loadLock(id: bigint, world: McpWorld): Promise<Lock> {
+  const lock = await world.getLock(id);
+  if (!lock) throw new ToolError(`There is no lock with the number ${id}.`);
+  return lock;
+}
+
+const winnerRows = (winners: NewEntry[]) => winners.map((w) => ({ label: w.label, usd: formatUsdCents(w.usdCents), goesTo: w.destination.kind === "claim" ? "claim link" : addressText(w.destination) }));
 
 export const TOOLS: Tool[] = [
   {
@@ -204,6 +242,72 @@ export const TOOLS: Tool[] = [
       };
     },
   },
+  {
+    name: "check_lock",
+    title: "Check locked prizes",
+    description: "Prize money that was locked before a judging: how much, who the judges are, who has signed, and whether the winners in the link can be paid now. Give the whole link, with the part after #, to check a list of winners.",
+    inputSchema: LOCK_INPUT("The lock's link, for example https://purse-lime.vercel.app/lock/6#w=…, or its number"),
+    run: async (args, world) => {
+      const { id, winners } = lockLink(args);
+      const lock = await loadLock(id, world);
+      const waiting = lock.state.kind === "locked";
+      const listHex = winners ? world.listHash(id, winners) : null;
+      const signed = lock.votes.filter((v) => v.listHex === listHex).length;
+      const right = winners !== null && listTotal(winners) === lock.promisedCents;
+      const canPay = waiting && right && signed >= lock.needed;
+      const usd = formatUsdCents(lock.promisedCents);
+      const data = {
+        lock: id.toString(),
+        name: lock.name,
+        status: lock.state.kind,
+        promisedUsd: usd,
+        heldXlm: formatXlm(lock.held),
+        sponsor: lock.sponsor,
+        signaturesNeeded: lock.needed,
+        judges: lock.judges.map((j, i) => { const vote = lock.votes.find((v) => v.judge === i); return { name: j.name, signed: vote ? (listHex === null ? "a list" : vote.listHex === listHex ? "this list" : "another list") : null, at: vote ? iso(vote.at) : null }; }),
+        winnersInLink: waiting && winners ? winnerRows(winners) : null,
+        signaturesOnThisList: listHex === null ? null : signed,
+        canPayNow: canPay,
+        sponsorCanTakeItBackAfter: waiting ? iso(freeAfter(lock)) : null,
+        receipt: lock.state.kind === "paid" ? `${world.site}/r/${lock.state.runId}` : null,
+      };
+      const said =
+        lock.state.kind === "paid" ? `Lock ${id} was paid: ${usd}. The receipt names the winners: ${data.receipt}`
+        : lock.state.kind === "returned" ? `Lock ${id} went back to its sponsor. Nobody was paid.`
+        : winners === null ? `${usd} is locked. ${lock.votes.length} of ${lock.judges.length} judges have signed a list, and ${lock.needed} must sign the same one. The number alone doesn't say who the winners are: ask for the link the judges signed from.`
+        : !right ? `This list adds up to ${formatUsdCents(listTotal(winners))}, and the lock pays ${usd} or nothing.`
+        : canPay ? `${signed} of ${lock.needed} needed signatures are on this exact list. Anyone can pay it now, with pay_lock.`
+        : `Only ${signed} of ${lock.needed} needed signatures are on this exact list, so the contract won't pay it.`;
+      return { text: said, data };
+    },
+  },
+  {
+    name: "pay_lock",
+    title: "Pay the winners the judges signed",
+    description: "Pay prize money that was locked before a judging. It pays only the exact winners, amounts and addresses in the link that enough judges signed; the contract checks their passkey signatures and refuses any other list. It needs no key and pays a lock once, so asking twice is harmless. Test money on Stellar testnet.",
+    inputSchema: LOCK_INPUT("The whole link the judges signed from, with the part after #"),
+    sends: true,
+    run: async (args, world) => {
+      const { id, winners } = lockLink(args);
+      const lock = await loadLock(id, world);
+      const paid = (runId: bigint | string, message: string, more: object = {}) => ({ text: `${message} ${world.site}/r/${runId}`, data: { lock: id.toString(), paid: true, run: String(runId), receipt: `${world.site}/r/${runId}`, ...more } });
+      if (lock.state.kind === "paid") return paid(lock.state.runId, `Lock ${id} was already paid, so nothing was sent. The receipt:`, { sentNow: false });
+      if (lock.state.kind === "returned") throw new ToolError(`Lock ${id} went back to its sponsor, so nobody can be paid from it.`);
+      if (!winners) throw new ToolError("This link has no list of winners in it. Use the whole link the judges signed from, with the part after #.");
+      if (listTotal(winners) !== lock.promisedCents) throw new ToolError(`Nothing was sent. This list adds up to ${formatUsdCents(listTotal(winners))}, and the lock pays ${formatUsdCents(lock.promisedCents)} or nothing.`);
+      const ready = await world.ready(id, winners);
+      if (ready.signed < ready.needed) throw new ToolError(`Nothing was sent. The contract counts ${ready.signed} of ${ready.needed} needed signatures on this exact list. If a name, an amount or an address was changed, no judge signed that list and nobody can make the contract pay it.`);
+      if (ready.stroops > ready.held) throw new ToolError(`Nothing was sent. The price of XLM fell, and the lock holds ${formatXlm(ready.held)} XLM where ${formatXlm(ready.stroops)} are needed. Anyone can add some.`);
+      const response = await world.openLock(JSON.stringify({ action: "open", id: id.toString(), winners: listToText(winners) })).catch(() => null);
+      const answer = (await response?.json().catch(() => null)) as { paid?: boolean; runId?: string; txHash?: string; error?: string } | null | undefined;
+      if (response?.ok && answer?.runId && answer.paid) return paid(answer.runId, `Paid ${formatUsdCents(lock.promisedCents)} to ${winners.length} winners. The receipt:`, { sentNow: true, transaction: answer.txHash, winners: winnerRows(winners) });
+      if (response?.ok && answer?.runId) throw new ToolError(`Nobody was paid: the contract didn't trust the price just now. Its reason is on record at ${world.site}/r/${answer.runId}. The money is still locked and the signatures still count, so try again later.`);
+      if (answer?.error === "contract_refused") throw new ToolError("The contract refused it. Nothing was sent.");
+      if (answer?.error === "not_locked") throw new ToolError("Somebody else was faster. Ask check_lock for the receipt.");
+      if (response?.status === 429 || response?.status === 503) throw new ToolError("Nothing was sent: too many requests just now. Try again in a few minutes.");
+      throw new ToolError(MAYBE_SENT);
+    },
+  },
 ];
 
 // ---------------------------------------------------------------------------
@@ -217,12 +321,15 @@ interface Reply {
   body: object | null;
 }
 const fail = (http: number, id: Id, code: number, message: string, data?: object): Reply => ({ http, body: { jsonrpc: "2.0", id, error: { code, message, ...(data ? { data } : {}) } } });
-const listed = TOOLS.map(({ name, title, description, inputSchema }) => ({ name, title, description, inputSchema, annotations: { title, readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: name !== "prepare_run" } }));
+const listed = TOOLS.map(({ name, title, description, inputSchema, sends }) => ({ name, title, description, inputSchema, annotations: { title, readOnlyHint: !sends, destructiveHint: false, idempotentHint: true, openWorldHint: name !== "prepare_run" } }));
 
 const TOOL_TIMEOUT_MS = 25_000;
-async function inTime<T>(work: Promise<T>): Promise<T> {
+/** A payment waits its turn and then for the ledger. The host stops us at 60 seconds. */
+const SEND_TIMEOUT_MS = 55_000;
+const MAYBE_SENT = "The answer got lost. The payment may still go through. Ask check_lock in a minute. The contract pays a lock only once, so trying again can't pay twice.";
+async function inTime<T>(work: Promise<T>, sends?: true): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  return Promise.race([work, new Promise<never>((_, no) => (timer = setTimeout(() => no(new ToolError("Stellar testnet took too long to answer. Try again.")), TOOL_TIMEOUT_MS)))]).finally(() => clearTimeout(timer));
+  return Promise.race([work, new Promise<never>((_, no) => (timer = setTimeout(() => no(new ToolError(sends ? MAYBE_SENT : "Stellar testnet took too long to answer. Try again.")), sends ? SEND_TIMEOUT_MS : TOOL_TIMEOUT_MS)))]).finally(() => clearTimeout(timer));
 }
 
 async function callTool(params: Args, world: McpWorld): Promise<object | null> {
@@ -236,12 +343,12 @@ async function callTool(params: Args, world: McpWorld): Promise<object | null> {
   const unknown = Object.keys(args).filter((key) => !known.includes(key));
   if (unknown.length > 0) return answer(true, `Unknown input: ${unknown.map((k) => k.slice(0, 40)).join(", ")}. This tool takes: ${known.join(", ") || "nothing"}.`);
   try {
-    const { text: message, data } = await inTime(tool.run(args, world));
+    const { text: message, data } = await inTime(tool.run(args, world), tool.sends);
     return answer(false, message, data);
   } catch (e) {
     if (e instanceof ToolError) return answer(true, e.message);
     console.error(`[mcp] ${tool.name} failed: ${e instanceof Error ? e.name : "unknown"}`);
-    return answer(true, "Stellar testnet didn't answer. Nothing was changed. Try again.");
+    return answer(true, tool.sends ? MAYBE_SENT : "Stellar testnet didn't answer. Nothing was changed. Try again.");
   }
 }
 

@@ -1,8 +1,10 @@
 import { Keypair } from "@stellar/stellar-sdk";
 import { describe, expect, it, vi } from "vitest";
-import type { RateQuote, Run } from "@purse/client";
+import type { NewEntry, RateQuote, Run } from "@purse/client";
+import { ClaspClient, type Lock } from "@purse/client/clasp";
 import recorded from "../src/lib/fixtures/run1001.json";
 import { deployment } from "../src/deployment";
+import { lockPath } from "../src/lib/lockList";
 import type { CheckResult } from "../src/lib/readiness";
 import { parsePrefill } from "../src/lib/prefill";
 import { parseWinnerList } from "../src/lib/winnerList";
@@ -13,11 +15,29 @@ const run1001 = JSON.parse(JSON.stringify(recorded), (_, v: unknown) => (typeof 
 const SITE = "https://purse.example";
 const G = deployment.sampleWinners!.walletA;
 const ready: CheckResult = { status: "ready", code: "wallet_exists", headline: "Ready", detail: "Account exists on testnet and can receive XLM." };
+const W = deployment.sampleWinners!.walletB;
+const wallet = (label: string, usdCents: bigint, address: string): NewEntry => ({ label, usdCents, destination: { kind: "wallet", address } });
+const winners = [wallet("Ada O.", 7_000n, G), wallet("Bo", 3_000n, W)];
+const clasp = new ClaspClient();
+const signedList = clasp.listHash(7n, winners);
+/** Lock 7: $100.00, two of three judges needed, two have signed `winners`. */
+const lock7: Lock = {
+  id: 7n, sponsor: W, name: "Spring prizes", promisedCents: 10_000n, held: 10_000_000_000n, needed: 2, lockedAt: 1_798_500_000, decideBy: 1_799_000_000, state: { kind: "locked" },
+  judges: ["Ife", "Bayo", "Ngozi"].map((name, i) => ({ name, keyHex: `04${String(i).repeat(128)}` })),
+  votes: [{ judge: 0, listHex: signedList, turn: 1, at: 1_798_600_000 }, { judge: 2, listHex: signedList, turn: 1, at: 1_798_600_100 }],
+};
+const lockWorld = (lock: Lock = lock7) => ({
+  getLock: vi.fn(async (id: bigint) => (id === lock.id ? lock : null)),
+  listHash: (id: bigint, w: NewEntry[]) => clasp.listHash(id, w),
+  ready: vi.fn(async (id: bigint, w: NewEntry[]) => { const listHex = clasp.listHash(id, w); return { listHex, signed: lock.votes.filter((v) => v.listHex === listHex).length, needed: lock.needed, cents: 10_000n, stroops: 9_000_000_000n, held: lock.held, freeAfter: 0 }; }),
+  openLock: vi.fn(async (_body: string) => new Response(JSON.stringify({ paid: true, runId: "1709", txHash: "ab".repeat(32) }))),
+});
 const world = (over: Partial<McpWorld> = {}): McpWorld => ({
   getRun: vi.fn(async (id: bigint) => (id === 1001n ? run1001 : null)),
   getRunBytes: vi.fn(async () => 2_000),
   getRate: vi.fn(async (): Promise<RateQuote> => ({ status: "fresh", proof: run1001.receipts[0].rate })),
   check: vi.fn(async () => ready),
+  ...lockWorld(),
   site: SITE,
   ...over,
 });
@@ -27,13 +47,13 @@ const ask = async (method: string, params: object = {}, w = world()) => (await a
 const call = async (name: string, args: object = {}, w = world()) => (await ask("tools/call", { name, arguments: args }, w)).body.result!;
 
 describe("the tools", () => {
-  it("are five, all read-only, and none takes a key or a claim link", async () => {
+  it("are seven, only pay_lock sends anything, and none takes a key or a claim link", async () => {
     const { tools } = (await ask("tools/list")).body.result as unknown as { tools: { name: string; annotations: object; inputSchema: { properties: object; additionalProperties: boolean } }[] };
-    expect(tools.map((t) => t.name)).toEqual(["check_address", "get_live_rate", "get_receipt", "verify_receipt", "prepare_run"]);
+    expect(tools.map((t) => t.name)).toEqual(["check_address", "get_live_rate", "get_receipt", "verify_receipt", "prepare_run", "check_lock", "pay_lock"]);
     for (const t of tools) {
-      expect(t.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
+      expect(t.annotations).toMatchObject({ readOnlyHint: t.name !== "pay_lock", destructiveHint: false, idempotentHint: true });
       expect(t.inputSchema.additionalProperties).toBe(false);
-      expect(Object.keys(t.inputSchema.properties).join()).not.toMatch(/secret|key|sign|link/i);
+      expect(Object.keys(t.inputSchema.properties).join()).not.toMatch(/secret|key|sign|claim/i);
     }
   });
 
@@ -150,7 +170,7 @@ describe("the protocol", () => {
     expect((await hello("2024-01-01")).body.result.protocolVersion).toBe("2025-11-25");
     expect(await post({ jsonrpc: "2.0", method: "notifications/initialized" })).toMatchObject({ status: 202, body: null });
     expect((await post({ jsonrpc: "2.0", id: 1, method: "ping" })).body.result).toEqual({});
-    expect((await post({ jsonrpc: "2.0", id: 2, method: "tools/list" }, { "mcp-protocol-version": "2025-06-18" })).body.result.tools).toHaveLength(5);
+    expect((await post({ jsonrpc: "2.0", id: 2, method: "tools/list" }, { "mcp-protocol-version": "2025-06-18" })).body.result.tools).toHaveLength(7);
   });
 
   it("turns down what isn't one request", async () => {
@@ -168,5 +188,61 @@ describe("the protocol", () => {
     const two = createRateLimiter({ limit: 2, windowMs: 60_000 });
     const from = { "x-forwarded-for": "9.9.9.9" };
     expect([(await post(ping, from, two)).status, (await post(ping, from, two)).status, (await post(ping, from, two)).status]).toEqual([200, 200, 429]);
+  });
+});
+
+describe("an agent that pays locked prizes", () => {
+  const link = `${SITE}${lockPath(7n, winners)}`;
+  const nothingSent = (w: McpWorld) => expect(w.openLock).not.toHaveBeenCalled();
+
+  it("sees who has signed what", async () => {
+    expect((await call("check_lock", { link })).structuredContent).toMatchObject({ lock: "7", status: "locked", promisedUsd: "$100.00", canPayNow: true, signaturesOnThisList: 2, winnersInLink: [{ label: "Ada O.", usd: "$70.00", goesTo: G }, { label: "Bo" }], judges: [{ name: "Ife", signed: "this list" }, { name: "Bayo", signed: null }, { name: "Ngozi", signed: "this list" }] });
+    const byNumber = await call("check_lock", { link: "7" });
+    expect(byNumber.structuredContent).toMatchObject({ canPayNow: false, winnersInLink: null, signaturesOnThisList: null });
+    expect(byNumber.content[0].text).toMatch(/ask for the link/);
+  });
+
+  it("pays exactly the list in the link, once", async () => {
+    const w = world();
+    const r = await call("pay_lock", { link }, w);
+    expect(r).toMatchObject({ isError: false, structuredContent: { paid: true, sentNow: true, run: "1709", receipt: `${SITE}/r/1709` } });
+    expect(JSON.parse(vi.mocked(w.openLock).mock.calls[0][0])).toEqual({ action: "open", id: "7", winners: link.split("#w=")[1] });
+    const again = world(lockWorld({ ...lock7, state: { kind: "paid", runId: 1709n } }));
+    expect(await call("pay_lock", { link }, again)).toMatchObject({ isError: false, structuredContent: { paid: true, sentNow: false, run: "1709" } });
+    nothingSent(again);
+  });
+
+  // What a manipulated agent would try: keep the link, swap the money's destination or the amounts.
+  it.each([
+    ["another address", [wallet("Ada O.", 7_000n, W), winners[1]]],
+    ["other amounts", [wallet("Ada O.", 6_000n, G), wallet("Bo", 4_000n, W)]],
+    ["another name", [wallet("Ada 0.", 7_000n, G), winners[1]]],
+  ])("can't pay a list with %s", async (_what, changed) => {
+    const w = world();
+    const r = await call("pay_lock", { link: `${SITE}${lockPath(7n, changed)}` }, w);
+    expect(r.isError).toBe(true);
+    expect(r.content[0].text).toMatch(/counts 0 of 2 needed signatures/);
+    nothingSent(w);
+    expect((await call("check_lock", { link: `${SITE}${lockPath(7n, changed)}` })).structuredContent).toMatchObject({ canPayNow: false, signaturesOnThisList: 0 });
+  });
+
+  it("is told what is wrong with a link instead of guessing", async () => {
+    const says = async (l: unknown, w = world()) => { const r = await call("pay_lock", { link: l }, w); expect(r.isError).toBe(true); nothingSent(w); return r.content[0].text; };
+    expect(await says("7")).toMatch(/no list of winners/);
+    expect(await says("https://purse.example/r/7")).toMatch(/must be a lock's link/);
+    expect(await says(`${SITE}/lock/7#w=broken`)).toMatch(/can't be read/);
+    expect(await says(`${SITE}${lockPath(8n, winners)}`)).toMatch(/no lock with the number 8/);
+    expect(await says(`${SITE}${lockPath(7n, [winners[0]])}`)).toMatch(/adds up to \$70\.00, and the lock pays \$100\.00 or nothing/);
+    expect(await says(link, world(lockWorld({ ...lock7, state: { kind: "returned" } })))).toMatch(/went back to its sponsor/);
+    expect(await says(link, world(lockWorld({ ...lock7, held: 1n })))).toMatch(/price of XLM fell/);
+  });
+
+  it("never calls a payment failed when its answer is lost", async () => {
+    const lost = async (openLock: McpWorld["openLock"]) => (await call("pay_lock", { link }, world({ openLock }))).content[0].text;
+    expect(await lost(async () => new Response(JSON.stringify({ error: "upstream_error" }), { status: 502 }))).toMatch(/may still go through/);
+    expect(await lost(async () => Promise.reject(new Error("socket")))).toMatch(/may still go through/);
+    expect(await lost(async () => new Response("<html>", { status: 504 }))).toMatch(/may still go through/);
+    expect(await lost(async () => new Response(JSON.stringify({ paid: false, runId: "1710" })))).toMatch(/didn't trust the price.*\/r\/1710/);
+    expect(await lost(async () => new Response(JSON.stringify({ error: "rate_limited" }), { status: 429 }))).toMatch(/Nothing was sent/);
   });
 });
