@@ -349,6 +349,13 @@ fn a_judge_cant_give_more_than_the_highest_score() {
         assert!(!r.w.clasp.check_sheet(&r.id, &0, &sheet));
         assert!(!r.try_cast(0, &sheet, 0));
     }
+    // A secret that isn't the one behind the judge's key: the masks wouldn't cancel, and nobody
+    // could ever count.
+    let own = r.voters[0].x.clone();
+    r.voters[0].x[1] = own[0].clone();
+    let sheet = r.sheet(0, &[10, 0]);
+    assert!(!r.try_cast(0, &sheet, 0));
+    r.voters[0].x = own;
     r.cast(0, &[10, 0]);
 }
 
