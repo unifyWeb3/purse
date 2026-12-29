@@ -1,16 +1,18 @@
-import { useState } from "react";
+import { useReducer, useState } from "react";
 import { BackLink, CopyButton, Notice, useTitle } from "../components/ui";
 import { canBeJudge, judgesOnThisDevice, makeJudgeKey, type DeviceJudge } from "../lib/judge";
-import { encodeJudgeCode, judgeNameProblem, judgePasskeyProblem, MAX_JUDGE_NAME_BYTES } from "../lib/judgeCode";
+import { encodeJudgeCode, judgeNameProblem, judgePasskeyProblem, keyMark, MAX_JUDGE_NAME_BYTES, parseJudgeCode, passkeyChoice, type PasskeyChoice } from "../lib/judgeCode";
 
 /** What this page shows once a code exists. Pure, so it can be drawn without a passkey. */
 export function JudgeCodeResult({ code, name, again }: { code: string; name: string; again: boolean }) {
+  const parsed = parseJudgeCode(code);
   return (
     <section className="panel" aria-labelledby="code-h">
       <div className="panel-body stack">
         <h2 id="code-h">Your judge code{again ? " (the passkey you made before)" : ""}</h2>
         <p className="mono" aria-label={`Judge code for ${name}`}>{code}</p>
         <div className="row"><CopyButton text={code} label="Copy code" small={false} /></div>
+        {parsed.ok ? <p>Your mark: <span className="mono">{keyMark(parsed.judge.keyHex)}</span>. Ask the organizer whether they see the same mark next to your name.</p> : null}
         <p>Send this code to the organizer. They add it to the lock, and you will be shown as &ldquo;{name}&rdquo; in public.</p>
         <p className="muted">The passkey stays on this device and never leaves it, so use this same browser and device when it is time to sign. The code holds only the public half, so it is safe to send in a chat.</p>
       </div>
@@ -25,9 +27,8 @@ export default function JudgeCodePage() {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [made, setMade] = useState<{ code: string; name: string; again: boolean } | null>(null);
-  // The newest passkey made on this device. Read once: making another changes the list.
-  const [older] = useState<DeviceJudge | null>(() => judgesOnThisDevice()[0] ?? null);
-  const [fresh, setFresh] = useState(false);
+  // The passkey the next code will use: the newest on this device, including one made just now.
+  const [{ older, fresh }, choose] = useReducer(passkeyChoice<DeviceJudge>, null, (): PasskeyChoice<DeviceJudge> => ({ older: judgesOnThisDevice()[0] ?? null, fresh: false }));
   const supported = canBeJudge();
   const reuse = older !== null && !fresh;
 
@@ -47,7 +48,7 @@ export default function JudgeCodePage() {
     makeJudgeKey(trimmed).then(
       (judge) => {
         setMade({ code: encodeJudgeCode({ name: trimmed, keyHex: judge.keyHex }), name: trimmed, again: false });
-        setFresh(false);
+        choose({ type: "made", judge });
       },
       (e) => setProblem(judgePasskeyProblem(e)),
     ).finally(() => setBusy(false));
@@ -77,9 +78,9 @@ export default function JudgeCodePage() {
             <span id="judge-name-help" className={shown && nameProblem ? "err" : "hint"}>{shown && nameProblem ? nameProblem : `A nickname is fine. Up to ${MAX_JUDGE_NAME_BYTES} bytes. Everyone who opens the lock sees it.`}</span>
           </div>
           {reuse ? (
-            <p className="muted">This device already has a judge passkey. It will be used again, so you don't need a second one. <button type="button" className="btn link" onClick={() => setFresh(true)} disabled={busy}>Make a new passkey instead</button></p>
+            <p className="muted">This device already has a judge passkey. The one with the mark <span className="mono">{keyMark(older.keyHex)}</span> will be used again, so you don't need a second one. <button type="button" className="btn link" onClick={() => { choose({ type: "new" }); setMade(null); }} disabled={busy}>Make a new passkey instead</button></p>
           ) : older ? (
-            <p className="muted">A new passkey will be made. <button type="button" className="btn link" onClick={() => setFresh(false)} disabled={busy}>Use the one from before</button></p>
+            <p className="muted">A new passkey will be made. <button type="button" className="btn link" onClick={() => { choose({ type: "old" }); setMade(null); }} disabled={busy}>Use the one from before</button></p>
           ) : null}
           <div className="row">
             <button type="submit" className="btn primary" disabled={reason !== null}>{busy ? "Making…" : "Make my judge code"}</button>

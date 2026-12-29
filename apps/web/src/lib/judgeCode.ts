@@ -15,6 +15,20 @@ export interface JudgeIdentity {
   keyHex: string;
 }
 
+/** A key told apart by its first bytes, so a judge and the organizer can compare what they see. */
+export const keyMark = (keyHex: string): string => keyHex.slice(2, 10);
+
+/** Which passkey the next code will use: `older`, unless there is none or a new one was asked for. */
+export interface PasskeyChoice<K> {
+  older: K | null;
+  fresh: boolean;
+}
+
+export function passkeyChoice<K>(state: PasskeyChoice<K>, action: { type: "new" } | { type: "old" } | { type: "made"; judge: K }): PasskeyChoice<K> {
+  if (action.type === "made") return { older: action.judge, fresh: false };
+  return { ...state, fresh: action.type === "new" };
+}
+
 export type ParsedJudgeCode = { ok: true; judge: JudgeIdentity } | { ok: false; error: string };
 
 const utf8Bytes = (s: string): number => new TextEncoder().encode(s).length;

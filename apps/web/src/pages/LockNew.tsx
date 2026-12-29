@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ClaspClient } from "@purse/client/clasp";
-import { BackLink, Notice, Settle, useTitle } from "../components/ui";
+import { BackLink, Notice, Settle, TxLink, useTitle } from "../components/ui";
 import { GetTestXlm } from "../components/GetTestXlm";
 import { NotLive } from "../components/Layout";
 import { isDeploymentReady } from "../deployment";
@@ -9,17 +9,14 @@ import { useRate } from "../hooks/data";
 import { useWallet } from "../hooks/useWallet";
 import { useWalletFunds } from "../hooks/useWalletFunds";
 import { formatUsdCents, formatUtcDeadline, formatXlmRounded, parseUsdToCents, pluralize, shortAddress } from "../lib/format";
-import type { JudgeIdentity } from "../lib/judgeCode";
+import { keyMark, type JudgeIdentity } from "../lib/judgeCode";
 import {
-  DEFAULT_DAYS, LONGEST_DAYS, MAX_EVENT_NAME_BYTES, MAX_JUDGES, decideByFor, eventNameProblem, forgetLock, lockBlocker, lockProblem, lockStroops, neededSignatures, parseDays, pendingLock, readJudgeLines, rememberLock,
+  DEFAULT_DAYS, LONGEST_DAYS, MAX_EVENT_NAME_BYTES, MAX_JUDGES, decideByFor, eventNameProblem, forgetLock, lockBlocker, lockEnd, lockProblem, lockStroops, neededSignatures, parseDays, pendingLock, readJudgeLines, rememberLock, sendUnlessPending,
   type JudgeLineProblem,
 } from "../lib/lockForm";
 import type { SignedTx } from "../lib/pending";
 import { settle } from "../lib/settle";
 import { createWalletSigner } from "../lib/wallet";
-
-/** A key told apart by its first bytes, so two judges with the same name can't be mixed up. */
-const keyMark = (judge: JudgeIdentity) => judge.keyHex.slice(2, 10);
 
 export default function LockNewPage() {
   useTitle("Lock prizes before the judging");
@@ -41,6 +38,8 @@ export default function LockNewPage() {
   const [signed, setSigned] = useState(false);
   // A lock the wallet signed and nobody has said how it ended. It may still go through.
   const [unknown, setUnknown] = useState(false);
+  // The transaction of a lock that went through without saying its number.
+  const [maybeLocked, setMaybeLocked] = useState<string | null>(null);
   const [problem, setProblem] = useState<{ message: string; topUp?: boolean } | null>(null);
   const gone = useRef(false);
   useEffect(() => {
@@ -56,7 +55,7 @@ export default function LockNewPage() {
   const cents = amount.ok ? amount.cents : null;
   const stroops = cents !== null && median !== null ? lockStroops(cents, median) : null;
   const spendable = funds?.state === "ready" ? funds.spendable : funds?.state === "missing" ? 0n : null;
-  const reason = lockBlocker({ working, unknown, nameProblem, cents, judges: judges.length, daysOk: days.ok, hasPrice: median !== null, hasWallet: wallet.address !== null, spendable, stroops });
+  const reason = lockBlocker({ working, unknown, maybeLocked: maybeLocked !== null, nameProblem, cents, judges: judges.length, daysOk: days.ok, hasPrice: median !== null, hasWallet: wallet.address !== null, spendable, stroops });
   const usdProblem = usd.trim() === "" ? "Enter the prizes in total, in dollars" : amount.ok ? null : amount.error;
 
   function addJudges() {
@@ -80,10 +79,15 @@ export default function LockNewPage() {
     setUnknown(true);
     const end = await settle(tx, { stop: () => gone.current });
     if (end.status === "stopped") return;
+    const outcome = lockEnd(end);
+    // Kept in storage, so that a reload doesn't offer to lock again either.
+    if (outcome.kind === "maybe") return setMaybeLocked(tx.hash);
     forgetLock(tx.hash);
-    if (end.status === "success" && typeof end.value === "bigint") return navigate(`/lock/${end.value}`);
+    if (outcome.kind === "open") return navigate(`/lock/${outcome.id}`);
+    const next = pendingLock();
+    if (next) return follow(next);
     setUnknown(false);
-    setProblem({ message: end.status === "forgotten" ? "A lock signed earlier in this browser can't be looked up any more. If you know its number, open the lock page for it before you lock again." : "The network didn't accept this lock, so no money moved. You can lock again." });
+    setProblem({ message: outcome.message });
   }
 
   // A lock signed before a reload, or in another tab, is waited for first.
@@ -104,22 +108,24 @@ export default function LockNewPage() {
     try {
       const sponsor = wallet.address ?? (await wallet.connect());
       if (!sponsor) return setProblem({ message: "Connect a wallet to lock the prizes. It signs and pays the network fee." });
-      const signer = await createWalletSigner(sponsor, (tx) => {
-        sent.tx = tx;
-        rememberLock(tx);
-        setSigned(true);
+      await sendUnlessPending(follow, async () => {
+        const signer = await createWalletSigner(sponsor, (tx) => {
+          sent.tx = tx;
+          rememberLock(tx);
+          setSigned(true);
+        });
+        const { id } = await new ClaspClient({ signTransaction: signer, publicKey: sponsor }).lock({
+          sponsor,
+          name: name.trim(),
+          promisedCents: cents,
+          judges: judges.map((j) => ({ name: j.name, keyHex: j.keyHex })),
+          needed,
+          decideBy: decideByFor(days.days, Math.floor(Date.now() / 1000)),
+          stroops,
+        });
+        forgetLock(sent.tx?.hash ?? "");
+        navigate(`/lock/${id}`);
       });
-      const { id } = await new ClaspClient({ signTransaction: signer, publicKey: sponsor }).lock({
-        sponsor,
-        name: name.trim(),
-        promisedCents: cents,
-        judges: judges.map((j) => ({ name: j.name, keyHex: j.keyHex })),
-        needed,
-        decideBy: decideByFor(days.days, Math.floor(Date.now() / 1000)),
-        stroops,
-      });
-      forgetLock(sent.tx?.hash ?? "");
-      navigate(`/lock/${id}`);
     } catch (e) {
       const end = lockProblem(e, sent.tx !== null);
       if (end.kind === "unknown" && sent.tx) {
@@ -166,11 +172,12 @@ export default function LockNewPage() {
             <div className="panel-body rule stack">
               <h2>Judges</h2>
               <p className="muted">Each judge makes a code at <Link to="/judge">/judge</Link> and sends it to you. Paste the codes here, one on each line.</p>
+              <p>Check each mark with the judge in a call or in person.</p>
               {judges.length > 0 ? (
                 <ul className="plain stack" aria-label="Judges">
                   {judges.map((j) => (
                     <li key={j.keyHex} className="row between">
-                      <span><strong>{j.name}</strong> <span className="muted small">passkey {keyMark(j)}…</span></span>
+                      <span><strong>{j.name}</strong> <span className="muted small">passkey {keyMark(j.keyHex)}…</span></span>
                       <button type="button" className="btn small" aria-label={`Remove ${j.name}`} onClick={() => removeJudge(j.keyHex)}>Remove</button>
                     </li>
                   ))}
@@ -236,7 +243,11 @@ export default function LockNewPage() {
               ) : null}
               {wallet.error ? <p className="err" role="alert">{wallet.error}</p> : null}
 
-              {unknown ? (
+              {maybeLocked !== null ? (
+                <Notice tone="warn" title="Your money may be locked">
+                  The network says your transaction went through, but no lock number came back. Don't lock again. <TxLink hash={maybeLocked} label="See the transaction ↗" />
+                </Notice>
+              ) : unknown ? (
                 <Notice tone="warn" title="Not confirmed yet">
                   Your wallet signed the lock, but the network hasn't said yet whether it went through. It may still go through, so don't lock again. This page keeps checking, and takes you to the lock when it is confirmed.
                 </Notice>

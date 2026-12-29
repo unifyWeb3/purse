@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { encodeJudgeCode, judgeNameProblem, judgePasskeyProblem, parseJudgeCode } from "./judgeCode";
+import { encodeJudgeCode, judgeNameProblem, passkeyChoice, judgePasskeyProblem, parseJudgeCode } from "./judgeCode";
 
 const KEY = `04${"ab".repeat(64)}`;
 const b64 = (bytes: Uint8Array | Buffer) => Buffer.from(bytes).toString("base64url");
@@ -77,6 +77,18 @@ describe("judge codes", () => {
     expect(() => encodeJudgeCode({ name: "", keyHex: KEY })).toThrow();
     expect(() => encodeJudgeCode({ name: "a".repeat(65), keyHex: KEY })).toThrow();
     expect(() => encodeJudgeCode({ name: "Ife", keyHex: "04ab" })).toThrow();
+  });
+});
+
+describe("which passkey will be used", () => {
+  const old = { keyHex: KEY, credentialId: "old" };
+  const next = { keyHex: `04${"cd".repeat(64)}`, credentialId: "new" };
+  it("is the newest one after it was made, also after changing one's mind", () => {
+    let s = passkeyChoice({ older: old, fresh: false }, { type: "new" });
+    s = passkeyChoice(s, { type: "old" });
+    expect(s).toEqual({ older: old, fresh: false });
+    s = passkeyChoice(passkeyChoice(s, { type: "new" }), { type: "made", judge: next });
+    expect(s).toEqual({ older: next, fresh: false });
   });
 });
 
