@@ -41,6 +41,8 @@ const aBallot = (over: Partial<Ballot> = {}): Ballot => ({
   keysHex: ["11", "22", "33"].map((x) => x.repeat(8 * 64)),
   cast: [false, false, false],
   covered: [false, false, false],
+  leftOut: [false, false, false],
+  leftOutAt: null,
   ...over,
 });
 
@@ -60,6 +62,7 @@ function fakeOps(lock: Lock | null = aLock(), over: Partial<LockOps> = {}) {
     castDemo: vi.fn(async () => ({ txHash: "h-demo" })),
     cast: vi.fn(async () => ({ txHash: "h-cast" })),
     cover: vi.fn(async () => ({ txHash: "h-cover" })),
+    leaveOut: vi.fn(async () => ({ txHash: "h-left" })),
     count: vi.fn(async () => ({ paid: true, runId: 88n, txHash: "h-count" })),
     ...over,
   };
@@ -394,6 +397,16 @@ describe("/api/lock for a judging in secret", () => {
     const early = fakeOps(aLock(), { count: async () => { throw new Error("HostError: not every judge has scored"); } });
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     expect(await errorOf(await call({ action: "count", id: "5" }, early))).toBe("contract_refused");
+  });
+
+  it("has silent judges left out only when their time is up and enough others are there", async () => {
+    const late = aLock({ decideBy: Math.floor(Date.now() / 1000) - 3 * 86_400 });
+    const held = aBallot({ cast: [true, true, true, false], covered: [true, true, false, false] });
+    const ops = fakeOps(late, { getBallot: async () => held });
+    expect(await (await call({ action: "leave_out", id: "5" }, ops)).json()).toEqual({ txHash: "h-left" });
+    const early = fakeOps(aLock(), { getBallot: async () => held });
+    expect(await errorOf(await call({ action: "leave_out", id: "5" }, early))).toBe("still_time");
+    expect(early.leaveOut).not.toHaveBeenCalled();
   });
 
   it("takes a large body for a sheet and for nothing else", async () => {

@@ -9,6 +9,7 @@ import { listFromText, listTotal } from "../src/lib/lockList";
 import { CODE_ENTRIES } from "../src/lib/ballotSecrets";
 import { JURY_DEMO_NAME, JURY_DEMO_PRIZES, JURY_DEMO_TOP, juryDemoEntries, LOCK_DEMO_CENTS, LOCK_DEMO_DAYS, LOCK_DEMO_JUDGES, LOCK_DEMO_NAME, lockDemoWinners, VISITOR } from "../src/lib/lockDemo";
 import { quoteStroops } from "../src/lib/format";
+import { canLeaveOut } from "../src/lib/sealedView";
 import { describeError, hasDemoFunds, inTurn } from "./demo";
 import { clientIp, createRateLimiter, type RateLimiter } from "./rateLimit";
 
@@ -66,6 +67,7 @@ export interface LockOps {
   castDemo(id: bigint, judge: number, ballot: Ballot): Promise<{ txHash: string }>;
   cast(p: { id: bigint; judge: number; sheet: Uint8Array; assertion: Assertion }): Promise<{ txHash: string }>;
   cover(id: bigint, judge: number, cover: Uint8Array): Promise<{ txHash: string }>;
+  leaveOut(id: bigint): Promise<{ txHash: string }>;
   count(id: bigint): Promise<{ paid: boolean; runId: bigint; txHash: string }>;
   giveBack(id: bigint): Promise<{ stroops: bigint; txHash: string }>;
   hasFunds(): Promise<boolean>;
@@ -140,6 +142,7 @@ export function createLockOps(secret: string): LockOps | null {
     },
     cast: (p) => deliver((clasp) => clasp.cast(p)),
     cover: (id, judge, cover) => deliver((clasp) => clasp.cover(id, judge, cover)),
+    leaveOut: (id) => deliver((clasp) => clasp.leaveOut(id)),
     count: (id) => deliver((clasp) => clasp.count(id)),
     async start(visitorKeyHex) {
       const rate = await new PurseClient().getRate();
@@ -243,13 +246,14 @@ export async function handleLock(request: Request, deps: { env: { DEMO_ORGANIZER
     }
     if (lock.state.kind !== "locked") return json(409, { error: "not_locked" });
 
-    if (body.action === "cast" || body.action === "cast_demo" || body.action === "cover" || body.action === "count") {
+    if (body.action === "cast" || body.action === "cast_demo" || body.action === "cover" || body.action === "leave_out" || body.action === "count") {
       const ballot = await ops.getBallot(id);
       if (!ballot) return json(400, { error: "bad_request" });
       if (body.action === "count") {
         const { paid, runId, txHash } = await ops.count(id);
         return json(200, { paid, runId: runId.toString(), txHash });
       }
+      if (body.action === "leave_out") return canLeaveOut(lock, ballot, Date.now() / 1000) ? json(200, await ops.leaveOut(id)) : json(409, { error: "still_time" });
       const judge = wholeNumber(body.judge, ballot.cast.length - 1);
       if (judge === null) return json(400, { error: "bad_request" });
       if (body.action === "cast_demo") {

@@ -6,7 +6,7 @@
 //   npm run jury-demo -- --exhibit makes the practice lock of the site: the first judge's secret is written down for
 //                                  everybody, so that anyone can try to forge a sheet without giving a real one away
 //   npm run jury-demo -- --record  keeps this one as the recorded example in deployments/testnet.json
-// JUDGES and ENTRIES change the size.
+// JUDGES, ENTRIES and PRIZES change the size, up to 9, 16 and 16.
 import assert from "node:assert/strict";
 import { Keypair, TransactionBuilder } from "@stellar/stellar-sdk";
 import { softPasskey } from "./clasp-demo.mjs";
@@ -42,7 +42,7 @@ const judges = Array.from({ length: seats }, (_, i) => {
 const { walletA, walletB, walletC } = deployment.sampleWinners;
 const muxedOf = (address, id) => ({ kind: "muxed", address, id });
 const entries = Array.from({ length: size }, (_, i) => ({ label: ["Solar Ledger", "Market Day", "Clinic Queue"][i] ?? `Entry ${i + 1}`, destination: i < 3 ? { kind: "wallet", address: [walletA, walletB, walletC][i] } : muxedOf(walletB, BigInt(i)) }));
-const prizes = [1_500n, 1_000n, 500n].slice(0, size);
+const prizes = process.env.PRIZES ? Array.from({ length: Number(process.env.PRIZES) }, (_, i) => 1_000n - BigInt(i) * 10n) : [1_500n, 1_000n, 500n].slice(0, size);
 const promise = prizes.reduce((a, b) => a + b, 0n);
 const rate = await purse.getRate();
 assert.equal(rate.status, "fresh", "Purse trusts no price right now");

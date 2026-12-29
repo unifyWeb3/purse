@@ -14,7 +14,7 @@ const stop = (detail: string) => Promise.reject(new ContractRefusedError(detail)
 
 const PASSKEY = `04${"1".repeat(128)}`;
 /** A practice lock with the public secret in its first seat. */
-const ballot = { entries: [{ label: "A", destination: { kind: "wallet" as const, address: "G" } }], prizes: [100n], top: 10, keysHex: [exhibitLock.secretHex, "2".repeat(64), "3".repeat(64)].map((s) => ballotKeys(s, PASSKEY, 1).keysHex), cast: [false, false, false], covered: [false, false, false] };
+const ballot = { entries: [{ label: "A", destination: { kind: "wallet" as const, address: "G" } }], prizes: [100n], top: 10, keysHex: [exhibitLock.secretHex, "2".repeat(64), "3".repeat(64)].map((s) => ballotKeys(s, PASSKEY, 1).keysHex), cast: [false, false, false], covered: [false, false, false], leftOut: [], leftOutAt: null };
 /** The hash is what gives a forged sheet away, so a stand-in for the contract has to work it out. The real one is asked by npm run smoke. */
 const hashFits = (sheet: Uint8Array) => honestSheets.has(Buffer.from(sheet.subarray(0, 64)).toString("hex"));
 const honestSheets = new Set<string>();

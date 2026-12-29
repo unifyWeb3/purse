@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { coverFor, sealSheet, sheetChallenge } from "@purse/client/ballot";
 import { encodeMuxedAddress } from "@purse/client";
-import { sealedFreeAfter, type Ballot, type Lock } from "@purse/client/clasp";
+import { leaveOutAfter, sealedFreeAfter, type Ballot, type Lock } from "@purse/client/clasp";
 import { bytesToHex, hexToBytes } from "@purse/client/encoding";
 import { OpenPurse, ShutPurse } from "../components/Purse";
 import { RunSlip } from "../components/RunSlip";
@@ -17,9 +17,10 @@ import { receiptPath } from "../lib/explorer";
 import { formatUsdCents, formatUtcDate, formatUtcDateTime, formatXlmRounded, pluralize, shortAddress } from "../lib/format";
 import { approve, isBy, judgesOnThisDevice } from "../lib/judge";
 import { keyMark } from "../lib/judgeCode";
-import { askDemoJudgeToScore, countSheets, deliverCover, deliverSheet, LockApiError, returnRest } from "../lib/lockApi";
+import { askDemoJudgeToScore, countSheets, deliverCover, deliverSheet, leaveJudgesOut, LockApiError, returnRest } from "../lib/lockApi";
 import { JURY_DEMO_ENTRIES, JURY_DEMO_NAME, VISITOR } from "../lib/lockDemo";
-import { missingJudges, ranking, sealedPhase, sealOf } from "../lib/sealedView";
+import { checkDestination } from "../lib/readiness";
+import { canLeaveOut, missingJudges, ranking, sealedPhase, sealOf, silentJudges } from "../lib/sealedView";
 
 const listOf = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 const nowSeconds = () => Date.now() / 1000;
@@ -118,14 +119,14 @@ export default function SealedLock({ lock, ballot, reload }: { lock: Lock; ballo
 }
 
 function Action({ lock, ballot, phase, mine, demo, sheets, onKept, reload }: { lock: Lock; ballot: Ballot; phase: ReturnType<typeof sealedPhase>; mine: Mine | null; demo: boolean; sheets: (string | null)[]; onKept: () => void; reload: () => void }) {
-  const [busy, setBusy] = useState<null | "count" | "back" | "cover">(null);
+  const [busy, setBusy] = useState<null | "count" | "back" | "cover" | "leave">(null);
   const [problem, setProblem] = useState<{ title: string; text: string } | null>(null);
   const [refusedRun, setRefusedRun] = useState<string | null>(null);
   const missing = missingJudges(ballot);
   const names = missing.map((i) => lock.judges[i].name);
   const fail = (title: string, e: unknown) => setProblem({ title: e instanceof LockApiError && e.sent ? "Not confirmed yet" : title, text: e instanceof LockApiError ? e.message : "Try again." });
 
-  async function run(what: "count" | "back" | "cover", work: () => Promise<unknown>, title: string) {
+  async function run(what: "count" | "back" | "cover" | "leave", work: () => Promise<unknown>, title: string) {
     setProblem(null);
     setBusy(what);
     await work().catch((e: unknown) => fail(title, e));
@@ -140,6 +141,8 @@ function Action({ lock, ballot, phase, mine, demo, sheets, onKept, reload }: { l
       else setRefusedRun(r.runId);
     }, "Not paid");
   const back = () => run("back", () => returnRest(lock.id), "Not sent back");
+
+  const leave = () => run("leave", () => leaveJudgesOut(lock.id), "Nobody was left out");
 
   // Nothing to decide here, so a judge's device does it as soon as the page is open.
   const mustCover = phase === "covering" && mine !== null && mine.secret !== null && ballot.cast[mine.seat] && !ballot.covered[mine.seat];
@@ -182,18 +185,22 @@ function Action({ lock, ballot, phase, mine, demo, sheets, onKept, reload }: { l
         <p><Chip tone="ok"><strong>{ballot.cast.filter(Boolean).length} of {lock.judges.length} sheets are in</strong></Chip></p>
         <p>Anyone can start the count. There is nothing to choose: <strong>the contract adds the sheets up and pays.</strong></p>
         <div><button type="button" className="btn primary" onClick={() => void count()} disabled={busy !== null}>{busy === "count" ? "Counting on testnet…" : "Count and pay"}</button></div>
-        {missing.length > 0 ? <p className="small muted">{listOf(names)} never scored and {names.length > 1 ? "don't" : "doesn't"} count.</p> : null}
+        <Unpayable ballot={ballot} />
+        {missing.length > 0 ? <p className="small muted">{listOf(names)} {ballot.leftOut.some(Boolean) ? "didn't finish" : "never scored"} and {names.length > 1 ? "don't" : "doesn't"} count.</p> : null}
         {notices}
       </div></div>
     );
   if (phase === "covering") {
-    const waitFor = ballot.cast.flatMap((c, i) => (c && !ballot.covered[i] ? [lock.judges[i].name] : []));
+    const silent = silentJudges(ballot).map((i) => lock.judges[i].name);
+    const never = missing.filter((i) => !ballot.leftOut[i]).map((i) => lock.judges[i].name);
+    const open = canLeaveOut(lock, ballot, nowSeconds());
     return (
       <div className="panel"><div className="panel-body stack" aria-live="polite">
-        <p><Chip tone="accent"><strong>{listOf(names)} never scored</strong></Chip></p>
-        <p>The count can go on without them. Each judge who did score has to open this page once, on the device they scored with. It takes the missing judge out of their sealed sheet and says nothing about their scores.</p>
+        <p><Chip tone="accent"><strong>{listOf(never)} never scored{ballot.leftOut.some(Boolean) ? `, and ${listOf(missing.filter((i) => ballot.leftOut[i]).map((i) => lock.judges[i].name))} didn't help to finish` : ""}</strong></Chip></p>
+        <p>The count can go on without them. Each judge who did score has to open this page once, on the device they scored with. It takes {names.length > 1 ? "those judges" : "the missing judge"} out of their sealed sheet and says nothing about their scores.</p>
         {busy === "cover" ? <p>Your device is doing it now…</p> : mustCover ? <div><button type="button" className="btn primary" onClick={() => void cover()}>Take {listOf(names)} out of my sheet</button></div> : null}
-        <p className="small muted">Still needed: {listOf(waitFor)}. Until {formatUtcDate(sealedFreeAfter(lock, ballot))}; after that the money can go back to the sponsor.</p>
+        <p className="small muted">Still needed: {listOf(silent)}. {open ? "Their two days are over." : `After ${formatUtcDateTime(leaveOutAfter(lock, ballot))} anyone can leave out whoever hasn't done it.`} If nobody finishes by {formatUtcDate(sealedFreeAfter(lock, ballot))}, the money can go back to the sponsor.</p>
+        {open ? <div><button type="button" className={`btn${mustCover ? "" : " primary"}`} onClick={() => void leave()} disabled={busy !== null}>{busy === "leave" ? "Leaving them out…" : `Go on without ${listOf(silent)}`}</button></div> : null}
         <div><CopyButton text={absoluteAppUrl(`/lock/${lock.id}`)} label="Copy the link for the judges" small={false} /></div>
         {notices}
       </div></div>
@@ -214,6 +221,19 @@ function Action({ lock, ballot, phase, mine, demo, sheets, onKept, reload }: { l
       {notices}
     </div></div>
   );
+}
+
+/** All winners are paid together, so one account that is gone would hold everybody up. Anyone can open it again. */
+function Unpayable({ ballot }: { ballot: Ballot }) {
+  const [gone, setGone] = useState<string[]>([]);
+  useEffect(() => {
+    let here = true;
+    void Promise.all(ballot.entries.map((e) => checkDestination({ destination: e.destination, label: e.label, deadline: 0 }).then((r) => (r.status === "blocked" && r.code === "account_not_found" ? e.label : null), () => null))).then((r) => here && setGone(r.filter((l) => l !== null)));
+    return () => {
+      here = false;
+    };
+  }, [ballot.entries]);
+  return gone.length > 0 ? <Notice tone="warn" title={`${listOf(gone)} can't receive money right now`}>That account doesn't exist on testnet. If it is among the winners, nobody is paid until somebody opens it by sending it 1 XLM. The scores and the money stay as they are.</Notice> : null;
 }
 
 const aboutOf = (demo: boolean, label: string) => (demo ? JURY_DEMO_ENTRIES.find((e) => e.label === label)?.about : undefined);
@@ -312,7 +332,7 @@ function Result({ ballot, totals, judges, run, demo }: { ballot: Ballot; totals:
           <table className="cards-narrow" aria-label="The result">
             <thead><tr><th scope="col">Entry</th><th scope="col" className="num">Prize</th><th scope="col" className="num">Total</th><th scope="col">Place</th></tr></thead>
             <tbody>
-              {ranking(totals, labels, run).map((p) => (
+              {ranking(totals, ballot.entries, run).map((p) => (
                 <tr key={p.entry}>
                   <td data-label="Entry" className="lead-cell">{labels[p.entry]}</td>
                   <td data-label="Prize" className="num usd">{p.cents > 0n ? formatUsdCents(p.cents) : "no prize"}</td>
@@ -339,7 +359,7 @@ function Judges({ lock, ballot, seat, sheets }: { lock: Lock; ballot: Ballot; se
             <span><strong>{j.name}</strong>{i === seat && j.name !== "You" ? " (you)" : ""} <span className="small muted">mark <span className="mono">{keyMark({ keyHex: j.keyHex, keysHex: ballot.keysHex[i] })}</span></span></span>
             {ballot.cast[i] ? (
               <span className="row sealed-row">{sheets[i] ? <SealedInk hex={sealOf(sheets[i]!, 0)} label={`${j.name}'s first sealed score`} /> : null}<Chip tone="ok">Scored, sealed</Chip></span>
-            ) : <Chip tone="muted">{over ? "Never scored" : "Not scored yet"}</Chip>}
+            ) : <Chip tone="muted">{ballot.leftOut[i] ? "Scored, then left out" : over ? "Never scored" : "Not scored yet"}</Chip>}
           </li>
         ))}
       </ul>

@@ -428,7 +428,7 @@ async function main() {
         assert.equal(Number(lock.state.runId), example.runId, "paid by another run");
         const run = await client.getRun(BigInt(example.runId));
         assert.equal(run.organizer, clasp.contractId);
-        const places = ranking(totals, ballot.entries.map((e) => e.label), run);
+        const places = ranking(totals, ballot.entries, run);
         assert.ok(places.every((p, i) => i === 0 || (p.total <= places[i - 1].total && p.cents <= places[i - 1].cents)), "a lower total got more");
         assert.equal(places.reduce((sum, p) => sum + p.cents, 0n), lock.promisedCents, "not the whole promise");
         return places.map((p) => `${p.place}. ${ballot.entries[p.entry].label} ${p.total}`).join(", ");

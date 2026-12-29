@@ -144,7 +144,7 @@ describe("what nobody can do with a lock", () => {
   });
 });
 
-const secret: Ballot = { entries: ["Solar Ledger", "Market Day"].map((label, i) => ({ label, destination: { kind: "wallet", address: StrKey.encodeEd25519PublicKey(Buffer.alloc(32, i + 1)) } })), prizes: [30_000n, 20_000n], top: 10, keysHex: ["1", "2", "3"].map((k) => k.repeat(1024)), cast: [true, true, false], covered: [false, false, false] };
+const secret: Ballot = { entries: ["Solar Ledger", "Market Day"].map((label, i) => ({ label, destination: { kind: "wallet", address: StrKey.encodeEd25519PublicKey(Buffer.alloc(32, i + 1)) } })), prizes: [30_000n, 20_000n], top: 10, keysHex: ["1", "2", "3"].map((k) => k.repeat(1024)), cast: [true, true, false], covered: [false, false, false], leftOut: [false, false, false], leftOutAt: null };
 const inSecret = (cast: string, over: Partial<Lock> = {}, covered = "...") => {
   const flags = (s: string) => [...s].map((c) => c === "x");
   const of = { ...lock, judges: ["Ife", "Bayo", "Ngozi"].map((name, i) => ({ name, keyHex: `04${String(i + 1).repeat(128)}` })), decideBy: Math.floor(Date.now() / 1000) + 3_600, ...over };
@@ -169,6 +169,12 @@ describe("a judging in secret, on its page", () => {
     expect(out).toContain("Ngozi never scored");
     expect(out).toContain("Still needed: Ife and Bayo");
     expect(plain(inSecret("xx.", past, "xx."))).toMatch(/Count and pay.*Ngozi never scored and doesn't count/);
+  });
+  it("lets anyone go on without a judge who doesn't help to finish, two days later", () => {
+    const html = (ago: number) => plain(inSecret("xx.", { needed: 1, decideBy: Math.floor(Date.now() / 1000) - ago }, "x.."));
+    expect(html(3_600)).toMatch(/Still needed: Bayo\. After .* anyone can leave out/);
+    expect(html(3_600)).not.toContain("Go on without");
+    expect(html(2 * 86_400 + 60)).toContain("Go on without Bayo");
   });
   it("sends the money back when too few scored", () => {
     const out = plain(inSecret("x..", past));

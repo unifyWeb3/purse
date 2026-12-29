@@ -12,7 +12,7 @@
  * signatures. So it is safe in the hands of software nobody trusts, and needs no spending limit.
  */
 import { PurseClient, type NewEntry, type Run } from "@purse/client";
-import { ClaspClient, freeAfter, sealedFreeAfter, type Ballot, type Lock, type Ready } from "@purse/client/clasp";
+import { ClaspClient, freeAfter, leaveOutAfter, sealedFreeAfter, type Ballot, type Lock, type Ready } from "@purse/client/clasp";
 import { deployedContractId, deployment } from "../src/deployment";
 import { addressText } from "../src/lib/addressReply";
 import { parseAddressInput } from "../src/lib/address";
@@ -25,7 +25,7 @@ import { buildPrefillLink } from "../src/lib/prefill";
 import { checkDestination } from "../src/lib/readiness";
 import { describeRefusal } from "../src/lib/refusal";
 import { verifyReceipt } from "../src/lib/verifyReceipt";
-import { missingJudges, ranking, sealedPhase } from "../src/lib/sealedView";
+import { missingJudges, ranking, sealedPhase, silentJudges } from "../src/lib/sealedView";
 import { hasIssues, MAX_WINNERS, winnerErrors, winnerWarnings } from "../src/lib/winnerList";
 import { clientIp, type RateLimiter } from "./rateLimit";
 
@@ -146,7 +146,7 @@ const namesOf = (lock: Lock, seats: number[]) => seats.map((i) => lock.judges[i]
 function sealedWait(lock: Lock, ballot: Ballot, phase: string): string {
   const missing = missingJudges(ballot);
   if (phase === "scoring") return `${ballot.cast.length - missing.length} of ${ballot.cast.length} judges have scored. Still to score: ${namesOf(lock, missing)}, until ${iso(lock.decideBy)}.`;
-  if (phase === "covering") return `The time is up, and ${namesOf(lock, missing)} never scored. The others can finish without them: each has to open the lock's page once on their own device. Still needed: ${namesOf(lock, ballot.cast.flatMap((c, i) => (c && !ballot.covered[i] ? [i] : [])))}.`;
+  if (phase === "covering") return `The time is up, and ${namesOf(lock, missing)} never scored. The others can finish without them: each has to open the lock's page once on their own device. Still needed: ${namesOf(lock, silentJudges(ballot))}. From ${iso(leaveOutAfter(lock, ballot))} on, anyone can have those left out too, on the lock's page.`;
   return "The judging didn't finish in time, so the money can only go back to the sponsor.";
 }
 
@@ -169,7 +169,7 @@ async function sealedStatus(lock: Lock, ballot: Ballot, world: McpWorld): Promis
     highestScore: ballot.top,
     judges: lock.judges.map((j, i) => ({ name: j.name, scored: ballot.cast[i] })),
     entries: ballot.entries.map((e) => ({ label: e.label, goesTo: e.destination.kind === "claim" ? "claim link" : addressText(e.destination) })),
-    result: run ? ranking(await world.totals(lock.id), labels, run).map((p) => ({ place: p.place, entry: labels[p.entry], total: p.total, usd: formatUsdCents(p.cents) })) : null,
+    result: run ? ranking(await world.totals(lock.id), ballot.entries, run).map((p) => ({ place: p.place, entry: labels[p.entry], total: p.total, usd: formatUsdCents(p.cents) })) : null,
     canPayNow: phase === "ready",
     sponsorCanTakeItBackAfter: lock.state.kind === "locked" ? iso(sealedFreeAfter(lock, ballot)) : null,
     receipt,

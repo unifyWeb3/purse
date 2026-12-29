@@ -285,7 +285,7 @@ describe("an agent that pays locked prizes", () => {
 });
 
 describe("an agent and a judging in secret", () => {
-  const ballot = (cast: boolean[]): Ballot => ({ entries: ["Solar Ledger", "Market Day", "Clinic Queue"].map((label) => ({ label, destination: { kind: "wallet", address: G } })), prizes: [6_000n, 4_000n], top: 10, keysHex: ["1", "2", "3"].map((k) => k.repeat(384)), cast, covered: [false, false, false] });
+  const ballot = (cast: boolean[]): Ballot => ({ entries: ["Solar Ledger", "Market Day", "Clinic Queue"].map((label, i) => ({ label, destination: { kind: "muxed", address: G, id: BigInt(i) } })), prizes: [6_000n, 4_000n], top: 10, keysHex: ["1", "2", "3"].map((k) => k.repeat(384)), cast, covered: [false, false, false], leftOut: [false, false, false], leftOutAt: null });
   const soon = Math.floor(Date.now() / 1000) + 86_400;
   const sealed = (cast: boolean[], over: Partial<Lock> = {}) => world({ ...lockWorld({ ...lock7, votes: [], agreedHex: null, agreedAt: null, decideBy: soon, ...over }), getBallot: async () => ballot(cast) });
 
@@ -313,7 +313,7 @@ describe("an agent and a judging in secret", () => {
     for (const w of [early, away, few]) expect(w.openLock).not.toHaveBeenCalled();
   });
   it("gives the totals once it was paid", async () => {
-    const run = { ...run1001, entries: run1001.entries.map((e, i) => ({ ...e, label: ["Market Day", "Solar Ledger", "Clinic Queue", "x"][i], usdCents: [6_000n, 2_000n, 2_000n, 0n][i] ?? 0n })) } as Run;
+    const run = { ...run1001, entries: run1001.entries.map((e, i) => ({ ...e, label: ["Market Day", "Solar Ledger", "Clinic Queue", "x"][i], destination: { kind: "muxed" as const, address: G, id: [1n, 0n, 2n, 9n][i] }, usdCents: [6_000n, 2_000n, 2_000n, 0n][i] ?? 0n })) } as Run;
     const w = { ...sealed([true, true, true], { state: { kind: "paid", runId: 1709n } }), getRun: async () => run };
     expect((await call("check_lock", { link: "7" }, w)).structuredContent).toMatchObject({ status: "paid", result: [{ place: 1, entry: "Market Day", total: 27, usd: "$60.00" }, { place: 2, entry: "Solar Ledger", total: 15 }, { place: 2, entry: "Clinic Queue", total: 15 }] });
   });
