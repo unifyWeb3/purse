@@ -193,6 +193,22 @@ the slip
 | /proof | Proof | Seven ways to cheat Purse. Try them. | Two thirds of the words |
 | / | | | Four steps, live prices, "Priced in dollars", the altered copy (on every receipt already) |
 
-## Order of work
+## What came out
 
-System (tokens, head, icons), then the shell, then Home, then the front page. All checks after each. Then an audit, then a judge, both on a preview.
+Measured the same way on the evening of 29 December, 21 pages at 1440, 1024, 768, 390 and 320 px.
+
+| | Before | After |
+| --- | --- | --- |
+| Words on the front page | 861 | 325 |
+| Words on the proof page | 1,048 | about 460 at rest |
+| Sideways scrolling at 768 px | every page with navigation, 225 px | none, also at 320 px |
+| Text sizes and line heights | 18 | 7, and they follow the size a person chose in their browser |
+| Values off the scale in the stylesheets | 79 | only the positions of drawings and the front page's headline |
+| Button heights | 36, 44 and 52 px | 44 px |
+| Findings of the automated accessibility check | 0 | 0 |
+
+**Deleted from the front page:** the four steps, the live prices, "Priced in dollars", the altered copy (it is on every receipt), five links in the hero. **From the app:** the back links, "Your runs" under the form for a new run, the drawings on Receive and Proof, "How a winner gets paid" and the lock's long explanation (both behind "How it works" now), the notes about which wallet to use (same place), the boxes that said "not tried yet", the second mark on the judge's code, other judges' marks on a lock.
+
+**An audit by a fresh pair of eyes** then followed four journeys, with the network cut off, the keyboard only, doubled text and a printer. It found one major and sixteen smaller things, among them that the example receipt told every visitor a reload had forgotten their claim link. All but one are fixed: "Be a judge" still leads to a page called "Lock prizes", where a card of that name is the first thing.
+
+**Not tested:** a screen reader, and browsers other than Chromium on this build.
