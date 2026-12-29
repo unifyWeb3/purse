@@ -137,6 +137,23 @@ export function areProven(b: BallotKeys, passkeyHex: string, contractId?: string
   }
 }
 
+/** Keys as they travel in a judge's code: 33 bytes each instead of 64. The other half can be worked out. */
+export const packKeys = (keysHex: string): Uint8Array =>
+  join(Points.normalizeZ(pointsOf(keysHex)).map((p) => join([Uint8Array.of(p.toAffine().y % 2n === 0n ? 2 : 3), numberBytes(p.toAffine().x)])));
+
+export function unpackKeys(packed: Uint8Array): string {
+  if (packed.length === 0 || packed.length % 33 !== 0) throw new Error("not a list of keys");
+  const Fp = bn254.fields.Fp;
+  const keys = Array.from({ length: packed.length / 33 }, (_, i) => {
+    const b = packed.subarray(i * 33, (i + 1) * 33);
+    const x = toNumber(b.subarray(1));
+    if ((b[0] !== 2 && b[0] !== 3) || x >= Fp.ORDER) throw new Error("not a key");
+    const y = Fp.sqrt(Fp.add(Fp.mul(Fp.sqr(x), x), 3n)); // y² = x³ + 3, and it throws when there is none
+    return Points.fromAffine({ x, y: (y % 2n === 0n) === (b[0] === 2) ? y : Fp.neg(y) });
+  });
+  return bytesToHex(join(pointBytes(keys)));
+}
+
 // ---------------------------------------------------------------------------
 // A sheet
 // ---------------------------------------------------------------------------

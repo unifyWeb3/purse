@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, it } from "node:test";
 import { bn254 } from "@noble/curves/bn254";
-import { areProven, ballotKeys, coverFor, nameOf, newBallotSecret, sealSheet, sheetLength, type Seat } from "../src/ballot";
+import { areProven, ballotKeys, coverFor, nameOf, newBallotSecret, packKeys, sealSheet, sheetLength, unpackKeys, type Seat } from "../src/ballot";
 import { bytesToHex, hexToBytes } from "../src/encoding";
 import { nativeToScVal, xdr } from "@stellar/stellar-sdk";
 
@@ -120,6 +120,20 @@ describe("a judge's keys", () => {
   it("are the same for the same secret, whatever the number of entries", () => {
     const secret = newBallotSecret();
     assert.ok(ballotKeys(secret, PASSKEYS[0], 8).keysHex.startsWith(ballotKeys(secret, PASSKEYS[0], 3).keysHex));
+  });
+});
+
+describe("keys in a judge's code", () => {
+  it("come out as they went in, and nothing else is taken for a key", () => {
+    const { keysHex } = ballotKeys(newBallotSecret(), PASSKEYS[0], 8);
+    const packed = packKeys(keysHex);
+    assert.equal(packed.length, 8 * 33);
+    assert.equal(unpackKeys(packed), keysHex);
+    const wrong = (at: number, to: number) => { const b = Uint8Array.from(packed); b[at] = to; return b; };
+    assert.throws(() => unpackKeys(packed.subarray(1)));
+    assert.throws(() => unpackKeys(wrong(0, 4)));
+    assert.throws(() => unpackKeys(wrong(1, 255)), "x is larger than the field");
+    assert.throws(() => unpackKeys(new Uint8Array(0)));
   });
 });
 
