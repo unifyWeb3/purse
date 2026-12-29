@@ -8,7 +8,7 @@ import { downloadText } from "../lib/download";
 import { Chip } from "./ui";
 
 /** Checks each distinct address once, as the run pages do. A list that changes keeps the answers it already has. */
-function useAddressChecks(entries: NewEntry[]): Record<string, CheckResult> {
+export function useAddressChecks(entries: NewEntry[], again = 0): Record<string, CheckResult> {
   const [results, setResults] = useState<Record<string, CheckResult>>({});
   const asked = useRef(new Set<string>());
   const key = JSON.stringify(entries.map((e) => (e.destination.kind === "claim" ? "" : `${e.destination.address}:${e.destination.kind === "muxed" ? e.destination.id : ""}`)));
@@ -26,16 +26,16 @@ function useAddressChecks(entries: NewEntry[]): Record<string, CheckResult> {
         () => { asked.current.delete(id); setResults((r) => ({ ...r, [id]: { status: "error", code: "network", headline: "Could not check", detail: "The testnet account service didn't answer, so this winner was not marked ready." } })); },
       );
     }
-    // The key says when the addresses changed.
+    // The key says when the addresses changed, `again` that somebody asked to retry.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [key, again]);
   return results;
 }
 
 /** Every row has an address: a lock has no claim links yet. */
 const TEMPLATE = "label,usd,address\nTeam Baobab,400.00,G...\nTeam Harmattan,250.00,M...\n";
 
-const destinationKey = (e: NewEntry): string => (e.destination.kind === "claim" ? "" : e.destination.kind === "muxed" ? `${e.destination.address}:${e.destination.id}` : e.destination.address);
+export const destinationKey = (e: NewEntry): string => (e.destination.kind === "claim" ? "" : e.destination.kind === "muxed" ? `${e.destination.address}:${e.destination.id}` : e.destination.address);
 
 /**
  * The list a lock will pay, written as a spreadsheet. Nothing is sent from here: the list becomes

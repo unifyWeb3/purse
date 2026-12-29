@@ -1,22 +1,44 @@
+import { hash } from "@stellar/stellar-sdk";
+import { areProven, packKeys, unpackKeys, type BallotKeys } from "@purse/client/ballot";
+import { bytesToHex, hexToBytes } from "@purse/client/encoding";
+import { CODE_ENTRIES, makeBallotKeys } from "./ballotSecrets";
 import { fromBase64Url, toBase64Url } from "./base64url";
 
 /**
  * What a judge sends to the organizer: their passkey's public key and the name to show in public.
- * One line of text, so it fits in a chat message: `purse-judge.1.<key>.<name>`, where both parts
- * are base64url. Nothing in it is secret.
+ * One line of text, so it fits in a chat message. Every part is base64url and nothing in it is secret.
+ *
+ * `purse-judge.1.<key>.<name>` can only sign a list. `purse-judge.2.<key>.<ballot>.<name>` can also
+ * score in secret: <ballot> is the judge's public ballot keys, packed, and the 96 bytes that prove them.
  */
 export const JUDGE_CODE_PREFIX = "purse-judge.1.";
+const BALLOT_CODE_PREFIX = "purse-judge.2.";
 /** The contract takes names of 1 to 64 bytes. */
 export const MAX_JUDGE_NAME_BYTES = 64;
+const PROOF_BYTES = 96;
+/** A packed key is 33 bytes. */
+const BALLOT_BYTES = CODE_ENTRIES * 33 + PROOF_BYTES;
+const base64Length = (bytes: number) => Math.ceil((bytes * 4) / 3);
+/** The longest code there can be: version 2 with the longest name. */
+export const MAX_JUDGE_CODE = BALLOT_CODE_PREFIX.length + base64Length(65) + base64Length(BALLOT_BYTES) + base64Length(MAX_JUDGE_NAME_BYTES) + 2;
 
 export interface JudgeIdentity {
   name: string;
   /** An uncompressed P-256 point, as 130 hex characters. */
   keyHex: string;
+  /** Only a version 2 code has them. */
+  ballot?: BallotKeys;
 }
 
-/** A key told apart by its first bytes, so a judge and the organizer can compare what they see. */
-export const keyMark = (keyHex: string): string => keyHex.slice(2, 10);
+/**
+ * A short mark a judge and the organizer compare. With ballot keys it covers them and the passkey,
+ * because swapping either one is an attack. Without them it is the passkey's first bytes.
+ */
+export function keyMark(of: string | { keyHex: string; keysHex?: string }): string {
+  const { keyHex, keysHex } = typeof of === "string" ? { keyHex: of, keysHex: undefined } : of;
+  if (!keysHex) return keyHex.slice(2, 10);
+  return bytesToHex(Uint8Array.from(hash(Buffer.from(hexToBytes(keyHex + keysHex)) as never))).slice(0, 8);
+}
 
 /** Which passkey the next code will use: `older`, unless there is none or a new one was asked for. */
 export interface PasskeyChoice<K> {
@@ -57,7 +79,34 @@ export function encodeJudgeCode(judge: JudgeIdentity): string {
   const problem = judgeNameProblem(judge.name);
   if (problem) throw new Error(problem);
   if (!KEY_HEX.test(judge.keyHex)) throw new Error("not an uncompressed P-256 key");
-  return `${JUDGE_CODE_PREFIX}${toBase64Url(Uint8Array.from(Buffer.from(judge.keyHex, "hex")))}.${toBase64Url(new TextEncoder().encode(judge.name.trim()))}`;
+  const key = toBase64Url(hexToBytes(judge.keyHex));
+  const name = toBase64Url(new TextEncoder().encode(judge.name.trim()));
+  if (!judge.ballot) return `${JUDGE_CODE_PREFIX}${key}.${name}`;
+  const ballot = Uint8Array.from([...packKeys(judge.ballot.keysHex), ...hexToBytes(judge.ballot.proofHex)]);
+  if (ballot.length !== BALLOT_BYTES) throw new Error("not the ballot keys of a judge code");
+  return `${BALLOT_CODE_PREFIX}${key}.${toBase64Url(ballot)}.${name}`;
+}
+
+/** A new code, with ballot keys that no earlier code had. None is made if the browser won't keep the secret. */
+export function newJudgeCode(name: string, keyHex: string): { ok: true; code: string } | { ok: false; error: string } {
+  let ballot: BallotKeys;
+  try {
+    ballot = makeBallotKeys(keyHex);
+  } catch {
+    return { ok: false, error: "This browser won't keep the secret that seals your scores, so no code was made. Leave private browsing or allow this site to keep data, then try again." };
+  }
+  return { ok: true, code: encodeJudgeCode({ name, keyHex, ballot }) };
+}
+
+/** The ballot keys in a code, or null when the bytes aren't keys and a proof. */
+function readBallot(part: string): BallotKeys | null {
+  const bytes = exactly(part);
+  if (!bytes || bytes.length !== BALLOT_BYTES) return null;
+  try {
+    return { keysHex: unpackKeys(bytes.subarray(0, -PROOF_BYTES)), proofHex: bytesToHex(bytes.subarray(-PROOF_BYTES)) };
+  } catch {
+    return null;
+  }
 }
 
 /** Reads one code. Anything that isn't exactly a code is refused, with the reason in plain words. */
@@ -65,14 +114,15 @@ export function parseJudgeCode(input: string): ParsedJudgeCode {
   const no = (error: string): ParsedJudgeCode => ({ ok: false, error });
   const code = input.trim();
   if (code === "") return no("That line is empty");
-  if (code.length > 300) return no("That is too long to be a judge code");
+  if (code.length > MAX_JUDGE_CODE) return no("That is too long to be a judge code");
   const parts = code.split(".");
   if (parts[0] !== "purse-judge") return no("That doesn't look like a judge code. It starts with purse-judge");
-  if (parts[1] !== "1") return no("This code is from a different version of Purse. Ask the judge to make a new one on this site");
-  if (parts.length !== 4) return no("This code is damaged: it should have four parts. Ask the judge to send it again");
+  if (parts[1] !== "1" && parts[1] !== "2") return no("This code is from a different version of Purse. Ask the judge to make a new one on this site");
+  const sealed = parts[1] === "2";
+  if (parts.length !== (sealed ? 5 : 4)) return no("This code is damaged: a part is missing or extra. Ask the judge to send it again");
   const key = exactly(parts[2]);
   if (!key || key.length !== 65 || key[0] !== 4) return no("This code is damaged: the passkey in it isn't valid. Ask the judge to send it again");
-  const nameBytes = exactly(parts[3]);
+  const nameBytes = exactly(parts[parts.length - 1]);
   if (!nameBytes) return no("This code is damaged: the name in it can't be read. Ask the judge to send it again");
   let name: string;
   try {
@@ -83,7 +133,12 @@ export function parseJudgeCode(input: string): ParsedJudgeCode {
   if (name !== name.trim()) return no("This code is damaged: the name in it has spaces at its ends");
   const problem = judgeNameProblem(name);
   if (problem) return no(name === "" ? "This code has no name in it" : utf8Bytes(name) > MAX_JUDGE_NAME_BYTES ? "The name in this code is longer than 64 bytes" : "The name in this code has hidden or control characters");
-  return { ok: true, judge: { name, keyHex: Buffer.from(key).toString("hex") } };
+  const keyHex = bytesToHex(key);
+  if (!sealed) return { ok: true, judge: { name, keyHex } };
+  const ballot = readBallot(parts[3]);
+  if (!ballot) return no("This code is damaged: the ballot keys in it can't be read. Ask the judge to send it again");
+  if (!areProven(ballot, keyHex)) return no("The ballot keys in this code don't belong to its passkey. Ask the judge to make a new one on this site");
+  return { ok: true, judge: { name, keyHex, ballot } };
 }
 
 /** What went wrong when the device was asked for a passkey, in words a judge can act on. */
