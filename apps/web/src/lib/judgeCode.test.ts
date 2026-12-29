@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { encodeJudgeCode, judgeNameProblem, passkeyChoice, judgePasskeyProblem, parseJudgeCode } from "./judgeCode";
+import { ballotKeys, newBallotSecret, packKeys } from "@purse/client/ballot";
+import { hexToBytes } from "@purse/client/encoding";
+import { createHash } from "node:crypto";
+import { secretFor } from "./ballotSecrets";
+import { encodeJudgeCode, judgeNameProblem, keyMark, MAX_JUDGE_CODE, newJudgeCode, passkeyChoice, judgePasskeyProblem, parseJudgeCode } from "./judgeCode";
 
 const KEY = `04${"ab".repeat(64)}`;
 const b64 = (bytes: Uint8Array | Buffer) => Buffer.from(bytes).toString("base64url");
@@ -33,7 +37,7 @@ describe("judge codes", () => {
   });
 
   it("refuses a wrong version and says so", () => {
-    const r = parseJudgeCode(code("Ife").replace(".1.", ".2."));
+    const r = parseJudgeCode(code("Ife").replace(".1.", ".3."));
     expect(r).toEqual({ ok: false, error: expect.stringMatching(/different version/) });
     expect(parseJudgeCode(code("Ife").replace(".1.", ".")).ok).toBe(false);
   });
@@ -108,5 +112,85 @@ describe("passkey problems", () => {
     expect(judgePasskeyProblem({ name: "NotSupportedError" })).toMatch(/can't make/);
     expect(judgePasskeyProblem(new Error("x"))).toMatch(/didn't give a passkey/);
     expect(judgePasskeyProblem(null)).toMatch(/didn't give a passkey/);
+  });
+});
+
+const ballot = ballotKeys(newBallotSecret(), KEY, 8);
+const other = ballotKeys(newBallotSecret(), KEY, 8);
+const ballotPart = (b: { keysHex: string; proofHex: string }) => b64(Buffer.concat([Buffer.from(packKeys(b.keysHex)), Buffer.from(hexToBytes(b.proofHex))]));
+const code2 = (b: string, name = "Ife") => `purse-judge.2.${keyPart}.${b}.${namePart(name)}`;
+
+describe("judge codes with ballot keys", () => {
+  it("round-trip as version 2", () => {
+    const encoded = encodeJudgeCode({ name: "Ife", keyHex: KEY, ballot });
+    expect(encoded).toBe(code2(ballotPart(ballot)));
+    expect(parseJudgeCode(` ${encoded}\n`)).toEqual({ ok: true, judge: { name: "Ife", keyHex: KEY, ballot } });
+  });
+
+  it("fit the longest name exactly and nothing longer is read", () => {
+    const longest = encodeJudgeCode({ name: "a".repeat(64), keyHex: KEY, ballot });
+    expect(longest).toHaveLength(MAX_JUDGE_CODE);
+    expect(parseJudgeCode(longest).ok).toBe(true);
+    expect(parseJudgeCode(`${longest}a`)).toEqual({ ok: false, error: expect.stringMatching(/too long/) });
+  });
+
+  it("refuse keys that aren't proven", () => {
+    const swapped = { keysHex: other.keysHex, proofHex: ballot.proofHex };
+    expect(parseJudgeCode(code2(ballotPart(swapped)))).toEqual({ ok: false, error: expect.stringMatching(/ballot keys.*new one/) });
+    // Proven, but for another passkey.
+    const theirs = ballotKeys(newBallotSecret(), `04${"cd".repeat(64)}`, 8);
+    expect(parseJudgeCode(code2(ballotPart(theirs))).ok).toBe(false);
+  });
+
+  it("refuse a damaged ballot part", () => {
+    const good = Buffer.from(ballotPart(ballot), "base64url");
+    const notAKey = Buffer.from(good);
+    notAKey[0] = 9;
+    for (const bad of ["", "!!", b64(good.subarray(1)), b64(good.subarray(33)), b64(notAKey), b64(good.subarray(-96))]) expect(parseJudgeCode(code2(bad)).ok).toBe(false);
+    expect(parseJudgeCode(`purse-judge.2.${keyPart}.${namePart("Ife")}`).ok).toBe(false);
+  });
+});
+
+describe("the mark", () => {
+  it("is the first bytes of the passkey without ballot keys, as before", () => {
+    expect(keyMark(KEY)).toBe("abababab");
+    expect(keyMark({ keyHex: KEY })).toBe("abababab");
+  });
+  it("covers the passkey and the ballot keys, so swapping either shows", () => {
+    const mark = keyMark({ keyHex: KEY, keysHex: ballot.keysHex });
+    expect(mark).toBe(createHash("sha256").update(Buffer.from(KEY + ballot.keysHex, "hex")).digest("hex").slice(0, 8));
+    expect(keyMark({ keyHex: KEY, keysHex: other.keysHex })).not.toBe(mark);
+    expect(keyMark({ keyHex: `04${"cd".repeat(64)}`, keysHex: ballot.keysHex })).not.toBe(mark);
+  });
+});
+
+describe("a new code", () => {
+  const withStorage = (setItem: (m: Map<string, string>, k: string, v: string) => void, run: () => void) => {
+    const m = new Map<string, string>();
+    const g = globalThis as unknown as { localStorage?: unknown };
+    g.localStorage = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => setItem(m, k, v) };
+    try {
+      run();
+    } finally {
+      delete g.localStorage;
+    }
+  };
+  const keysOf = (made: ReturnType<typeof newJudgeCode>) => {
+    const parsed = made.ok ? parseJudgeCode(made.code) : null;
+    return parsed?.ok ? parsed.judge.ballot!.keysHex : "";
+  };
+
+  it("has fresh ballot keys every time, also for the same passkey, and keeps each secret", () =>
+    withStorage((m, k, v) => void m.set(k, v), () => {
+      const [a, b] = [keysOf(newJudgeCode("Ife", KEY)), keysOf(newJudgeCode("Ife", KEY))];
+      expect(a).not.toBe(b);
+      expect(secretFor(a)?.passkeyHex).toBe(KEY);
+      expect(secretFor(b)).not.toBeNull();
+    }));
+
+  it("is not made when the browser won't keep the secret", () => {
+    const refused = { ok: false, error: expect.stringMatching(/won't keep.*no code was made/) };
+    withStorage(() => { throw new Error("quota"); }, () => expect(newJudgeCode("Ife", KEY)).toEqual(refused));
+    withStorage(() => {}, () => expect(newJudgeCode("Ife", KEY)).toEqual(refused));
   });
 });

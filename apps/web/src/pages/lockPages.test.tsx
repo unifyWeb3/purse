@@ -37,7 +37,7 @@ describe("the judge page", () => {
     const g = globalThis as unknown as { localStorage?: unknown };
     g.localStorage = { getItem: () => JSON.stringify([{ keyHex: `04${"cd".repeat(64)}`, credentialId: "a" }]) };
     try {
-      expect(text(<JudgeCodePage />)).toContain("with the mark cdcdcdcd will be used again");
+      expect(text(<JudgeCodePage />)).toContain("with the passkey mark cdcdcdcd will be used again");
     } finally {
       delete g.localStorage;
     }
@@ -53,16 +53,24 @@ describe("the judge page", () => {
     expect(out).toContain(code);
     expect(out).toContain("Copy code");
     expect(out).toContain("Send this code to the organizer");
-    expect(out).toContain("Use this same browser and device");
+    expect(out).toContain("Score from this same browser on this same device; the secret that seals your scores is only here.");
     expect(out).toContain("Your mark: abababab");
     expect(out).toContain("Ask the organizer whether they see the same mark next to your name.");
   });
 });
 
 describe("the lock form", () => {
-  it("shows its fields, the plain summary and one primary button with a reason", () => {
+  it("starts with scoring in secret, and says what is public and what stays secret", () => {
     const html = renderToStaticMarkup(<MemoryRouter><LockNewPage /></MemoryRouter>);
     const out = text(<LockNewPage />);
+    for (const s of ["How do the judges decide?", "They score in secret", "They sign a list of winners", "Everyone will see each entry's name, address and total, and the prizes.", "How each judge scored stays secret.", "Entries can't be added after the money is locked.", "Entries, one on each line", "Prizes, first place first", "Fewest sheets that may count", "Days to decide", "Dollars promised", "Sheets needed", "Give the event a name first"]) expect(out).toContain(s);
+    expect(html).toMatch(/checked=""[^>]*value="secret"|value="secret"[^>]*checked=""/);
+    expect(count(html, /class="btn primary"/g)).toBe(1);
+    expect(out).not.toMatch(/—/);
+  });
+  it("shows its fields, the plain summary and one primary button with a reason", () => {
+    const html = renderToStaticMarkup(<MemoryRouter><LockNewPage initialMode="list" /></MemoryRouter>);
+    const out = text(<LockNewPage initialMode="list" />);
     for (const s of ["Name of the event", "Prizes in total, in US dollars", "How many judges must sign", "Days to decide", "Dollars promised", "XLM to lock", "live rate plus a 20% cushion", "What isn't needed comes back to your wallet.", "Signatures needed", "Decide by"]) expect(out).toContain(s);
     expect(count(html, /class="btn primary"/g)).toBe(1);
     expect(out).toContain("Connect wallet");

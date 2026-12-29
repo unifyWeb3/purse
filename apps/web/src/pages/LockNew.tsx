@@ -3,6 +3,8 @@ import { Link, useNavigate } from "react-router-dom";
 import { ClaspClient } from "@purse/client/clasp";
 import { BackLink, Notice, Settle, TxLink, useTitle } from "../components/ui";
 import { GetTestXlm } from "../components/GetTestXlm";
+import { EntryListField } from "../components/EntryList";
+import { destinationKey, useAddressChecks } from "../components/WriteWinners";
 import { NotLive } from "../components/Layout";
 import { isDeploymentReady } from "../deployment";
 import { useRate } from "../hooks/data";
@@ -15,16 +17,26 @@ import {
   type JudgeLineProblem,
 } from "../lib/lockForm";
 import type { SignedTx } from "../lib/pending";
+import { TOP_SCORE, fewestSheets, parseEntryList, parsePrizes, sealedBlocker, sealedLockProblem } from "../lib/sealedForm";
 import { settle } from "../lib/settle";
 import { createWalletSigner } from "../lib/wallet";
 
-export default function LockNewPage() {
+/** "secret": the judges seal scores and the contract adds them up. "list": they sign the winners. */
+type Mode = "secret" | "list";
+
+export default function LockNewPage({ initialMode = "secret" }: { initialMode?: Mode }) {
   useTitle("Lock prizes before the judging");
   const navigate = useNavigate();
   const wallet = useWallet();
   const rate = useRate();
   const { funds, refresh: refreshFunds } = useWalletFunds(wallet.address);
 
+  const [mode, setMode] = useState<Mode>(initialMode);
+  const secret = mode === "secret";
+  const [entriesText, setEntriesText] = useState("");
+  const [prizesText, setPrizesText] = useState("");
+  const [sheetChoice, setSheetChoice] = useState<number | null>(null);
+  const [again, setAgain] = useState(0);
   const [name, setName] = useState("");
   const [usd, setUsd] = useState("");
   const [judges, setJudges] = useState<JudgeIdentity[]>([]);
@@ -50,12 +62,18 @@ export default function LockNewPage() {
   const nameProblem = eventNameProblem(name);
   const amount = parseUsdToCents(usd);
   const days = parseDays(daysText);
-  const needed = neededSignatures(choice, judges.length);
+  const entries = parseEntryList(entriesText);
+  const prizes = parsePrizes(prizesText, entries.ok ? entries.entries.length : null);
+  const checks = useAddressChecks(secret && entries.ok ? entries.entries.map((e) => ({ ...e, usdCents: 1n })) : [], again);
+  const results = entries.ok ? entries.entries.map((e) => checks[destinationKey({ ...e, usdCents: 1n })]) : [];
+  const addresses = results.some((r) => !r || r.status === "checking") ? "checking" : results.every((r) => r?.status === "ready") ? "ready" : "blocked";
+  const needed = secret ? fewestSheets(sheetChoice, judges.length) : neededSignatures(choice, judges.length);
   const median = rate.load.state === "ready" && rate.load.data.status === "fresh" ? rate.load.data.proof.medianPrice : null;
-  const cents = amount.ok ? amount.cents : null;
+  const cents = secret ? (prizes.ok ? prizes.total : null) : amount.ok ? amount.cents : null;
   const stroops = cents !== null && median !== null ? lockStroops(cents, median) : null;
   const spendable = funds?.state === "ready" ? funds.spendable : funds?.state === "missing" ? 0n : null;
-  const reason = lockBlocker({ working, unknown, maybeLocked: maybeLocked !== null, nameProblem, cents, judges: judges.length, daysOk: days.ok, hasPrice: median !== null, hasWallet: wallet.address !== null, spendable, stroops });
+  const facts = { working, unknown, maybeLocked: maybeLocked !== null, nameProblem, daysOk: days.ok, hasPrice: median !== null, hasWallet: wallet.address !== null, spendable, stroops };
+  const reason = secret ? sealedBlocker({ ...facts, entries, prizes, judges, addresses }) : lockBlocker({ ...facts, cents, judges: judges.length });
   const usdProblem = usd.trim() === "" ? "Enter the prizes in total, in dollars" : amount.ok ? null : amount.error;
 
   function addJudges() {
@@ -114,15 +132,11 @@ export default function LockNewPage() {
           rememberLock(tx);
           setSigned(true);
         });
-        const { id } = await new ClaspClient({ signTransaction: signer, publicKey: sponsor }).lock({
-          sponsor,
-          name: name.trim(),
-          promisedCents: cents,
-          judges: judges.map((j) => ({ name: j.name, keyHex: j.keyHex })),
-          needed,
-          decideBy: decideByFor(days.days, Math.floor(Date.now() / 1000)),
-          stroops,
-        });
+        const client = new ClaspClient({ signTransaction: signer, publicKey: sponsor });
+        const common = { sponsor, name: name.trim(), needed, decideBy: decideByFor(days.days, Math.floor(Date.now() / 1000)), stroops };
+        const { id } = secret && entries.ok && prizes.ok
+          ? await client.lockSealed({ ...common, judges: judges.map((j) => ({ name: j.name, keyHex: j.keyHex, ...j.ballot! })), entries: entries.entries, prizes: prizes.prizes, top: TOP_SCORE })
+          : await client.lock({ ...common, promisedCents: cents, judges: judges.map((j) => ({ name: j.name, keyHex: j.keyHex })) });
         forgetLock(sent.tx?.hash ?? "");
         navigate(`/lock/${id}`);
       });
@@ -132,7 +146,7 @@ export default function LockNewPage() {
         await follow(sent.tx);
       } else {
         if (sent.tx) forgetLock(sent.tx.hash);
-        setProblem(end);
+        setProblem(secret ? sealedLockProblem(end) : end);
       }
     } finally {
       setWorking(false);
@@ -144,6 +158,8 @@ export default function LockNewPage() {
     return <div className="stack"><BackLink to="/">Front page</BackLink><h1 className="big">Lock prizes before the judging</h1><NotLive /></div>;
   }
 
+  const neededLabel = secret ? "Sheets needed" : "Signatures needed";
+  const enoughJudges = judges.length >= (secret ? 2 : 1);
   const xlmText = cents === null ? "enter the prizes first" : stroops !== null ? `about ${formatXlmRounded(stroops)} XLM` : rate.load.state === "loading" ? "reading…" : "unavailable";
   const lockLabel = working ? "Locking…" : cents === null ? "Lock prizes" : `Lock ${formatUsdCents(cents)}`;
   const deadline = days.ok ? formatUtcDeadline(decideByFor(days.days, Math.floor(Date.now() / 1000))) : null;
@@ -153,22 +169,48 @@ export default function LockNewPage() {
       <BackLink to="/">Front page</BackLink>
       <div>
         <h1 className="big">Lock prizes before the judging</h1>
-        <p className="muted">Put the prize money in a lock first. It can only be paid to the winners that enough judges sign for, with their passkeys. If they don't decide in time, the money goes back to your wallet.</p>
+        <p className="muted">Put the prize money in a lock first. {secret ? "The judges score every entry in secret, and the highest totals are paid." : "It can only be paid to the winners that enough judges sign for, with their passkeys."} If they don't decide in time, the money goes back to your wallet.</p>
       </div>
 
       <div className="pay-grid">
         <fieldset className="plain stack-lg pay-main" disabled={working || unknown}>
           <section className="panel" aria-label="The lock">
-            <div className="panel-body field">
+            <div className="panel-body">
+              <fieldset className="plain stack">
+                <legend>How do the judges decide?</legend>
+                <div className="radios">
+                {([["secret", "They score in secret"], ["list", "They sign a list of winners"]] as const).map(([value, label]) => (
+                  <label key={value}>
+                    <input type="radio" name="lock-mode" value={value} checked={mode === value} onChange={() => { setMode(value); setShowAll(false); setProblem(null); }} />
+                    {label}
+                  </label>
+                ))}
+                </div>
+              </fieldset>
+              {secret ? <p className="muted">Everyone will see each entry's name, address and total, and the prizes. How each judge scored stays secret. Entries can't be added after the money is locked.</p> : null}
+            </div>
+            <div className="panel-body rule field">
               <label htmlFor="lock-name">Name of the event</label>
               <input id="lock-name" type="text" value={name} placeholder="Spring Hackathon" aria-invalid={showAll && nameProblem ? true : undefined} aria-describedby="lock-name-help" onChange={(e) => setName(e.target.value)} />
               <span id="lock-name-help" className={showAll && nameProblem ? "err" : "hint"}>{showAll && nameProblem ? nameProblem : `Everyone who opens the lock sees it. Up to ${MAX_EVENT_NAME_BYTES} bytes.`}</span>
             </div>
-            <div className="panel-body rule field">
-              <label htmlFor="lock-usd">Prizes in total, in US dollars</label>
-              <input id="lock-usd" type="text" inputMode="decimal" value={usd} placeholder="e.g. 5,000.00" aria-invalid={showAll && usdProblem ? true : undefined} aria-describedby="lock-usd-help" onChange={(e) => setUsd(e.target.value)} />
-              <span id="lock-usd-help" className={showAll && usdProblem ? "err" : "hint"}>{showAll && usdProblem ? usdProblem : "The winners' prizes must add up to exactly this when the judges decide."}</span>
-            </div>
+            {secret ? (
+              <div className="panel-body rule stack">
+                <h2>Entries and prizes</h2>
+                <EntryListField text={entriesText} list={entries} checks={checks} onChange={setEntriesText} onRetry={() => setAgain((n) => n + 1)} />
+                <div className="field">
+                  <label htmlFor="lock-prizes">Prizes, first place first, in US dollars</label>
+                  <textarea id="lock-prizes" rows={3} inputMode="decimal" value={prizesText} placeholder={"500.00\n250.00"} aria-invalid={(showAll || prizesText.trim() !== "") && !prizes.ok ? true : undefined} aria-describedby="lock-prizes-help" onChange={(e) => setPrizesText(e.target.value)} />
+                  <span id="lock-prizes-help" className={(showAll || prizesText.trim() !== "") && !prizes.ok ? "err" : "hint"}>{(showAll || prizesText.trim() !== "") && !prizes.ok ? prizes.error : "One amount on each line, at least $0.16 each. They add up to what is locked."}</span>
+                </div>
+              </div>
+            ) : (
+              <div className="panel-body rule field">
+                <label htmlFor="lock-usd">Prizes in total, in US dollars</label>
+                <input id="lock-usd" type="text" inputMode="decimal" value={usd} placeholder="e.g. 5,000.00" aria-invalid={showAll && usdProblem ? true : undefined} aria-describedby="lock-usd-help" onChange={(e) => setUsd(e.target.value)} />
+                <span id="lock-usd-help" className={showAll && usdProblem ? "err" : "hint"}>{showAll && usdProblem ? usdProblem : "The winners' prizes must add up to exactly this when the judges decide."}</span>
+              </div>
+            )}
             <div className="panel-body rule stack">
               <h2>Judges</h2>
               <p className="muted">Each judge makes a code at <Link to="/judge">/judge</Link> and sends it to you. Paste the codes here, one on each line.</p>
@@ -177,7 +219,7 @@ export default function LockNewPage() {
                 <ul className="plain stack" aria-label="Judges">
                   {judges.map((j) => (
                     <li key={j.keyHex} className="row between">
-                      <span><strong>{j.name}</strong> <span className="muted small">passkey {keyMark(j.keyHex)}…</span></span>
+                      <span><strong>{j.name}</strong> <span className="muted small">mark {keyMark({ keyHex: j.keyHex, keysHex: j.ballot?.keysHex })}</span>{secret && !j.ballot ? <span className="err block">Old code. Remove it and ask for a new one.</span> : null}</span>
                       <button type="button" className="btn small" aria-label={`Remove ${j.name}`} onClick={() => removeJudge(j.keyHex)}>Remove</button>
                     </li>
                   ))}
@@ -185,7 +227,7 @@ export default function LockNewPage() {
               ) : null}
               <div className="field">
                 <label htmlFor="lock-codes">Judge codes</label>
-                <textarea id="lock-codes" rows={4} value={pasted} spellCheck={false} placeholder="purse-judge.1.…" aria-invalid={lineProblems.length > 0 ? true : undefined} aria-describedby={lineProblems.length > 0 ? "lock-codes-problems" : undefined} onChange={(e) => { setPasted(e.target.value); setLineProblems([]); }} />
+                <textarea id="lock-codes" rows={4} value={pasted} spellCheck={false} placeholder="purse-judge.2.…" aria-invalid={lineProblems.length > 0 ? true : undefined} aria-describedby={lineProblems.length > 0 ? "lock-codes-problems" : undefined} onChange={(e) => { setPasted(e.target.value); setLineProblems([]); }} />
                 {lineProblems.length > 0 ? (
                   <ul id="lock-codes-problems" className="plain err" role="alert">
                     {lineProblems.map((p) => <li key={p.line}>{p.text === "" ? p.message : `Line ${p.line}: ${p.message}`}</li>)}
@@ -200,11 +242,11 @@ export default function LockNewPage() {
             </div>
             <div className="panel-body rule stack">
               <div className="field">
-                <label htmlFor="lock-needed">How many judges must sign</label>
-                <select id="lock-needed" className="auto" value={needed} disabled={judges.length === 0} aria-describedby="lock-needed-help" onChange={(e) => setChoice(Number(e.target.value))}>
-                  {judges.length === 0 ? <option value={needed}>Add judges first</option> : Array.from({ length: judges.length }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1} of {judges.length}</option>)}
+                <label htmlFor="lock-needed">{secret ? "Fewest sheets that may count" : "How many judges must sign"}</label>
+                <select id="lock-needed" className="auto" value={needed} disabled={!enoughJudges} aria-describedby="lock-needed-help" onChange={(e) => (secret ? setSheetChoice : setChoice)(Number(e.target.value))}>
+                  {!enoughJudges ? <option value={needed}>Add judges first</option> : Array.from({ length: judges.length - (secret ? 1 : 0) }, (_, i) => i + (secret ? 2 : 1)).map((n) => <option key={n} value={n}>{n} of {judges.length}</option>)}
                 </select>
-                <span id="lock-needed-help" className="hint">{judges.length === 0 ? "You can choose once there are judges." : "The money can only be paid to a list this many judges signed. A majority is the usual choice."}</span>
+                <span id="lock-needed-help" className="hint">{!enoughJudges ? "You can choose once there are judges." : secret ? "If fewer judges hand in scores, nobody is paid. With only 2 sheets, each of those two judges can work out the other's scores." : "The money can only be paid to a list this many judges signed. A majority is the usual choice."}</span>
               </div>
               <div className="field">
                 <label htmlFor="lock-days">Days to decide</label>
@@ -227,7 +269,7 @@ export default function LockNewPage() {
               <dl className="summary-list" aria-label="Summary">
                 <div><dt>XLM to lock</dt><dd>{cents === null || stroops === null ? <span className="muted">{xlmText}</span> : <Settle value={xlmText}>{xlmText}</Settle>}<span className="meta block">live rate plus a 20% cushion</span></dd></div>
                 <div><dt>Judges</dt><dd>{judges.length === 0 ? <span className="muted">none yet</span> : judges.length}</dd></div>
-                <div><dt>Signatures needed</dt><dd>{judges.length === 0 ? <span className="muted">none yet</span> : `${needed} of ${judges.length}`}</dd></div>
+                <div><dt>{neededLabel}</dt><dd>{judges.length === 0 ? <span className="muted">none yet</span> : `${needed} of ${judges.length}`}</dd></div>
                 <div><dt>Decide by</dt><dd>{deadline ?? <span className="muted">choose the days</span>}</dd></div>
                 {wallet.address === null ? null : <div><dt>Your wallet can spend</dt><dd>{funds?.state === "missing" ? "0 XLM" : funds?.state === "ready" ? `${formatXlmRounded(funds.spendable)} XLM` : <span className="muted">{funds?.state === "loading" ? "reading…" : "unavailable"}</span>}</dd></div>}
                 <div><dt>Wallet</dt><dd>{wallet.address === null ? <span className="muted">not connected</span> : <span className="mono" title={wallet.address}>{shortAddress(wallet.address)}</span>}</dd></div>

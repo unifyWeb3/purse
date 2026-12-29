@@ -1,7 +1,7 @@
 import { useReducer, useState } from "react";
 import { BackLink, CopyButton, Notice, useTitle } from "../components/ui";
 import { canBeJudge, judgesOnThisDevice, makeJudgeKey, type DeviceJudge } from "../lib/judge";
-import { encodeJudgeCode, judgeNameProblem, judgePasskeyProblem, keyMark, MAX_JUDGE_NAME_BYTES, parseJudgeCode, passkeyChoice, type PasskeyChoice } from "../lib/judgeCode";
+import { judgeNameProblem, judgePasskeyProblem, keyMark, MAX_JUDGE_NAME_BYTES, newJudgeCode, parseJudgeCode, passkeyChoice, type PasskeyChoice } from "../lib/judgeCode";
 
 /** What this page shows once a code exists. Pure, so it can be drawn without a passkey. */
 export function JudgeCodeResult({ code, name, again }: { code: string; name: string; again: boolean }) {
@@ -12,9 +12,11 @@ export function JudgeCodeResult({ code, name, again }: { code: string; name: str
         <h2 id="code-h">Your judge code{again ? " (the passkey you made before)" : ""}</h2>
         <p className="mono" aria-label={`Judge code for ${name}`}>{code}</p>
         <div className="row"><CopyButton text={code} label="Copy code" small={false} /></div>
-        {parsed.ok ? <p>Your mark: <span className="mono">{keyMark(parsed.judge.keyHex)}</span>. Ask the organizer whether they see the same mark next to your name.</p> : null}
+        {parsed.ok ? <p>Your mark: <span className="mono">{keyMark({ keyHex: parsed.judge.keyHex, keysHex: parsed.judge.ballot?.keysHex })}</span>. Ask the organizer whether they see the same mark next to your name.</p> : null}
+        {parsed.ok && parsed.judge.ballot ? <p className="muted small">If the judges sign a list, the lock&rsquo;s own page shows your passkey mark instead: <span className="mono">{keyMark({ keyHex: parsed.judge.keyHex })}</span>.</p> : null}
         <p>Send this code to the organizer. They add it to the lock, and you will be shown as &ldquo;{name}&rdquo; in public.</p>
-        <p className="muted">The passkey stays with you and isn't sent to us. Use this same browser and device when it is time to sign. The code holds only the public half, so it is safe to send in a chat.</p>
+        <p><strong>Score from this same browser on this same device; the secret that seals your scores is only here.</strong></p>
+        <p className="muted">The passkey stays with you and isn't sent to us. The code holds only public keys, so it is safe to send in a chat.</p>
       </div>
     </section>
   );
@@ -40,15 +42,17 @@ export default function JudgeCodePage() {
     setProblem(null);
     if (nameProblem) return;
     const trimmed = name.trim();
-    if (reuse && older) {
-      setMade({ code: encodeJudgeCode({ name: trimmed, keyHex: older.keyHex }), name: trimmed, again: true });
-      return;
-    }
+    const show = (keyHex: string, again: boolean) => {
+      const next = newJudgeCode(trimmed, keyHex);
+      setMade(next.ok ? { code: next.code, name: trimmed, again } : null);
+      if (!next.ok) setProblem(next.error);
+    };
+    if (reuse && older) return show(older.keyHex, true);
     setBusy(true);
     makeJudgeKey(trimmed).then(
       (judge) => {
-        setMade({ code: encodeJudgeCode({ name: trimmed, keyHex: judge.keyHex }), name: trimmed, again: false });
         choose({ type: "made", judge });
+        show(judge.keyHex, false);
       },
       (e) => setProblem(judgePasskeyProblem(e)),
     ).finally(() => setBusy(false));
@@ -61,7 +65,7 @@ export default function JudgeCodePage() {
       <BackLink to="/">Front page</BackLink>
       <div>
         <h1 className="big">Be a judge</h1>
-        <p className="muted">An organizer is locking prize money until the judges have decided. You approve the winners later with a passkey, which is your fingerprint, your face or your screen lock. Here you make that passkey and get a code for the organizer.</p>
+        <p className="muted">An organizer is locking prize money until the judges have decided. You score the entries or approve the winners later with a passkey, which is your fingerprint, your face or your screen lock. Here you make that passkey and get a code for the organizer.</p>
       </div>
 
       {!supported ? (
@@ -78,7 +82,7 @@ export default function JudgeCodePage() {
             <span id="judge-name-help" className={shown && nameProblem ? "err" : "hint"}>{shown && nameProblem ? nameProblem : `A nickname is fine. Up to ${MAX_JUDGE_NAME_BYTES} bytes. Everyone who opens the lock sees it.`}</span>
           </div>
           {reuse ? (
-            <p className="muted">This device already has a judge passkey. The one with the mark <span className="mono">{keyMark(older.keyHex)}</span> will be used again, so you don't need a second one. <button type="button" className="btn link" onClick={() => { choose({ type: "new" }); setMade(null); }} disabled={busy}>Make a new passkey instead</button></p>
+            <p className="muted">This device already has a judge passkey. The one with the passkey mark <span className="mono">{keyMark({ keyHex: older.keyHex })}</span> will be used again, so you don't need a second one. <button type="button" className="btn link" onClick={() => { choose({ type: "new" }); setMade(null); }} disabled={busy}>Make a new passkey instead</button></p>
           ) : older ? (
             <p className="muted">A new passkey will be made. <button type="button" className="btn link" onClick={() => { choose({ type: "old" }); setMade(null); }} disabled={busy}>Use the one from before</button></p>
           ) : null}

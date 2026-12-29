@@ -90,7 +90,7 @@ function headingProblem(headings: string[], rows: string[][]): string | null {
 }
 
 /** Split quoted or plain delimited text into rows of trimmed cells. Blank lines are dropped. */
-function readCells(text: string, delimiter: string): string[][] | null {
+export function readCells(text: string, delimiter: string): string[][] | null {
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = "";
