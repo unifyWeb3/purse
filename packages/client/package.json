@@ -9,6 +9,7 @@
     ".": "./src/index.ts",
     "./encoding": "./src/encoding.ts",
     "./clasp": "./src/clasp.ts",
+    "./ballot": "./src/ballot.ts",
     "./generated": "./src/generated/index.ts"
   },
   "types": "./src/index.ts",
@@ -17,6 +18,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@noble/curves": "1.8.1",
     "@stellar/stellar-sdk": "17.5.0",
     "buffer": "^6.0.3"
   },

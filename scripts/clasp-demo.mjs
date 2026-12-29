@@ -5,6 +5,7 @@
 // With --record the lock becomes the recorded example in deployments/testnet.json.
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
+import { fileURLToPath } from "node:url";
 import { Keypair, TransactionBuilder } from "@stellar/stellar-sdk";
 import { explorerTxUrl, fundWallet, keypairSigner, loadClientModule, readDeployment, writeDeployment } from "./lib.mjs";
 
@@ -87,7 +88,9 @@ async function main() {
   console.log(`5. The rest went back to the sponsor: ${formatXlm(back.stroops)} XLM. Every stroop is accounted for.`);
 }
 
-main().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});
+// Other scripts only borrow the passkey above.
+if (process.argv[1] === fileURLToPath(import.meta.url))
+  main().catch((e) => {
+    console.error(e);
+    process.exit(1);
+  });

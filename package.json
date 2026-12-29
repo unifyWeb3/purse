@@ -23,6 +23,7 @@
     "oracle-age": "node scripts/oracle-age.mjs",
     "deploy-clasp": "node scripts/deploy-clasp.mjs",
     "lock-demo": "node scripts/clasp-demo.mjs",
+    "jury-demo": "node scripts/jury-demo.mjs",
     "market-check": "node scripts/market-check.mjs",
     "lint": "eslint .",
     "check:contract": "cargo test --manifest-path contracts/purse/Cargo.toml && cargo clippy --manifest-path contracts/purse/Cargo.toml --all-targets -- -D warnings && cargo test --manifest-path contracts/clasp/Cargo.toml && cargo clippy --manifest-path contracts/clasp/Cargo.toml --all-targets -- -D warnings",

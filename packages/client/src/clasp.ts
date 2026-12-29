@@ -3,7 +3,8 @@ import { Address, buildInvocationTree, FeeBumpTransaction, hash, nativeToScVal, 
 import deploymentJson from "../../../deployments/testnet.json";
 import { FeeTooHighError, UnexpectedAuthorizationError } from "./authorization";
 import { Client as GeneratedClasp } from "./generated-clasp/index";
-import { bytesToHex, encodeNewEntry, hexToBytes, retryRead, TransactionFailedError, txHashOf, wasNotApplied, type NewEntry, type SignTransaction } from "./index";
+import type { BallotKeys, Seat } from "./ballot";
+import { bytesToHex, encodeNewEntry, hexToBytes, normalizeDestination, retryRead, TransactionFailedError, txHashOf, wasNotApplied, type NewEntry, type SignTransaction } from "./index";
 import { allowNextRunNumbers } from "./runNumbers";
 
 /**
@@ -49,6 +50,19 @@ export function freeAfter(lock: Pick<Lock, "decideBy" | "agreedAt">): number {
 
 /** Locks are numbered from here. Lower numbers were on the first version of the contract, see `clasp.previous` in the deployment file. */
 export const FIRST_LOCK_ID = BigInt(deploymentJson.clasp.firstLockId);
+
+/** A sealed judging: who may win, what each place gets, and which judges have scored. */
+export interface Ballot {
+  entries: { label: string; destination: NewEntry["destination"] }[];
+  /** Cents for the first place, the second, and so on. */
+  prizes: bigint[];
+  top: number;
+  keysHex: string[];
+  /** Has this judge handed in a sheet? */
+  cast: boolean[];
+  /** Has this judge taken the missing judges out of their sheet? Only asked for when somebody is missing. */
+  covered: boolean[];
+}
 
 /** What the contract says about paying a list now. */
 export interface Ready {
@@ -177,7 +191,7 @@ export class ClaspClient {
         judge: p.judge,
         list: Buffer.from(hexToBytes(p.listHex)),
         turn: p.turn,
-        assertion: { authenticator_data: Buffer.from(p.assertion.authenticatorData), client_data: Buffer.from(p.assertion.clientData), signature: Buffer.from(p.assertion.signature) },
+        assertion: encodeAssertion(p.assertion),
       }),
     );
     return { txHash };
@@ -188,6 +202,81 @@ export class ClaspClient {
     const { result, txHash } = await this.submit(this.payer(), { fn: "open" }, async (gen) => {
       const tx = await gen.open({ id, winners: winners.map(encodeNewEntry) });
       // It saves a run, so it needs the same room for other people's runs as an ordinary save.
+      if (tx.simulation?.transactionData) allowNextRunNumbers(tx.simulation.transactionData, deploymentJson.contractId);
+      return tx;
+    });
+    return { paid: result.tag === "Paid", runId: BigInt(result.values[0]), txHash };
+  }
+
+  /** Lock prize money for a judging in secret. What the prizes add up to is the promise. */
+  async lockSealed(p: { sponsor: string; name: string; judges: (Judge & BallotKeys)[]; needed: number; decideBy: number; stroops: bigint; entries: Ballot["entries"]; prizes: bigint[]; top: number }): Promise<{ id: bigint; txHash: string }> {
+    const { result, txHash } = await this.submit(p.sponsor, { fn: "lock_sealed", pays: p.stroops }, (gen) =>
+      gen.lock_sealed({
+        sponsor: p.sponsor,
+        name: p.name,
+        judges: p.judges.map((j) => ({ name: j.name, key: Buffer.from(hexToBytes(j.keyHex)) })),
+        needed: p.needed,
+        decide_by: BigInt(p.decideBy),
+        stroops: p.stroops,
+        jury: {
+          entries: p.entries.map((e) => ({ label: e.label, destination: encodeNewEntry({ ...e, usdCents: 1n }).destination })),
+          prizes: p.prizes,
+          top: p.top,
+          ballots: p.judges.map((j) => ({ keys: Buffer.from(hexToBytes(j.keysHex)), proof: Buffer.from(hexToBytes(j.proofHex)) })),
+        },
+      }),
+    );
+    return { id: BigInt(result), txHash };
+  }
+
+  async getBallot(id: bigint): Promise<Ballot | null> {
+    const raw = (await retryRead<any>(() => this.gen.get_ballot({ id }))).result;
+    if (!raw) return null;
+    const flags = (bits: unknown) => raw.keys.map((_: unknown, i: number) => (Number(bits) & (1 << i)) !== 0);
+    return {
+      entries: raw.entries.map((e: any) => ({ label: String(e.label), destination: normalizeDestination(e.destination) })),
+      prizes: raw.prizes.map((p: any) => BigInt(p)),
+      top: Number(raw.top),
+      keysHex: raw.keys.map((k: any) => bytesToHex(k)),
+      cast: flags(raw.cast),
+      covered: flags(raw.covered),
+    };
+  }
+
+  seat(id: bigint, judge: number, b: Ballot): Seat {
+    return { lockId: id, judge, keysHex: b.keysHex, entries: b.entries.length, top: b.top, contractId: this.contractId };
+  }
+
+  /** A judge's sealed scores as the chain has them, 64 bytes for every entry. */
+  async getSheet(id: bigint, judge: number): Promise<string | null> {
+    const raw = (await retryRead<any>(() => this.gen.get_sheet({ id, judge }))).result;
+    return raw ? bytesToHex(raw) : null;
+  }
+
+  /** Asks the contract whether it would take this sheet, without sending it. */
+  async checkSheet(id: bigint, judge: number, sheet: Uint8Array): Promise<boolean> {
+    return (await retryRead<any>(() => this.gen.check_sheet({ id, judge, sheet: Buffer.from(sheet) }))).result === true;
+  }
+
+  async cast(p: { id: bigint; judge: number; sheet: Uint8Array; assertion: Assertion }): Promise<{ txHash: string }> {
+    const { txHash } = await this.submit(this.payer(), { fn: "cast" }, (gen) => gen.cast({ id: p.id, judge: p.judge, sheet: Buffer.from(p.sheet), assertion: encodeAssertion(p.assertion) }));
+    return { txHash };
+  }
+
+  async cover(id: bigint, judge: number, cover: Uint8Array): Promise<{ txHash: string }> {
+    const { txHash } = await this.submit(this.payer(), { fn: "cover" }, (gen) => gen.cover({ id, judge, cover: Buffer.from(cover) }));
+    return { txHash };
+  }
+
+  /** Each entry's total. The contract refuses while a sheet that counts is missing. */
+  async totals(id: bigint): Promise<number[]> {
+    return (await retryRead<any>(() => this.gen.totals({ id }))).result.map(Number);
+  }
+
+  /** Add up the sheets and pay the highest totals. Whoever sends it only pays the fee. */
+  async count(id: bigint): Promise<{ paid: boolean; runId: bigint; txHash: string }> {
+    const { result, txHash } = await this.submit(this.payer(), { fn: "count" }, async (gen) => {
+      const tx = await gen.count({ id });
       if (tx.simulation?.transactionData) allowNextRunNumbers(tx.simulation.transactionData, deploymentJson.contractId);
       return tx;
     });
@@ -234,12 +323,14 @@ export class ClaspClient {
 }
 
 interface ClaspCall {
-  fn: "lock" | "sign" | "open" | "give_back";
+  fn: "lock" | "lock_sealed" | "sign" | "open" | "cast" | "cover" | "count" | "give_back";
   /** XLM the signer agreed to move into the lock. Nothing else may ask for authority. */
   pays?: bigint;
 }
 
-/** Nothing is signed that wasn't expected: only `lock` may ask for authority, for one transfer of the amount on screen. */
+const encodeAssertion = (a: Assertion) => ({ authenticator_data: Buffer.from(a.authenticatorData), client_data: Buffer.from(a.clientData), signature: Buffer.from(a.signature) });
+
+/** Nothing is signed that wasn't expected: only locking money may ask for authority, for one transfer of the amount on screen. */
 export function assertClaspCall(transaction: string, signer: string, contractId: string, expected: ClaspCall): void {
   const tx = TransactionBuilder.fromXDR(transaction, deploymentJson.networkPassphrase);
   if (tx instanceof FeeBumpTransaction) throw new UnexpectedAuthorizationError("a fee-bump transaction");
