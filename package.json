@@ -21,6 +21,7 @@
     "seed-proof": "node scripts/seed-proof.mjs",
     "mcp": "node scripts/mcp.mjs",
     "oracle-age": "node scripts/oracle-age.mjs",
+    "lock-demo": "node scripts/clasp-demo.mjs",
     "market-check": "node scripts/market-check.mjs",
     "lint": "eslint .",
     "check:contract": "cargo test --manifest-path contracts/purse/Cargo.toml && cargo clippy --manifest-path contracts/purse/Cargo.toml --all-targets -- -D warnings",

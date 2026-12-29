@@ -12,6 +12,7 @@ export default tseslint.config(
       "**/target/**",
       "contracts/**",
       "packages/client/src/generated/**",
+      "packages/client/src/generated-clasp/**",
       "apps/web/public/**",
       "apps/web/api/**",
       "design/**",

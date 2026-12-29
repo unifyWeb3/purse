@@ -415,7 +415,7 @@ export function encodeDestination(destination: Destination): Record<string, unkn
   }
 }
 
-function encodeNewEntry(entry: NewEntry): Record<string, unknown> {
+export function encodeNewEntry(entry: NewEntry): Record<string, unknown> {
   const deadline = entry.deadline ?? 0;
   if (!Number.isInteger(deadline) || deadline < 0) {
     throw new Error(`entry deadline must be a non-negative integer number of seconds (got ${entry.deadline})`);
@@ -431,7 +431,7 @@ function encodeNewEntry(entry: NewEntry): Record<string, unknown> {
   };
 }
 
-function txHashOf(sent: any): string | null {
+export function txHashOf(sent: any): string | null {
   const candidates = [
     sent?.sendTransactionResponse?.hash,
     sent?.getTransactionResponse?.txHash,
