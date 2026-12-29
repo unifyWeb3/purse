@@ -95,7 +95,7 @@ main:focus, [tabindex="-1"]:focus { outline: none; }
 .print-only { display: none; }
 
 /* Text */
-.big, .h1 { font-family: var(--display); font-weight: 500; font-size: 40px; line-height: 44px; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.big { font-family: var(--display); font-weight: 500; font-size: 40px; line-height: 44px; letter-spacing: -0.02em; overflow-wrap: anywhere; }
 /* A page's name in the app. */
 .page-title { font-weight: 600; font-size: 28px; line-height: 34px; letter-spacing: -0.015em; overflow-wrap: anywhere; }
 .text-face { font-family: var(--font) !important; font-weight: 700 !important; } /* for names with letters Bodoni Moda lacks */
@@ -254,17 +254,6 @@ details > summary + * { margin-top: var(--s3); }
 .checks { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: var(--s2) var(--s5); }
 .checks li { display: flex; gap: var(--s2); }
 
-/* Landing */
-.landing { margin-top: -20px; }
-.landing > * + * { margin-top: calc(var(--s8) + var(--s6)); }
-.h1 { max-width: 16em; }
-.hero { display: grid; grid-template-columns: minmax(0, 1fr) 540px; gap: var(--s5); align-items: center; }
-.hero h1 { font-family: var(--display); font-weight: 500; font-size: 86px; line-height: 1.06; letter-spacing: -0.035em; text-wrap: wrap; max-width: 7.2em; }
-.hero-text > * + * { margin-top: var(--s5); }
-.hero-text .lead { max-width: 27em; }
-.hero-text .row ~ p { margin-top: var(--s4); }
-.hero-text .row ~ .small { margin-top: var(--s2); max-width: 24em; }
-
 /* One width decides the drawing; the paper stands in its mouth, with its foot below the front rim. */
 .purse-open { --w: 640px; position: relative; width: var(--w); margin: 0 calc((540px - var(--w)) / 2); padding-bottom: calc(var(--w) * 0.41); }
 .purse-open img { position: absolute; left: 0; bottom: 0; width: 100%; height: calc(var(--w) * 0.8); }
@@ -273,7 +262,6 @@ details > summary + * { margin-top: var(--s3); }
 /* The mouth's shade on the paper, engraved like the rest. */
 .purse-paper .slip::after { content: ""; position: absolute; inset: auto 0 0; height: calc(var(--w) * 0.1); background: repeating-linear-gradient(var(--ink) 0 1px, transparent 1px 3px); -webkit-mask: linear-gradient(transparent, #000); mask: linear-gradient(transparent, #000); }
 .purse-open .purse-front { z-index: 2; pointer-events: none; }
-.purse-caption { min-height: 20px; text-align: center; position: relative; z-index: 3; }
 @keyframes rise { from { transform: translateY(120px); } }
 
 /* The paper for the altered copy. The lines in the shape of the word shift when something is wrong. */
@@ -290,29 +278,17 @@ details > summary + * { margin-top: var(--s3); }
 @keyframes shift { from { transform: none; stroke-width: 1; } }
 .altered ~ .proof-row { border-color: var(--bad); color: var(--bad); }
 
-/* Four coupons on one sheet, with a perforation between them. */
-.steps { list-style: none; padding: 0; margin-top: var(--s6); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--sheet); border: 1px solid var(--ink); border-radius: var(--paper); }
+/* Coupons on one sheet, with a perforation between them. */
+.steps { list-style: none; padding: 0; display: grid; background: var(--sheet); border: 1px solid var(--ink); border-radius: var(--paper); }
 .steps > li { padding: var(--s5); }
 .steps > li + li { background: radial-gradient(circle, var(--ink) 1.3px, transparent 1.7px) 0 0 / 3px 9px repeat-y; }
 .steps h3 { font: 600 22px/28px var(--display); letter-spacing: -0.01em; margin-bottom: var(--s1); }
 .steps p { color: var(--muted); }
 .proof-row .was { display: block; font-size: 14px; line-height: 20px; }
 .proof-row > :last-child { text-align: right; }
-.step-show { height: 160px; margin-bottom: var(--s4); display: flex; align-items: center; justify-content: center; font-size: 14px; line-height: 20px; }
-.step-show[hidden] { display: none; }
-.step-show > * { width: 100%; }
-.step-show .seal { width: auto; }
-.step-list { font: 14px/28px var(--mono); }
-.midpoint > div { display: flex; justify-content: space-between; padding: var(--s2) 0; color: var(--muted); }
-.midpoint .mid { border-block: 1px solid var(--ink); color: var(--ink); font-size: 16px; line-height: 24px; font-weight: 700; padding: var(--s2) 0; }
-
-.refuse { display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: var(--s7); align-items: center; }
-.refuse-art { width: 600px; height: 400px; margin: -40px 0 -40px -132px; max-width: none; }
-
 .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s5); padding: 0; list-style: none; }
 .columns > * { border-top: 1px solid var(--ink); padding-top: var(--s3); }
-.h2 + .columns, .under-h + .columns, .columns + p { margin-top: var(--s5); }
-.under-h { margin-top: var(--s3); }
+.h2 + .columns, .columns + p { margin-top: var(--s5); }
 .columns dd { color: var(--muted); }
 .columns dt { font-weight: 700; }
 
@@ -360,7 +336,6 @@ details > summary + * { margin-top: var(--s3); }
 .money-list > li > :first-child { min-width: 0; overflow-wrap: anywhere; }
 .money-list .amount { display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
 .money-list .in { white-space: nowrap; }
-.proof-line { margin-top: var(--s4); }
 .money-list > li.arrive { animation: settle 240ms var(--ease) both; }
 .receive-hero { display: grid; grid-template-columns: minmax(0, 1fr) 460px; gap: var(--s6); align-items: center; }
 .receive-art { width: 600px; height: 400px; margin: -56px 0 -56px -92px; max-width: none; }
@@ -371,14 +346,7 @@ details > summary + * { margin-top: var(--s3); }
 .footer .wrap { display: flex; gap: var(--s2) var(--s5); flex-wrap: wrap; align-items: center; }
 
 @media (max-width: 1100px) {
-  .hero { grid-template-columns: minmax(0, 1fr); gap: var(--s6); }
-  .hero h1 { max-width: 8.4em; }
   .purse-open { margin: 0; left: 50%; transform: translateX(-50%); }
-  .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .steps > li:nth-child(3) { background: none; }
-  .steps > li:nth-child(n + 3) { border-top: 1px dashed var(--ink); }
-  .refuse { grid-template-columns: minmax(0, 1fr); gap: var(--s5); }
-  .refuse-art { margin: -24px 0 0 -108px; }
 }
 @media (max-width: 860px) {
   .cheat { grid-template-columns: minmax(0, 1fr); }
@@ -405,16 +373,10 @@ details > summary + * { margin-top: var(--s3); }
   .outcome { grid-template-columns: minmax(0, 1fr); }
   .wrap { padding: 0 var(--s4); }
   main { padding-top: var(--s5); }
-  .landing > * + * { margin-top: var(--s8); }
-  .hero h1 { font-size: clamp(44px, 14.4vw, 56px); }
   .topbar .wrap { gap: var(--s2); }
-  .big, .h1 { font-size: 28px; line-height: 34px; }
+  .big { font-size: 28px; line-height: 34px; }
   .proof-text { padding: var(--s5) var(--s4); }
   .purse-open { --w: clamp(470px, 150vw, 600px); }
-  .steps { grid-template-columns: minmax(0, 1fr); }
-  .steps > li + li { background: none; border-top: 1px dashed var(--ink); }
-  .step-show { height: auto; margin-bottom: var(--s5); }
-  .refuse-art { width: 450px; height: 300px; margin: 0 0 0 -81px; }
   .btn.link:not(p > *), details > summary, .footer a, .back { min-height: 44px; }
   .footer a { display: inline-flex; align-items: center; }
   .radios label { min-height: 44px; }
@@ -548,7 +510,6 @@ html:has(.pay-page) { scroll-padding-bottom: 128px; }
 /* ---- Locked prizes ---- */
 .lock-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 480px); gap: var(--s6) var(--s7); align-items: start; }
 .lock-art { width: 100%; height: auto; }
-.h1 + .columns { margin-top: var(--s5); }
 .columns.three { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
 .lock-top .purse-open { --w: 480px; margin: 0 auto; }
 .whole { overflow-wrap: anywhere; }
@@ -584,28 +545,6 @@ html:has(.pay-page) { scroll-padding-bottom: 128px; }
 .rate-scale .used { fill: var(--prize); stroke: var(--ink); stroke-width: 2; }
 @media (max-width: 600px) { .rate-scale { font-size: 26px; } }
 
-/* ---- Front page: one prize, two sides. The figures in the middle of the slip stay still while the sides flip ---- */
-.sides-grid { display: grid; gap: var(--s6); align-items: center; }
-@media (min-width: 860px) { .sides-grid { grid-template-columns: minmax(0, 1fr) 480px; gap: var(--s8); } }
-.sides-switch { position: relative; display: inline-grid; grid-template-columns: 1fr 1fr; width: 280px; max-width: 100%; border: 1px solid var(--ink); border-radius: var(--radius); background: var(--sheet); padding: var(--s1); }
-.sides-thumb { position: absolute; top: var(--s1); bottom: var(--s1); left: var(--s1); width: calc(50% - var(--s1)); border-radius: var(--s1); background: var(--ink); transition: transform var(--fast) var(--ease), background-color var(--fast) var(--ease); }
-.sides-switch[data-side="winner"] .sides-thumb { transform: translateX(100%); }
-.sides-switch:has(.sides-tab[aria-selected="true"]:active) .sides-thumb { background: #0a1712; }
-.sides-tab { position: relative; font: inherit; font-weight: 600; color: var(--ink); background: transparent; border: 0; border-radius: var(--s1); padding: 0 var(--s4); min-height: 44px; cursor: pointer; transition: color var(--fast) var(--ease), background-color var(--fast) var(--ease); }
-.sides-tab[aria-selected="true"] { color: #fff; }
-.sides-tab[aria-selected="false"]:hover { background: var(--wash); }
-.sides-tab[aria-selected="false"]:active { background: #dfe7dd; }
-.sides-tab:focus-visible { outline-offset: 1px; }
-.sides-does, .sides-stage { display: grid; }
-.sides-part { grid-area: 1 / 1; min-width: 0; opacity: 0; transform: translateY(6px); visibility: hidden; transition: opacity var(--fast) var(--ease), transform var(--fast) var(--ease), visibility 0s linear var(--fast); }
-.sides-part[data-on="true"] { opacity: 1; transform: none; visibility: visible; transition-delay: 0s; transition-duration: 240ms; }
-.sides-slip { max-width: 480px; width: 100%; justify-self: center; }
-.sides-slip > * + * { margin-top: var(--s4); }
-.sides-core { padding: var(--s3) 0; border-block: 1px solid var(--line); }
-.sides-core .claim-amount { font-size: 64px; line-height: 68px; }
-.side-next { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: var(--s4); align-items: center; }
-.side-next .claim-purse { width: 112px; }
-
 /* ---- Receipt: the total paid is what the eye lands on ---- */
 .receipt-total { margin: var(--s4) 0 var(--s3); }
 .receipt-total .pay-total + .lead { margin-top: 2px; color: var(--muted); }
@@ -613,17 +552,6 @@ html:has(.pay-page) { scroll-padding-bottom: 128px; }
 @media (min-width: 1200px) { .status-cell .chip > span:last-child { white-space: nowrap; } }
 /* Seven columns on a small tablet: closer together, so nobody scrolls sideways to see a status. */
 @media (min-width: 601px) and (max-width: 860px) { .winners-table, .winners-table .mono { font-size: 14px; } .winners-table th, .winners-table td { padding-left: var(--s1); padding-right: var(--s1); } .winners-table .chip { gap: var(--s1); } }
-
-/* ---- Front page motion: each thing once. The hidden state exists only under .js-motion, which the page adds after checking that motion is welcome ---- */
-:root { --out: cubic-bezier(0.16, 1, 0.3, 1); }
-/* The lines of the headline are boxes that clip. The padding keeps descenders (y, p) whole. */
-.hero h1 .line { display: block; overflow: hidden; padding: 0.06em 0 0.16em; margin: -0.06em 0 -0.16em; }
-.hero h1 .line-in { display: block; }
-.js-motion .hero h1 .line-in { animation: line-up 900ms var(--out) both; animation-delay: calc(var(--i) * 90ms); }
-/* It starts with the top of the letters already showing, so the headline is on screen in the first frame. */
-@keyframes line-up { from { transform: translateY(60%); } }
-.js-motion .reveal { transition: transform 800ms var(--out); transition-delay: calc(var(--i, 0) * 80ms); }
-.js-motion .reveal:not(.in) { transform: translateY(22px); } /* moved, never hidden: a page that is captured or read without scrolling must be whole */
 
 /* ---- After a payment: what to do next, as a short numbered list ---- */
 .next-steps { list-style: none; padding: 0; counter-reset: step; }
@@ -657,7 +585,7 @@ html:has(.pay-page) { scroll-padding-bottom: 128px; }
 
 /* ---- Inside the app: one plain face, tabular money, the same head on every page ---- */
 .app { --display: var(--font); font-variant-numeric: tabular-nums; }
-.app .big, .app .h1 { font-weight: 600; font-size: 28px; line-height: 34px; letter-spacing: -0.015em; }
+.app .big { font-weight: 600; font-size: 28px; line-height: 34px; letter-spacing: -0.015em; }
 .app .h2 { font-size: 22px; line-height: 28px; }
 .app .pay-total, .app .figure, .app .score-figure { font-weight: 300; }
 .app .slip { font-variant-numeric: normal; }
