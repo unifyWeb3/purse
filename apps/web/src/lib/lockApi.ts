@@ -19,7 +19,6 @@ const SAY: Record<string, string> = {
   demo_unavailable: "The demo isn't available right now.",
   contract_refused: "The contract refused it. Nothing was sent.",
   not_locked: "This lock isn't waiting any more. Reload the page.",
-  still_time: "The judges still have time for this.",
   already_scored: "This judge has already scored.",
   already_signed: "That judge has already signed.",
   still_locked: "The money is still locked for the judges.",
@@ -56,7 +55,6 @@ export const startJuryDemo = async (keyHex: string, b: BallotKeys) => String((aw
 export const askDemoJudgeToScore = (id: bigint, judge: number) => post({ action: "cast_demo", id: id.toString(), judge });
 export const deliverSheet = (id: bigint, judge: number, sheet: Uint8Array, a: Assertion) => post({ action: "cast", id: id.toString(), judge, sheet: b64(sheet), assertion: approval(a) });
 export const deliverCover = (id: bigint, judge: number, cover: Uint8Array) => post({ action: "cover", id: id.toString(), judge, cover: b64(cover) });
-export const leaveJudgesOut = (id: bigint) => post({ action: "leave_out", id: id.toString() });
 export const countSheets = async (id: bigint) => {
   const r = await post({ action: "count", id: id.toString() });
   return { paid: r.paid === true, runId: String(r.runId), txHash: String(r.txHash) };

@@ -15,10 +15,10 @@ In scope: both contracts, the site, its server routes and the MCP server.
 | --- | --- | --- |
 | Organizer of a run | Pay it, change the address of a winner who isn't paid yet, take back a prize nobody claimed by its deadline | Change a dollar amount, pay a prize twice, set the rate |
 | Whoever opens a claim link first | Claim to the address they sign for, until the deadline | Change the amount |
-| Sponsor of a lock | Name the judges, the entries and the prizes. Take the money back after the deadline if the judging failed, or a week later if it could be paid and nobody did | Take it back earlier, change any of that after locking, read a real judge's scores while another real judge doesn't help |
-| Judge who scores in secret | Seal one sheet with a score from 0 to 10 for every entry. Whoever scores last can work out what the others gave **together** | Change it, score twice, give more than 10, read another judge's sheet, or block the count alone by staying away while enough others finish |
-| All the other judges together | Work out how one judge scored, by pooling their secrets or their own scores. With two sheets counted, each judge knows the other's | |
-| A sponsor who made up judges | Be those judges: score as them, and if **all** the others are made up, read the one real judge's scores | Do that unnoticed if the real judge checks another judge's mark first (see below) |
+| Sponsor of a lock | Name the judges, the entries and the prizes. Take the money back after the deadline if the judging failed, or a week later if it could be paid and nobody did | Take it back earlier, change any of that after locking, read a real judge's scores while another real judge who scored doesn't help |
+| Judge who scores in secret | Seal one sheet with a score from 0 to 10 for every entry. Whoever scores last can work out what the others gave **together** | Change it, score twice, give more than 10, read another judge's sheet, or block the count by never scoring while enough others finish. One who **did** score can block it when another never did: see "A judge who won't finish" below |
+| All the other judges who scored, together | Work out how one judge scored, by pooling their secrets or their own scores. With two sheets counted, each judge knows the other's | |
+| A sponsor who made up judges | Be those judges: score as them, and if **all** the others who score are made up, read the one real judge's scores | Do that while a real judge scores beside them. A judge can check that before sealing, and again before going on without somebody (see below) |
 | Judge who signs a list | Sign one list of winners, and another one until it is paid | Undo an agreement alone: it stands until as many judges agree on another list |
 | Anyone | Deliver a signature or a sealed sheet, start the count, open a lock enough judges signed, send leftovers back to the sponsor, add XLM to a lock | Send any of it somewhere else |
 | Admin key of the paying contract | Change the oracle limits (age and gap). With limits no price can meet, payments would be refused for as long as they last, and a lock could run out. Every receipt records the limits it was paid under | Move money, change the oracles, change the code |
@@ -43,13 +43,13 @@ Neither contract can be upgraded.
 ## The sealed scores
 
 Nobody is given a key that opens sheets, and there is no setup anyone has to be trusted with. One judge's sheet can be opened with the
-secrets of **all** the other judges together, and with nothing less.
+secrets of **all** the other judges whose sheets are counted, together, and with nothing less.
 
-**So a judge has to know that one other judge is real.** The sponsor names the judges and passes their public keys on. A sponsor who invents
+**So a judge has to know that one other judge who scores is real.** The sponsor names the judges and passes their public keys on. A sponsor who invents
 all the others holds all the other secrets, and no contract can tell an invented judge from a real one: whoever can make keys can make
 passkeys too. The page therefore asks a judge, before sealing, for the mark of another judge they know, received in a call or a chat. A mark is
-80 bits of a hash over that judge's passkey and ballot keys, so a look-alike can't be made. One match is enough. The page doesn't force it,
-and in our own demo the other two judges are ours, which it says.
+80 bits of a hash over that judge's passkey and ballot keys, so a look-alike can't be made. One match is enough, if that judge scores too. When judges are missing after the deadline and none of the
+others has been checked, the page asks again before the device goes on. It doesn't force either check, and in our own demo the other two judges are ours, which it says.
 
 The parts:
 
@@ -60,11 +60,24 @@ The parts:
   checked in one sum with weights of 128 bits.
 - **The keys:** each judge proves that they know the secret behind every one (Schnorr, batched as by Gennaro and others, 2004). Otherwise a
   judge could pick keys that undo somebody else's mask.
-- **A judge who stays away:** the others publish the masks they shared with them, each with a proof that it is the right one.
-- **One sheet per secret:** two sheets under the same secret would give the difference away, so the contract takes one, and the page sends the same sheet again
-  when an answer got lost.
+- **A judge who stays away:** after the deadline the others publish the masks they shared with everyone missing, in one sum for each entry, with a proof that it is the
+  right one. The contract takes this once from each judge, for one set of missing judges, and only when enough have scored. A device waits two minutes
+  after the deadline, reads the lock again, and writes down whom it took out before it sends anything. It never does it for other judges.
+- **A judge who won't finish:** if somebody never scored and one who did refuses that step, nothing can be counted, and the money goes back a week after the
+  deadline. The lock's page names who is still needed. The contract can't go on without them, because their sheet is public already.
+- **One lock per secret:** a judge's keys can be named by one lock, ever. Two sheets under the same secret would give the difference away, and with judges spread over
+  two locks, what they publish in one would open a sheet in the other. When an answer got lost, the page sends the same sheet again.
 
-What we checked: the contract refuses every forgery in `contracts/clasp/src/ballot_test.rs`, among them the best one we know, in which every equation
+### What we removed
+
+Until 29 December this contract, never public, let anyone leave out a judge who had scored but didn't finish, so that two judges together couldn't send the money back. A
+reviewer showed what that costs. The remaining judges would publish their masks twice, first for the missing judge and then for both. The difference
+is the mask they shared with the one left out, and the missing judge knows the last piece. No repair exists: a total with that judge and a total
+without them give their scores away. We kept the secrecy and accepted the delay.
+
+### What we checked
+
+The contract refuses every forgery in `contracts/clasp/src/ballot_test.rs`, among them the best one we know, in which every equation
 holds and only the hash is wrong. The contract's tests seal sheets with their own code, apart from the browser's, and the
 contract on testnet takes the browser's (`npm run jury-demo`). What nobody has
 checked: an outside cryptographer has not looked at it.

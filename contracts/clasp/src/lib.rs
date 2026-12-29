@@ -48,9 +48,6 @@ const LONGEST: u64 = 150 * DAY;
 const GRACE: u64 = 7 * DAY;
 /// A winner may take this long to claim, so that what nobody claims comes back in this lifetime.
 const LONGEST_CLAIM: u64 = 120 * DAY;
-/// How long the judges who scored have to take a missing one out of their sheets. After that, whoever
-/// hasn't done it can be left out as well.
-const COVER_TIME: u64 = 2 * DAY;
 /// Sealed scores: with two judges each would know the other's, so there are at least three.
 const FEWEST_SECRET: u32 = 3;
 const MAX_ENTRIES: u32 = 16;
@@ -144,10 +141,6 @@ pub struct Ballot {
     pub cast: u32,
     /// One bit for each judge who has taken the missing judges out of their sheet.
     pub covered: u32,
-    /// One bit for each judge who scored, but was left out for not doing that.
-    pub left_out: u32,
-    /// When somebody was last left out, or 0. The others then have to cover once more.
-    pub left_out_at: u64,
 }
 
 #[contracttype]
@@ -161,7 +154,7 @@ pub enum Key {
     Sheet(u64, u32),
     /// The masks a judge shared with the ones who are missing.
     Cover(u64, u32),
-    /// Ballot keys that have sealed a sheet. A second one would give the difference away.
+    /// Ballot keys that a lock has named. In a second lock they could give away what they sealed here.
     Used(BytesN<32>),
 }
 
@@ -334,12 +327,20 @@ impl Clasp {
                 ballot::know_their_keys(&env, &judge.key, &ballot),
                 "a judge's keys aren't proven"
             );
-            assert!(!is_used(&env, &ballot.keys), "ballot keys work once");
+            // Once in their life, from the moment they are named. Spread over two locks, judges who
+            // cover in one would take their masks off a sheet in the other.
+            assert!(
+                !is_used(&env, &ballot.keys) && !keys.contains(&ballot.keys),
+                "ballot keys work once"
+            );
             keys.push_back(ballot.keys);
         }
         let id = lock_up(
             &env, sponsor, name, promised, judges, needed, decide_by, stroops,
         );
+        for named in keys.iter() {
+            keep(&env, &used(&env, &named), &id);
+        }
         let keys_hash = env.crypto().sha256(&keys.clone().to_xdr(&env)).into();
         keep(
             &env,
@@ -352,8 +353,6 @@ impl Clasp {
                 keys_hash,
                 cast: 0,
                 covered: 0,
-                left_out: 0,
-                left_out_at: 0,
             },
         );
         id
@@ -376,8 +375,6 @@ impl Clasp {
         );
         let key = lock.judges.get(judge).expect("no such judge").key;
         assert!(ballot.cast & (1 << judge) == 0, "this judge has scored");
-        let keys = ballot.keys.get(judge).expect("keys");
-        assert!(!is_used(&env, &keys), "ballot keys work once");
         let hash: BytesN<32> = env.crypto().sha256(&sheet).into();
         passkey::verify(
             &env,
@@ -391,7 +388,6 @@ impl Clasp {
         );
         let seals = ballot::seals(&env, &sheet, ballot.entries.len(), ballot.top);
         keep(&env, &Key::Sheet(id, judge), &seals);
-        keep(&env, &used(&env, &keys), &id);
         ballot.cast |= 1 << judge;
         keep(&env, &Key::Ballot(id), &ballot);
         save(&env, &lock);
@@ -409,8 +405,9 @@ impl Clasp {
     }
 
     /// When the time is up and a judge never scored, the others take the masks they shared with that
-    /// judge out of their own sheets, and the count goes on without them, as long as `needed` judges do
-    /// so. The proof can only come from the judge's own secret, so no passkey is asked.
+    /// judge out of their own sheets, and the count goes on without them. All of them have to. Nobody
+    /// who scored can be left out: the judges would have to take their masks off that sheet too, and
+    /// it is public already. The proof can only come from the judge's own secret, so no passkey is asked.
     pub fn cover(env: Env, id: u64, judge: u32, cover: Bytes) {
         let lock = load(&env, id);
         let mut ballot = load_ballot(&env, id);
@@ -421,6 +418,11 @@ impl Clasp {
         );
         let missing = missing(&lock, &ballot);
         assert!(missing != 0, "nobody is missing");
+        // Below this nothing is ever counted, and a sheet that stands alone would be open.
+        assert!(
+            ballot.cast.count_ones() >= lock.needed,
+            "too few judges have scored"
+        );
         assert!(ballot.cast & (1 << judge) != 0, "this judge hasn't scored");
         assert!(ballot.covered & (1 << judge) == 0, "already done");
         assert!(
@@ -430,35 +432,6 @@ impl Clasp {
         let shares = ballot::shares(&env, &cover, ballot.entries.len());
         keep(&env, &Key::Cover(id, judge), &shares);
         ballot.covered |= 1 << judge;
-        keep(&env, &Key::Ballot(id), &ballot);
-        save(&env, &lock);
-    }
-
-    /// A judge who scored, but doesn't cover for the ones who are missing, can't hold the others up
-    /// either while `needed` others are left. Two days after the deadline anyone can have them left
-    /// out, and the rest cover once more. Otherwise two judges working together could send the money back to the sponsor.
-    pub fn leave_out(env: Env, id: u64) {
-        let lock = load(&env, id);
-        let mut ballot = load_ballot(&env, id);
-        assert!(lock.state == State::Locked, "not locked");
-        let now = env.ledger().timestamp();
-        assert!(
-            now > lock.decide_by.max(ballot.left_out_at) + COVER_TIME,
-            "they still have time"
-        );
-        let silent = ballot.cast & !ballot.covered;
-        assert!(
-            missing(&lock, &ballot) != 0 && silent != 0,
-            "nobody is holding this up"
-        );
-        assert!(
-            ballot.covered.count_ones() >= lock.needed,
-            "too few judges would be left"
-        );
-        ballot.cast = ballot.covered;
-        ballot.covered = 0;
-        ballot.left_out |= silent;
-        ballot.left_out_at = now;
         keep(&env, &Key::Ballot(id), &ballot);
         save(&env, &lock);
     }
@@ -905,13 +878,7 @@ fn free_after(env: &Env, lock: &Lock) -> u64 {
     if let Some(ballot) = ballot {
         // Enough sheets are in to be counted, or were when the time was up.
         let countable = ballot.cast.count_ones() >= lock.needed;
-        // Leaving a judge out starts the week again. That can happen once for each judge at most, so
-        // the sponsor's money never waits for ever.
-        if countable {
-            lock.decide_by.max(ballot.left_out_at) + GRACE
-        } else {
-            lock.decide_by
-        }
+        lock.decide_by + if countable { GRACE } else { 0 }
     } else if lock.agreed.is_some() {
         lock.decide_by.max(lock.agreed_at) + GRACE
     } else {

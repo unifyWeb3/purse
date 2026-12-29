@@ -1,4 +1,4 @@
-import { leaveOutAfter, sealedFreeAfter, type Ballot, type Lock } from "@purse/client/clasp";
+import { sealedFreeAfter, type Ballot, type Lock } from "@purse/client/clasp";
 import { encodeMuxedAddress, type Destination, type Run } from "@purse/client";
 
 /**
@@ -22,9 +22,6 @@ export const missingJudges = (ballot: Ballot): number[] => ballot.cast.flatMap((
 
 /** Judges who scored, and hold the count up by not covering for a missing one. */
 export const silentJudges = (ballot: Ballot): number[] => ballot.cast.flatMap((c, i) => (c && !ballot.covered[i] ? [i] : []));
-
-/** Can the silent ones be left out now? Only if enough others are there to go on. */
-export const canLeaveOut = (lock: Lock, ballot: Ballot, now: number): boolean => now > leaveOutAfter(lock, ballot) && silentJudges(ballot).length > 0 && ballot.covered.filter(Boolean).length >= lock.needed;
 
 /** A score's 64 bytes out of a judge's sealed sheet. */
 export const sealOf = (sheetHex: string, entry: number): string => sheetHex.slice(entry * 128, (entry + 1) * 128);

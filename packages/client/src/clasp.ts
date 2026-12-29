@@ -49,12 +49,9 @@ export function freeAfter(lock: Pick<Lock, "decideBy" | "agreedAt">): number {
 }
 
 /** The same for a judging in secret: a week more once enough sheets are in to be counted. */
-export function sealedFreeAfter(lock: Pick<Lock, "decideBy" | "needed">, ballot: Pick<Ballot, "cast" | "leftOutAt">): number {
-  return ballot.cast.filter(Boolean).length >= lock.needed ? Math.max(lock.decideBy, ballot.leftOutAt ?? 0) + 7 * 86_400 : lock.decideBy;
+export function sealedFreeAfter(lock: Pick<Lock, "decideBy" | "needed">, ballot: Pick<Ballot, "cast">): number {
+  return lock.decideBy + (ballot.cast.filter(Boolean).length >= lock.needed ? 7 * 86_400 : 0);
 }
-
-/** From here on, judges who scored but haven't covered for a missing one can be left out too. */
-export const leaveOutAfter = (lock: Pick<Lock, "decideBy">, ballot: Pick<Ballot, "leftOutAt">): number => Math.max(lock.decideBy, ballot.leftOutAt ?? 0) + 2 * 86_400;
 
 /** Locks are numbered from here. Lower numbers were on the first version of the contract, see `clasp.previous` in the deployment file. */
 export const FIRST_LOCK_ID = BigInt(deploymentJson.clasp.firstLockId);
@@ -70,10 +67,6 @@ export interface Ballot {
   cast: boolean[];
   /** Has this judge taken the missing judges out of their sheet? Only asked for when somebody is missing. */
   covered: boolean[];
-  /** Judges who scored, but were left out because they didn't do that in time. */
-  leftOut: boolean[];
-  /** When somebody was last left out. The others then have to cover once more. */
-  leftOutAt: number | null;
 }
 
 /** What the contract says about paying a list now. */
@@ -252,8 +245,6 @@ export class ClaspClient {
       keysHex: raw.keys.map((k: any) => bytesToHex(k)),
       cast: flags(raw.cast),
       covered: flags(raw.covered),
-      leftOut: flags(raw.left_out ?? 0),
-      leftOutAt: Number(raw.left_out_at ?? 0) || null,
     };
   }
 
@@ -279,12 +270,6 @@ export class ClaspClient {
 
   async cover(id: bigint, judge: number, cover: Uint8Array): Promise<{ txHash: string }> {
     const { txHash } = await this.submit(this.payer(), { fn: "cover" }, (gen) => gen.cover({ id, judge, cover: Buffer.from(cover) }));
-    return { txHash };
-  }
-
-  /** Leave out the judges who scored but don't cover for a missing one. Anyone can, two days after the deadline. */
-  async leaveOut(id: bigint): Promise<{ txHash: string }> {
-    const { txHash } = await this.submit(this.payer(), { fn: "leave_out" }, (gen) => gen.leave_out({ id }));
     return { txHash };
   }
 
@@ -349,7 +334,7 @@ export class ClaspClient {
 }
 
 interface ClaspCall {
-  fn: "lock" | "lock_sealed" | "sign" | "open" | "cast" | "cover" | "leave_out" | "count" | "give_back" | "add";
+  fn: "lock" | "lock_sealed" | "sign" | "open" | "cast" | "cover" | "count" | "give_back" | "add";
   /** XLM the signer agreed to move into the lock. Nothing else may ask for authority. */
   pays?: bigint;
 }

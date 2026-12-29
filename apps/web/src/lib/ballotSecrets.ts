@@ -11,6 +11,8 @@ export interface BallotSecret {
   passkeyHex: string;
   /** The sheet that was sealed with it. Sealing other scores with the same secret would give the difference away, so this one is sent again. */
   sheet?: { lockId: string; sheetHex: string; scores: number[] };
+  /** The judges this device has taken out of its sheet. Taking out others as well would open a sheet: see SECURITY.md. */
+  tookOut?: number[];
 }
 
 /** A code holds keys for this many entries. The contract takes up to 16. */
@@ -42,4 +44,15 @@ export const secretFor = (keysHex: string): BallotSecret | null => ballotSecrets
 /** Kept before it is sent, so that whatever happens to the answer, the same sheet goes out again. */
 export function keepSheet(keysHex: string, sheet: NonNullable<BallotSecret["sheet"]>): void {
   keep(ballotSecrets().map((s) => (s.keysHex === keysHex ? { ...s, sheet } : s)));
+}
+
+/**
+ * Asked before a cover is made, and written down before it leaves the device. True the first time and
+ * for the same judges again. Never for other ones, because the difference between two covers is a mask.
+ */
+export function mayTakeOut(keysHex: string, missing: number[]): boolean {
+  const before = secretFor(keysHex)?.tookOut;
+  if (before) return before.join() === missing.join();
+  keep(ballotSecrets().map((s) => (s.keysHex === keysHex ? { ...s, tookOut: missing } : s)));
+  return secretFor(keysHex)?.tookOut?.join() === missing.join();
 }

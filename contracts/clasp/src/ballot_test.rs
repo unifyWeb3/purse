@@ -444,7 +444,7 @@ fn keys_are_only_taken_from_someone_who_knows_the_secret_behind_every_one() {
 }
 
 #[test]
-fn ballot_keys_seal_one_sheet_in_their_life() {
+fn ballot_keys_are_named_by_one_lock_in_their_life() {
     let mut r = Room::new(3, 2, &[10_000], 2, 10);
     r.w.env.mock_all_auths();
     let (_, judges) = Room::names(&r.w, 3);
@@ -461,17 +461,11 @@ fn ballot_keys_seal_one_sheet_in_their_life() {
             &jury,
         )
     };
-    let other = again(&r).unwrap().unwrap(); // not used yet, so another lock may name them
+    // Not even before anyone scores. With A and B in one lock and L in another, the covers of A and B
+    // for L would open the sheet L sealed over there.
+    assert!(again(&r).is_err());
     r.cast(0, &[3, 4]);
-    assert!(again(&r).is_err(), "a lock with keys that were used");
-    let first = core::mem::replace(&mut r.id, other);
-    let sheet = r.sheet(0, &[9, 4]);
-    assert!(
-        r.w.clasp.check_sheet(&r.id, &0, &sheet),
-        "nothing wrong with the sheet"
-    );
-    assert!(!r.try_cast(0, &sheet, 0), "but it would give 9 - 3 away");
-    r.id = first;
+    assert!(again(&r).is_err());
 }
 
 #[test]
@@ -526,72 +520,40 @@ fn a_judge_who_stays_away_doesnt_count() {
     assert_eq!(r.got(), [0, 6_000, 4_000]);
 }
 
-// Found while reviewing the rules, 29 December: a sponsor has two judges in their pocket. One never
-// scores. The other scores, sees that the wrong team would win, and never covers for the first. The
-// count would hang until the week is over and the money is back with the sponsor.
+// A judge who read this contract on 29 December showed what a second round of covers gives away. With
+// four judges, A and B first take the missing M out, and later the silent L as well. The difference
+// between their two covers is the mask each of them shares with L, and M knows the last one. So there
+// is one round, for one set of judges, and whoever has scored stays in.
 #[test]
-fn two_judges_together_cant_send_the_money_back() {
-    let mut r = Room::new(5, 2, &[10_000], 2, 10);
-    (1..5).for_each(|j| r.cast(j, &[j as u32, 0]));
+fn a_judge_covers_once_and_for_everybody_who_never_scored() {
+    let mut r = Room::new(4, 2, &[10_000], 2, 10);
+    (0..3).for_each(|j| r.cast(j, &[j as u32, 5]));
     r.w.later(7 * DAY + 1);
-    for j in [1, 2] {
-        let c = r.cover(j, &[0]);
-        r.w.clasp.cover(&r.id, &(j as u32), &c);
-    }
-    r.w.later(2 * DAY - 1);
-    assert!(
-        r.w.clasp.try_leave_out(&r.id).is_err(),
-        "they still have time"
-    );
-    let honest = r.cover(3, &[0]);
-    r.w.clasp.cover(&r.id, &3, &honest);
-    r.w.later(1);
-    r.w.clasp.leave_out(&r.id);
-    let b = r.w.clasp.get_ballot(&r.id).unwrap();
-    assert_eq!((b.cast, b.covered, b.left_out), (0b01110, 0, 0b10000));
-    // What was covered before fits the old set only, and the one left out has no say any more.
-    assert!(r.w.clasp.try_cover(&r.id, &3, &honest).is_err());
-    let out = r.cover(4, &[0]);
-    assert!(r.w.clasp.try_cover(&r.id, &4, &out).is_err());
+    let with_a_judge_who_scored = r.cover(0, &[2, 3]);
+    assert!(r
+        .w
+        .clasp
+        .try_cover(&r.id, &0, &with_a_judge_who_scored)
+        .is_err());
+    let (first, second) = (r.cover(0, &[3]), r.cover(0, &[3]));
+    r.w.clasp.cover(&r.id, &0, &first);
+    assert!(r.w.clasp.try_cover(&r.id, &0, &second).is_err());
+    // The price of that: one who scored and then doesn't finish holds the others up, until the money
+    // goes back after the week.
+    let b = r.cover(1, &[3]);
+    r.w.clasp.cover(&r.id, &1, &b);
+    r.w.later(7 * DAY);
     assert!(r.w.clasp.try_count(&r.id).is_err());
-    for j in [1, 2, 3] {
-        let c = r.cover(j, &[0, 4]);
-        r.w.clasp.cover(&r.id, &(j as u32), &c);
-    }
-    assert_eq!(r.totals(), [6, 0]);
-    // The week starts again, so the time this took isn't the winners' loss.
-    r.w.later(6 * DAY);
-    assert!(r.w.clasp.try_give_back(&r.id).is_err());
-    r.w.price(10_000_000_000_000);
-    r.w.clasp.count(&r.id);
-    assert_eq!(r.got(), [10_000, 0]);
+    assert_eq!(r.w.clasp.give_back(&r.id), 1_100 * XLM);
 }
 
 #[test]
-fn nobody_is_left_out_without_a_reason() {
-    // Everyone scored: nobody has to cover, and nobody can be left out.
-    let mut full = Room::new(3, 2, &[10_000], 2, 10);
-    (0..3).for_each(|j| full.cast(j, &[1, 2]));
-    full.w.later(10 * DAY);
-    assert!(full.w.clasp.try_leave_out(&full.id).is_err());
-    // Everyone who scored has covered.
-    let mut done = Room::new(3, 2, &[10_000], 2, 10);
-    (0..2).for_each(|j| done.cast(j, &[1, 2]));
-    done.w.later(10 * DAY);
-    for j in 0..2 {
-        let c = done.cover(j, &[2]);
-        done.w.clasp.cover(&done.id, &(j as u32), &c);
-    }
-    assert!(done.w.clasp.try_leave_out(&done.id).is_err());
-    // Too few would be left: then the money goes back after the week, as before.
-    let mut few = Room::new(3, 2, &[10_000], 2, 10);
-    (0..2).for_each(|j| few.cast(j, &[1, 2]));
-    few.w.later(10 * DAY);
-    let c = few.cover(0, &[2]);
-    few.w.clasp.cover(&few.id, &0, &c);
-    assert!(few.w.clasp.try_leave_out(&few.id).is_err());
-    few.w.later(4 * DAY + 1);
-    assert_eq!(few.w.clasp.give_back(&few.id), 1_100 * XLM);
+fn a_sheet_that_stands_alone_is_never_opened() {
+    let mut r = Room::new(3, 2, &[10_000], 2, 10);
+    r.cast(0, &[7, 1]);
+    r.w.later(7 * DAY + 1);
+    let c = r.cover(0, &[1, 2]); // every mask it has
+    assert!(r.w.clasp.try_cover(&r.id, &0, &c).is_err());
 }
 
 #[test]

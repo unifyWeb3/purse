@@ -12,7 +12,7 @@
  * signatures. So it is safe in the hands of software nobody trusts, and needs no spending limit.
  */
 import { PurseClient, type NewEntry, type Run } from "@purse/client";
-import { ClaspClient, freeAfter, leaveOutAfter, sealedFreeAfter, type Ballot, type Lock, type Ready } from "@purse/client/clasp";
+import { ClaspClient, freeAfter, sealedFreeAfter, type Ballot, type Lock, type Ready } from "@purse/client/clasp";
 import { deployedContractId, deployment } from "../src/deployment";
 import { addressText } from "../src/lib/addressReply";
 import { parseAddressInput } from "../src/lib/address";
@@ -146,7 +146,7 @@ const namesOf = (lock: Lock, seats: number[]) => seats.map((i) => lock.judges[i]
 function sealedWait(lock: Lock, ballot: Ballot, phase: string): string {
   const missing = missingJudges(ballot);
   if (phase === "scoring") return `${ballot.cast.length - missing.length} of ${ballot.cast.length} judges have scored. Still to score: ${namesOf(lock, missing)}, until ${iso(lock.decideBy)}.`;
-  if (phase === "covering") return `The time is up, and ${namesOf(lock, missing)} never scored. The others can finish without them: each has to open the lock's page once on their own device. Still needed: ${namesOf(lock, silentJudges(ballot))}. From ${iso(leaveOutAfter(lock, ballot))} on, anyone can have those left out too, on the lock's page.`;
+  if (phase === "covering") return `The time is up, and ${namesOf(lock, missing)} never scored. The others can finish without them: each has to open the lock's page once on their own device. Still needed: ${namesOf(lock, silentJudges(ballot))}. If one of them never does, nobody can be paid and the money goes back to the sponsor after ${iso(sealedFreeAfter(lock, ballot))}.`;
   return "The judging didn't finish in time, so the money can only go back to the sponsor.";
 }
 

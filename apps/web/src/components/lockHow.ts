@@ -8,7 +8,7 @@ export const SCORED: How = {
     { title: "The contract adds the sheets up", text: "The masks cancel, so only each entry's total is left. No sheet is opened. That is how a sum can be public when the numbers aren't." },
     { title: "The highest totals are paid", text: "At a rate the contract reads itself, with a public receipt. What isn't needed goes back to the sponsor." },
   ],
-  note: "No single key opens a sheet. All the other judges together could work one out, so one real judge beside you keeps your scores secret.",
+  note: "No single key opens a sheet. All the others who scored could work one out together, so one real judge who scores beside you keeps yours secret.",
 };
 
 /** How a lock is decided by a list the judges sign. */

@@ -196,13 +196,19 @@
     "what": "A test on purpose: an ordinary payment of a $30.00 prize on 28 December 2026 at the rate of two days earlier"
   },
   "clasp": {
-    "contractId": "CDUVFYORXWGH7YMVE54WYAJ4ED2QQWBVZXAKQIFHVKPFUCVFI5JNNOME",
-    "wasmHash": "dabef80689a6e7ed1985a506f8e265067c80848dbbb2ec1b6a9db526fee56a7e",
-    "firstLockId": 201,
-    "deployedAt": "2026-12-29T17:53:57.483Z",
-    "wasmUploadTxHash": "608b06358f807a7f90c4e33901b35de10fe39ddb9815b3cd1e5e9e14f0eccce1",
-    "deployTxHash": "28e5c3184316279c48676c5781e0ddbc259e2150360a824074c30d8cda51f0a0",
+    "contractId": "CBYRW24XOEFBSE2522OWEJZ25K6SGK5AB5G6LEXM6DIDEJRLWA7V35GU",
+    "wasmHash": "3a6155e2abeb948931618e9903bef265fadbfe2a4397fcbd4388c431c3e7b659",
+    "firstLockId": 301,
+    "deployedAt": "2026-12-29T19:13:17.904Z",
+    "wasmUploadTxHash": "9c55fae4dff873386b3967e75a61b04e40605a0f89b2b5e3353145f848f7731b",
+    "deployTxHash": "23e531320b71a690dbfd9e59ebdaa04e4278a27f12049273e9f1d1cf33d48b3c",
     "previous": [
+      {
+        "contractId": "CDUVFYORXWGH7YMVE54WYAJ4ED2QQWBVZXAKQIFHVKPFUCVFI5JNNOME",
+        "wasmHash": "dabef80689a6e7ed1985a506f8e265067c80848dbbb2ec1b6a9db526fee56a7e",
+        "firstLockId": 201,
+        "replacedAt": "2026-12-29T19:13:17.903Z"
+      },
       {
         "contractId": "CBHYZXCJAOYD3EFPYYU4NB2QJGKNTUESO4AXQ34AOHSXJB6Y5PH32XX5",
         "wasmHash": "cb8167147b00a48d8c18f352d4b4c2cfce55777fb8a11521aa6d10ec01a3d8bb",
@@ -215,50 +221,6 @@
         "firstLockId": 1,
         "replacedAt": "2026-12-29T12:22:14.572Z"
       }
-    ],
-    "example": {
-      "lockId": 201,
-      "runId": 1780,
-      "txs": {
-        "lock": "84771482c59dc248aef1a6e8db6fcd1d49328085905e679924503f5180c36bd0",
-        "sign0": "2c3a9aef1543dcc5e6aaaaec9890c7b466fe324806b429823353e0af1469b461",
-        "sign2": "61a4bb9ef017de08afe6a0265c8aab88650ead59115e485ffad4bb18959197f9",
-        "open": "2d5562855c55dee797aac23daea6a2527992e6f839d911a89e010560f06c9876",
-        "back": "2ff780d626604b20dd1974a11cb4577a3ad4bc03b5c2277901a2b26b005aafc6"
-      }
-    },
-    "juryExample": {
-      "lockId": 202,
-      "runId": 1781,
-      "txs": {
-        "lock": "1b2de81632971766a97153567c53b8e78504cb3f37d115fc48f44ef7e0ad9ac6",
-        "cast0": "01c653182b432b72b96f87ffc402cbe9eec3971a124f41abb2ab206b35aac650",
-        "cast1": "37337fa34dbd2d8055c93c162c224f8f06ff9ffe00a7609aab4a7474eb0a1179",
-        "cast2": "f725d979fedef0e247751b60eb13fd15745c02f3d1a341dac99e88e239419376",
-        "count": "c79b2d6cb5c3f273d9a8ac99e6f84808d86b22015b75d8652c6388788a1d82ff",
-        "back": "91110dd286894615c31e3a2d2d5dc7995cc17d9ffcb9b40a5ed45aa931e4f87b"
-      }
-    },
-    "awayExample": {
-      "lockId": 203,
-      "runId": 1782,
-      "txs": {
-        "lock": "bdbf23fe9988eb5fe02c4ca17137a05dcad843cca90e02d9725c157626ff34e7",
-        "cast0": "2bd5207074e1fc5404a53ba72e2c36f86dd5ba85b8cc2dd0f577c2a642aaf602",
-        "cast1": "d6b8f88fae0d68eda8d47a2366ae122ccb54961cd7327a88c4f0d3c6f5a5f092",
-        "cover0": "e8d128e343f36dfd725245c9e39fdf56df6a12ffe49e84947dd6faff1ca25672",
-        "cover1": "07addecee21818305fc60153fa4e21c23cbdff0284c0af05374c1d25654236c2",
-        "count": "f831e5071cb93419d156adc78171e648c3a07806a09c31d22afd3b49f2315899",
-        "back": "2d1540b5b591c07872a2bf3943b5e51abcd015d37fffdbcc8d9ecc9188dab011"
-      }
-    },
-    "exhibit": {
-      "lockId": 204,
-      "judge": 0,
-      "secretHex": "9c5250e1a7ad38c93353f361fa88a687e795b5652c16bf854e3333990eade141",
-      "txs": {
-        "lock": "18e1273b44ccf89a3bea30d30ee0d907808f07b6968039fd81b97409143b3afb"
-      }
-    }
+    ]
   }
 }

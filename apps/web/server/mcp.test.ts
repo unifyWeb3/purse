@@ -285,7 +285,7 @@ describe("an agent that pays locked prizes", () => {
 });
 
 describe("an agent and a judging in secret", () => {
-  const ballot = (cast: boolean[]): Ballot => ({ entries: ["Solar Ledger", "Market Day", "Clinic Queue"].map((label, i) => ({ label, destination: { kind: "muxed", address: G, id: BigInt(i) } })), prizes: [6_000n, 4_000n], top: 10, keysHex: ["1", "2", "3"].map((k) => k.repeat(384)), cast, covered: [false, false, false], leftOut: [false, false, false], leftOutAt: null });
+  const ballot = (cast: boolean[]): Ballot => ({ entries: ["Solar Ledger", "Market Day", "Clinic Queue"].map((label, i) => ({ label, destination: { kind: "muxed", address: G, id: BigInt(i) } })), prizes: [6_000n, 4_000n], top: 10, keysHex: ["1", "2", "3"].map((k) => k.repeat(384)), cast, covered: [false, false, false] });
   const soon = Math.floor(Date.now() / 1000) + 86_400;
   const sealed = (cast: boolean[], over: Partial<Lock> = {}) => world({ ...lockWorld({ ...lock7, votes: [], agreedHex: null, agreedAt: null, decideBy: soon, ...over }), getBallot: async () => ballot(cast) });
 

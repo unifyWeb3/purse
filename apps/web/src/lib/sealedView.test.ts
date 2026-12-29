@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { Ballot, Lock } from "@purse/client/clasp";
 import type { Run } from "@purse/client";
-import { canLeaveOut, missingJudges, ranking, sealedPhase, sealOf, silentJudges } from "./sealedView";
+import { missingJudges, ranking, sealedPhase, sealOf, silentJudges } from "./sealedView";
 
 const DAY = 86_400;
 const lock = (over: Partial<Lock> = {}): Lock => ({ id: 101n, sponsor: "G", name: "Finals", promisedCents: 10_000n, held: 1n, judges: [], needed: 2, lockedAt: 0, decideBy: 10 * DAY, votes: [], agreedHex: null, agreedAt: null, state: { kind: "locked" }, ...over });
-const ballot = (cast: string, covered = "..."): Ballot => ({ entries: [], prizes: [], top: 10, keysHex: [], cast: [...cast].map((c) => c === "x"), covered: [...covered].map((c) => c === "x"), leftOut: [], leftOutAt: null });
+const ballot = (cast: string, covered = "..."): Ballot => ({ entries: [], prizes: [], top: 10, keysHex: [], cast: [...cast].map((c) => c === "x"), covered: [...covered].map((c) => c === "x") });
 
 describe("where a judging in secret stands", () => {
   it("waits for every judge until the deadline, and is ready as soon as all have scored", () => {
@@ -34,22 +34,9 @@ describe("where a judging in secret stands", () => {
 
 const entry = (address: string, label = address): Ballot["entries"][number] => ({ label, destination: { kind: "wallet", address } });
 
-describe("judges who hold a count up", () => {
-  const five = (cast: string, covered: string, leftOutAt: number | null = null): Ballot => ({ ...ballot(cast, covered), leftOutAt });
-  it("can be left out two days after the deadline, when enough others are left", () => {
-    expect(silentJudges(five("xxxx.", "xx..."))).toEqual([2, 3]);
-    expect(canLeaveOut(lock(), five("xxxx.", "xx..."), 12 * DAY)).toBe(false);
-    expect(canLeaveOut(lock(), five("xxxx.", "xx..."), 12 * DAY + 1)).toBe(true);
-    expect(canLeaveOut(lock(), five("xxxx.", "x...."), 12 * DAY + 1)).toBe(false);
-    expect(canLeaveOut(lock(), five("xx...", "xx..."), 12 * DAY + 1)).toBe(false);
-  });
-  it("start the two days and the week again", () => {
-    const again = five("xxx..", "xx...", 13 * DAY);
-    expect(canLeaveOut(lock(), again, 15 * DAY)).toBe(false);
-    expect(canLeaveOut(lock(), again, 15 * DAY + 1)).toBe(true);
-    expect(sealedPhase(lock(), again, 20 * DAY)).toBe("covering");
-    expect(sealedPhase(lock(), again, 20 * DAY + 1)).toBe("failed");
-  });
+it("names the judges who scored and haven't finished", () => {
+  expect(silentJudges(ballot("xxxx.", "xx..."))).toEqual([2, 3]);
+  expect(silentJudges(ballot("xx.", "xx."))).toEqual([]);
 });
 
 describe("the ranking", () => {

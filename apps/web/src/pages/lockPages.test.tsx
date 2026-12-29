@@ -7,7 +7,7 @@ import type { Ballot, Lock } from "@purse/client/clasp";
 import { StrKey } from "@stellar/stellar-sdk";
 import { WriteWinners } from "../components/WriteWinners";
 import { clasp } from "../hooks/useLock";
-import { encodeJudgeCode } from "../lib/judgeCode";
+import { encodeJudgeCode, keyMark } from "../lib/judgeCode";
 import { agentRequest } from "../lib/lockList";
 import JudgeCodePage, { JudgeCodeResult } from "./JudgeCode";
 import { Action } from "./Lock";
@@ -138,12 +138,12 @@ describe("what nobody can do with a lock", () => {
     const html = renderToStaticMarkup(<MemoryRouter><LockIntroPage /></MemoryRouter>);
     const out = text(<LockIntroPage />);
     expect(count(html, /<dt>/g)).toBe(6);
-    for (const s of ["It would take all the other judges together", "an AI agent too", "The others finish without a judge who never scores, as long as enough of them do", "Each judge can check that another one is real", "could hold a payment up", "The other two judges are ours", "What it can't prove", "No outside audit yet"]) expect(out).toContain(s);
+    for (const s of ["It would take all the others who scored, together", "an AI agent too", "The others finish without a judge who never scores. But one who scores and then doesn't help to finish can hold it up", "Each judge can check that another one is real", "could hold a payment up", "The other two judges are ours", "What it can't prove", "No outside audit yet"]) expect(out).toContain(s);
     expect(out).not.toMatch(/—/);
   });
 });
 
-const secret: Ballot = { entries: ["Solar Ledger", "Market Day"].map((label, i) => ({ label, destination: { kind: "wallet", address: StrKey.encodeEd25519PublicKey(Buffer.alloc(32, i + 1)) } })), prizes: [30_000n, 20_000n], top: 10, keysHex: ["1", "2", "3"].map((k) => k.repeat(1024)), cast: [true, true, false], covered: [false, false, false], leftOut: [false, false, false], leftOutAt: null };
+const secret: Ballot = { entries: ["Solar Ledger", "Market Day"].map((label, i) => ({ label, destination: { kind: "wallet", address: StrKey.encodeEd25519PublicKey(Buffer.alloc(32, i + 1)) } })), prizes: [30_000n, 20_000n], top: 10, keysHex: ["1", "2", "3"].map((k) => k.repeat(1024)), cast: [true, true, false], covered: [false, false, false] };
 const inSecret = (cast: string, over: Partial<Lock> = {}, covered = "...") => {
   const flags = (s: string) => [...s].map((c) => c === "x");
   const of = { ...lock, judges: ["Ife", "Bayo", "Ngozi"].map((name, i) => ({ name, keyHex: `04${String(i + 1).repeat(128)}` })), decideBy: Math.floor(Date.now() / 1000) + 3_600, ...over };
@@ -182,11 +182,31 @@ describe("a judging in secret, on its page", () => {
     expect(out).toContain("Still needed: Ife and Bayo");
     expect(plain(inSecret("xx.", past, "xx."))).toMatch(/Count and pay.*Ngozi never scored and doesn't count/);
   });
-  it("lets anyone go on without a judge who doesn't help to finish, two days later", () => {
-    const html = (ago: number) => plain(inSecret("xx.", { needed: 1, decideBy: Math.floor(Date.now() / 1000) - ago }, "x.."));
-    expect(html(3_600)).toMatch(/Still needed: Bayo\. After .* anyone can leave out/);
-    expect(html(3_600)).not.toContain("Go on without");
-    expect(html(2 * 86_400 + 60)).toContain("Go on without Bayo");
+  it("says what happens when one who scored doesn't finish, and leaves nobody out", () => {
+    const html = plain(inSecret("xx.", { needed: 1, decideBy: Math.floor(Date.now() / 1000) - 3 * 86_400 }, "x.."));
+    expect(html).toMatch(/Still needed: Bayo\. If .* the money goes back to the sponsor/);
+    expect(html).not.toMatch(/without Bayo|leave out/);
+  });
+  it("asks a judge before their scores rely on people nobody has checked", () => {
+    const g = globalThis as unknown as { localStorage?: unknown };
+    const stored = (marks: string[]): Record<string, string> => ({
+      "purse.ballot-secrets.v1": JSON.stringify([{ secretHex: "a".repeat(64), keysHex: "1".repeat(1024), passkeyHex: `04${"1".repeat(128)}` }]),
+      "purse.checked-judges.v1": JSON.stringify(marks),
+    });
+    const page = (marks: string[], ago: number) => {
+      const store = stored(marks);
+      g.localStorage = { getItem: (k: string) => store[k] ?? null, setItem: () => undefined };
+      return plain(inSecret("xx.", { decideBy: Math.floor(Date.now() / 1000) - ago }));
+    };
+    const bayo = keyMark({ keyHex: `04${"2".repeat(128)}`, keysHex: "2".repeat(1024) });
+    try {
+      expect(page([], 600)).toMatch(/only Bayo stands between the sponsor and your scores.*Go on without Ngozi/);
+      expect(page([bayo], 600)).not.toContain("stands between");
+      // In the first two minutes somebody's last-second sheet may not be on record yet.
+      expect(page([bayo], 60)).toContain("Your device does it in two minutes");
+    } finally {
+      delete g.localStorage;
+    }
   });
   it("sends the money back when too few scored", () => {
     const out = plain(inSecret("x..", past));
