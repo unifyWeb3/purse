@@ -2,13 +2,8 @@
 import { createRequire as __cr } from "node:module"; const require = __cr(import.meta.url);
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
-var __esm = (fn, res, err) => function __init() {
-  if (err) throw err[0];
-  try {
-    return fn && (res = (0, fn[__getOwnPropNames(fn)[0]])(fn = 0)), res;
-  } catch (e) {
-    throw err = [e], e;
-  }
+var __esm = (fn, res) => function __init() {
+  return fn && (res = (0, fn[__getOwnPropNames(fn)[0]])(fn = 0)), res;
 };
 var __export = (target, all) => {
   for (var name in all)
@@ -57993,7 +57988,6 @@ var AmountMovedError = class extends Error {
     this.stroops = stroops2;
     this.name = "AmountMovedError";
   }
-  stroops;
 };
 var FeeTooHighError = class extends Error {
   constructor(stroops2) {
@@ -58001,7 +57995,6 @@ var FeeTooHighError = class extends Error {
     this.stroops = stroops2;
     this.name = "FeeTooHighError";
   }
-  stroops;
 };
 var MAX_TIGHT_FEE = 250000000n;
 var MAX_FEE = 1000000000n;
@@ -58083,7 +58076,6 @@ var Client2 = class extends Client {
     );
     this.options = options;
   }
-  options;
   static async deploy({ purse, xlm, first }, options) {
     return Client.deploy({ purse, xlm, first }, options);
   }
@@ -58173,7 +58165,6 @@ var Client3 = class extends Client {
     );
     this.options = options;
   }
-  options;
   static async deploy({ admin, reflector, redstone, xlm_sac, first_run_id }, options) {
     return Client.deploy({ admin, reflector, redstone, xlm_sac, first_run_id }, options);
   }
@@ -58495,7 +58486,6 @@ var TransactionFailedError = class extends Error {
     this.txHash = txHash;
     this.name = "TransactionFailedError";
   }
-  txHash;
 };
 var ContractRefusedError = class extends Error {
   constructor(detail) {
@@ -58503,7 +58493,6 @@ var ContractRefusedError = class extends Error {
     this.detail = detail;
     this.name = "ContractRefusedError";
   }
-  detail;
 };
 function wasNotApplied(error) {
   if (error instanceof TransactionFailedError) return true;

@@ -15,7 +15,6 @@ export function JudgeCodeResult({ code, name, again }: { code: string; name: str
         <p className="mono code-box" tabIndex={0} aria-label={`Judge code for ${name}`}>{code}</p>
         <div className="row"><CopyButton text={code} label="Copy my code" primary /></div>
         {parsed.ok ? <p>Your mark: <span className="mono">{keyMark({ keyHex: parsed.judge.keyHex, keysHex: parsed.judge.ballot?.keysHex })}</span>. Ask the organizer whether they see the same mark next to your name, and send it to another judge you know. With it they can check that your seat is really yours.</p> : null}
-        {parsed.ok && parsed.judge.ballot ? <p className="muted small">If the judges sign a list, the lock&rsquo;s own page shows your passkey mark instead: <span className="mono">{keyMark({ keyHex: parsed.judge.keyHex })}</span>.</p> : null}
         <p>Send this code to the organizer. They add it to the lock, and you will be shown as &ldquo;{name}&rdquo; in public.</p>
         <p><strong>Score from this same browser on this same device.</strong> The secret that seals your scores is only here.</p>
         <p className="muted">The passkey stays with you and isn't sent to us. The code holds only public keys, so it is safe to send in a chat.</p>
