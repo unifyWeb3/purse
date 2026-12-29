@@ -6,7 +6,9 @@ import { AddXlm } from "../components/AddXlm";
 import { OpenPurse, ShutPurse } from "../components/Purse";
 import { RunSlip } from "../components/RunSlip";
 import { WriteWinners } from "../components/WriteWinners";
-import { AccountLink, BackLink, Chip, ContractLink, CopyButton, Notice, SkeletonRows, useTitle } from "../components/ui";
+import { AccountLink, Chip, ContractLink, CopyButton, Notice, SkeletonRows, useTitle } from "../components/ui";
+import { SIGNED } from "../components/lockHow";
+import { PageHead } from "../components/PageHead";
 import { deployment } from "../deployment";
 import { useRate, useRun } from "../hooks/data";
 import { clasp, useBallot, useLock } from "../hooks/useLock";
@@ -27,19 +29,19 @@ import SealedLock from "./SealedLock";
 export default function LockPage() {
   const id = parseRunIdParam(useParams().id);
   const { load, reload } = useLock(id);
-  if (load.state === "loading") return <div className="stack"><h1 className="big">Reading the lock…</h1><SkeletonRows rows={5} /></div>;
+  if (load.state === "loading") return <div className="stack"><h1 className="page-title">Reading the lock…</h1><SkeletonRows rows={5} /></div>;
   if (load.state !== "ready")
-    return <div className="stack"><h1 className="big">The lock couldn't be read</h1><Notice tone="warn" title="Stellar testnet didn't answer" action={<button type="button" className="btn primary" onClick={reload}>Try again</button>}>The money in it is safe either way.</Notice></div>;
-  if (!load.data) return <div className="stack"><h1 className="big">No such lock</h1><p>{id !== null && id < FIRST_LOCK_ID ? "Locks below 101 were made with the first version of the contract, which was replaced on 29 December 2026. Their receipts still work. " : "Check the link. "}Or <Link to="/lock">see how a lock works</Link>.</p></div>;
+    return <div className="stack"><h1 className="page-title">The lock couldn't be read</h1><Notice tone="warn" title="Stellar testnet didn't answer" action={<button type="button" className="btn primary" onClick={reload}>Try again</button>}>The money in it is safe either way.</Notice></div>;
+  if (!load.data) return <div className="stack"><h1 className="page-title">No such lock</h1><p>{id !== null && id < FIRST_LOCK_ID ? "Locks below 101 were made with the first version of the contract, which was replaced on 29 December 2026. Their receipts still work. " : "Check the link. "}Or <Link to="/lock">see how a lock works</Link>.</p></div>;
   return <EitherLock lock={load.data} reload={reload} />;
 }
 
 /** Judges either sign a list, or score in secret. The contract knows which. */
 function EitherLock({ lock, reload }: { lock: Lock; reload: () => void }) {
   const { load, reload: readAgain } = useBallot(lock.id, lock);
-  if (load.state === "loading") return <div className="stack"><h1 className="big">Reading the lock…</h1><SkeletonRows rows={5} /></div>;
+  if (load.state === "loading") return <div className="stack"><h1 className="page-title">Reading the lock…</h1><SkeletonRows rows={5} /></div>;
   if (load.state !== "ready")
-    return <div className="stack"><h1 className="big">The lock couldn't be read</h1><Notice tone="warn" title="Stellar testnet didn't answer" action={<button type="button" className="btn primary" onClick={readAgain}>Try again</button>}>The money in it is safe either way.</Notice></div>;
+    return <div className="stack"><h1 className="page-title">The lock couldn't be read</h1><Notice tone="warn" title="Stellar testnet didn't answer" action={<button type="button" className="btn primary" onClick={readAgain}>Try again</button>}>The money in it is safe either way.</Notice></div>;
   return load.data ? <SealedLock lock={lock} ballot={load.data} reload={reload} /> : <LockView lock={lock} reload={reload} />;
 }
 
@@ -75,20 +77,18 @@ function LockView({ lock, reload }: { lock: Lock; reload: () => void }) {
 
   return (
     <div className="stack-lg">
-      <BackLink to="/lock">Locked prizes</BackLink>
-      <section className="lock-top">
-        <div className="stack">
-          <p className="muted">{lock.name}</p>
-          <h1 className="big">
-            {lock.state.kind === "paid" ? `${formatUsdCents(lock.promisedCents)} paid to the judges' winners` : lock.state.kind === "returned" ? "Nobody was paid, so it went back" : `${formatUsdCents(lock.promisedCents)} is locked for the winners`}
-          </h1>
-          <p className="lead">
-            {lock.state.kind === "paid"
+      <PageHead
+        over={lock.name}
+        how={SIGNED}
+        title={lock.state.kind === "paid" ? `${formatUsdCents(lock.promisedCents)} paid to the judges' winners` : lock.state.kind === "returned" ? "Nobody was paid, so it went back" : `${formatUsdCents(lock.promisedCents)} is locked for the winners`}
+        line={lock.state.kind === "paid"
               ? `It was locked on ${formatUtcDate(lock.lockedAt)}, before the judges decided, and went only where they signed.`
               : lock.state.kind === "returned"
                 ? `The judges had until ${formatUtcDate(lock.decideBy)}.`
                 : `It can go only to winners that ${lock.needed} of ${pluralize(lock.judges.length, "judge")} sign. ${late ? "Time is up, so it can now go back to the sponsor instead." : lock.agreedAt === null ? `Until ${formatUtcDate(lock.decideBy)}, not even the sponsor can take it back.` : `They have agreed, so the winners have until ${formatUtcDate(freeAfter(lock))} before the sponsor can take it back.`}`}
-          </p>
+      />
+      <section className="lock-top">
+        <div className="stack">
           <Action lock={lock} winners={winners} run={run} mine={mine} demoWaits={demoWaits} reload={reload} />
           {late ? <GiveBack lock={lock} reload={reload} /> : null}
         </div>
@@ -116,7 +116,7 @@ export function Action({ lock, winners, run, mine, demoWaits, reload }: { lock: 
     return (
       <div className="stack">
         <Chip tone="ok"><strong>Paid{run?.receipts[0] ? ` on ${formatUtcDateTime(run.receipts[0].rate.observedAt)}` : ""}</strong></Chip>
-        <div className="row"><Link to={receiptPath(lock.state.runId)} className="btn primary">Open the receipt</Link><CopyButton text={absoluteAppUrl(`/lock/${lock.id}`)} label="Copy link to this lock" small={false} /></div>
+        <div className="row"><Link to={receiptPath(lock.state.runId)} className="btn primary">Open the receipt</Link><CopyButton text={absoluteAppUrl(`/lock/${lock.id}`)} label="Copy link to this lock" /></div>
         <p className="small muted">{lock.held > 0n ? `${formatXlm(lock.held)} XLM wasn't needed. It can only go back to the sponsor.` : "What wasn't needed went back to the sponsor."}</p>
         {lock.held > 0n ? <GiveBack lock={lock} reload={reload} /> : null}
       </div>
@@ -199,7 +199,7 @@ export function Action({ lock, winners, run, mine, demoWaits, reload }: { lock: 
             <summary>Or let an AI agent press Pay</summary>
             <div className="stack">
               <p>It can't change the winners or the amounts, because the judges signed them. Give it a changed list and the contract refuses. This page updates by itself when it has paid.</p>
-              <div><CopyButton text={() => agentRequest(absoluteAppUrl("/api/mcp"), absoluteAppUrl(lockPath(lock.id, winners)))} label="Copy the request for your agent" small={false} /></div>
+              <div><CopyButton text={() => agentRequest(absoluteAppUrl("/api/mcp"), absoluteAppUrl(lockPath(lock.id, winners)))} label="Copy the request for your agent" /></div>
             </div>
           </details>
         </>
@@ -212,7 +212,7 @@ export function Action({ lock, winners, run, mine, demoWaits, reload }: { lock: 
       ) : (
         <>
           <p>{iSigned ? "You signed. " : ""}{demoWaits ? "Ife, a demo judge, is signing now…" : `${pluralize(lock.needed - signed.length, "more judge")} must sign these winners before anybody is paid.`}</p>
-          {demoWaits ? null : <div><CopyButton text={absoluteAppUrl(lockPath(lock.id, winners))} label="Copy the link for the other judges" small={false} /></div>}
+          {demoWaits ? null : <div><CopyButton text={absoluteAppUrl(lockPath(lock.id, winners))} label="Copy the link for the other judges" /></div>}
         </>
       )}
       {refusedRun ? <Notice tone="warn" title="Refused, nobody paid">The price couldn't be trusted just now. The reason is on <Link to={receiptPath(refusedRun)}>record {refusedRun}</Link>. The money is still locked and the signatures still count, so anyone can try again.</Notice> : null}
@@ -305,7 +305,7 @@ function Winners({ winners, lock, paid, onOther }: { winners: NewEntry[]; lock: 
           <tfoot><tr><th scope="row">Total</th><td className="num">{formatUsdCents(listTotal(winners))}</td><td /></tr></tfoot>
         </table>
       </div>
-      <p className="panel-body small muted">This list's name in the contract: <span className="mono">{clasp.listHash(lock.id, winners).slice(0, 16)}…</span>{onOther ? <> <button type="button" className="btn link small" onClick={onOther}>Write another list</button></> : null}</p>
+      <p className="panel-body small muted">This list's name in the contract: <span className="mono">{clasp.listHash(lock.id, winners).slice(0, 16)}…</span>{onOther ? <> <button type="button" className="btn link" onClick={onOther}>Write another list</button></> : null}</p>
     </section>
   );
 }
@@ -315,15 +315,15 @@ function Facts({ lock }: { lock: Lock }) {
   const quote = load.state === "ready" ? load.data : null;
   const covers = quote?.status === "fresh" && lock.held > 0n ? (lock.held * 100n) / quoteStroops(lock.promisedCents, quote.proof.medianPrice) : null;
   return (
-    <section aria-labelledby="facts-h">
-      <h2 id="facts-h" className="h2">The lock</h2>
-      <dl className="columns gap-top">
+    <section className="panel" aria-labelledby="facts-h">
+      <div className="panel-head"><h2 id="facts-h">The lock</h2></div>
+      <dl className="panel-body facts-grid">
         <div><dt>Locked</dt><dd>{formatUtcDateTime(lock.lockedAt)} by <AccountLink address={lock.sponsor} /></dd></div>
         <div><dt>In it now</dt><dd>{formatXlmRounded(lock.held)} XLM{lock.state.kind === "locked" ? covers !== null ? `, ${covers}% of the promise at the rate right now` : "" : ""}</dd></div>
         {lock.state.kind === "locked" ? <div><dt>When the sponsor can take it back</dt><dd>After {formatUtcDateTime(freeAfter(lock))}, if nobody was paid.{freeAfter(lock) === lock.decideBy ? " A week later if the judges have agreed by then." : ""}</dd></div> : null}
         <div><dt>Contract</dt><dd><ContractLink id={deployment.clasp.contractId} />. It has no admin.</dd></div>
       </dl>
-      <p className="small muted gap-top">Test money on Stellar testnet. It proves the money was there, who signed and that only their list was paid. It can't prove the judging was fair, or who holds a passkey.</p>
+      <p className="panel-body rule small muted">Test money on Stellar testnet. It proves the money was there, who signed and that only their list was paid. It can't prove the judging was fair, or who holds a passkey.</p>
     </section>
   );
 }

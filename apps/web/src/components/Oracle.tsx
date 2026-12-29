@@ -3,7 +3,7 @@ import type { Refusal, RateProof, RateQuote } from "@purse/client";
 import type { Load } from "../hooks/data";
 import { describeRefusal, REFUSAL_HEADLINE, refusalPriceText, refusalTimeText } from "../lib/refusal";
 import { formatAge, formatBps, formatDuration, formatRate, formatXlmPerUsd } from "../lib/format";
-import { limitDuration, limitPercent, limitsText } from "../lib/limits";
+import { limitPercent, limitsText } from "../lib/limits";
 import { ContractLink, Notice, Skeleton } from "./ui";
 
 /** The two live prices and what the contract would do with them. Missing data reads "unavailable". */
@@ -111,9 +111,4 @@ export function RefusalPanel({ refusal, live = false, onRetry, retrying }: { ref
       </p>
     </Notice>
   );
-}
-
-/** The limits in words, for places without a price at hand. */
-export function limitsSentence(limits: { reflectorMaxAgeSec: number; redstoneMaxAgeSec: number; maxDivergenceBps: number }): string {
-  return `If Reflector is older than ${limitDuration(limits.reflectorMaxAgeSec)}, RedStone is older than ${limitDuration(limits.redstoneMaxAgeSec)}, or they are more than ${limitPercent(limits.maxDivergenceBps)} apart, nobody is paid.`;
 }

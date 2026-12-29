@@ -1,27 +1,32 @@
-import { useLayoutEffect } from "react";
+import { useEffect, useLayoutEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { Run } from "@purse/client";
-import { demoRunId, deployment, isDeploymentReady, refusalRunId } from "../deployment";
-import { useRate, useRun, type Load } from "../hooks/data";
-import { CheckReceipt } from "../components/CheckReceipt";
+import { demoRunId, deployment, isDeploymentReady } from "../deployment";
+import { useRun, type Load } from "../hooks/data";
+import { clasp } from "../hooks/useLock";
+import { Icon } from "../components/icons";
 import { NotLive } from "../components/Layout";
-import { limitsSentence, LivePrices } from "../components/Oracle";
 import { OpenPurse, ShutPurse } from "../components/Purse";
 import { Reveal } from "../components/Reveal";
-import { motionAllowed } from "../lib/motion";
-import { TwoSides } from "../components/TwoSides";
 import { RunSlip } from "../components/RunSlip";
-import { Seal } from "../components/Seal";
-import { Chip, Notice, SkeletonRows, useTitle } from "../components/ui";
-import { formatRate, shortAddress } from "../lib/format";
+import { SealedInk } from "../components/SealedInk";
+import { TwoSides } from "../components/TwoSides";
+import { Notice, SkeletonRows, useTitle } from "../components/ui";
+import { formatRate } from "../lib/format";
+import { motionAllowed } from "../lib/motion";
+import { sealOf } from "../lib/sealedView";
+
+/** A run paid by someone who isn't us. */
+const OUTSIDE_RUN = 1570;
+
+const line = (i: number) => ({ "--i": i }) as CSSProperties;
 
 export default function Landing() {
   useTitle("Prize money with public proof");
-  const rate = useRate(60_000);
-  const refusal = refusalRunId();
   const runId = isDeploymentReady() ? demoRunId() : null;
   const { load, reload } = useRun(runId);
   const example = load.state === "ready" ? load.data : null;
+  const lockId = deployment.clasp.juryExample?.lockId;
 
   // Things below the fold rise into place as they are reached. The class is added before the first paint,
   // and only when motion is welcome.
@@ -37,82 +42,110 @@ export default function Landing() {
       <section className="hero">
         <div className="hero-text">
           <h1>
-            <span className="line"><span className="line-in" style={{ "--i": 0 } as React.CSSProperties}>Prize money</span></span>{" "}
-            <span className="line"><span className="line-in" style={{ "--i": 1 } as React.CSSProperties}>with public</span></span>{" "}
-            <span className="line"><span className="line-in" style={{ "--i": 2 } as React.CSSProperties}>proof</span></span>
+            <span className="line"><span className="line-in" style={line(0)}>Prize money</span></span>{" "}
+            <span className="line"><span className="line-in" style={line(1)}>with public</span></span>{" "}
+            <span className="line"><span className="line-in" style={line(2)}>proof</span></span>
           </h1>
-          <p className="lead">Lock the prizes before the judging. Judges score in secret, a contract adds the scores up, and the winners are paid at a rate anyone can check.</p>
+          <p className="lead">Lock the prizes, let judges score in secret, and pay the winners at a rate anyone can check.</p>
           {isDeploymentReady() ? (
-            <>
-              <div className="row">
-                <Link to="/lock" className="btn primary">Take a seat on the jury</Link>
-                <Link to="/demo" className="btn">Try the demo</Link>
-              </div>
-              <p>Been sent a prize? <Link to="/receive">Open it here</Link>. Already paid in XLM? <Link to="/rate">See which rate you got</Link>.</p>
-              <p className="small muted">Stellar testnet, so no real money. Both take a minute or two and no wallet.</p>
-            </>
+            <div className="row hero-actions">
+              <Link to="/app" className="btn primary">Open the app</Link>
+              <Link to="/lock" className="onward">Be a judge for a minute<Icon name="next" /></Link>
+            </div>
           ) : (
             <NotLive />
           )}
+          <p className="small muted">Stellar testnet, no real money.</p>
         </div>
         {runId !== null ? (
           <div>
             <OpenPurse><ExampleReceipt load={load} reload={reload} /></OpenPurse>
-            <p className="small muted purse-caption">{example ? <>A real test payment, read from the contract just now. <Link to={`/r/${runId}`}>Open this receipt</Link></> : " "}</p>
+            <p className="small muted purse-caption">{example ? <>Read from the contract just now. <Link to={`/r/${runId}`}>Open this receipt</Link></> : " "}</p>
           </div>
         ) : null}
       </section>
 
-      <Reveal><section aria-labelledby="three-h">
-        <h2 id="three-h" className="h1">Three things to prove about prize money</h2>
-        <dl className="columns three gap-top">
-          <div><dt>The money was there</dt><dd>Locked in public before the judging. The sponsor can't take it back early, and the contract won't lock less than was promised. <Link to="/lock" className="block">See a locked purse</Link></dd></div>
-          <div><dt>The scores chose the winners</dt><dd>Each judge's scores are sealed on their own phone. The contract adds them up without opening any, and pays the highest totals. <Link to="/lock" className="block">Seal some yourself</Link></dd></div>
-          <div><dt>The rate was the market's</dt><dd>Two price services are read inside the payment, and a bad price pays nobody. Every receipt can be recomputed. <Link to="/rate" className="block">Check a rate you got</Link></dd></div>
-        </dl>
+      <Reveal><section aria-labelledby="proofs-h">
+        <h2 id="proofs-h" className="section-title">Three proofs you can check</h2>
+        <ul className="coupons">
+          <Coupon title="The money was there" show={<ShutPurse className="coupon-purse" />} to={lockId ? `/lock/${lockId}` : "/lock"} action="See a finished lock">
+            Locked in public before the judging. The sponsor can't take it back early.
+          </Coupon>
+          <Coupon title="The scores chose the winners" show={<SealedExample lockId={lockId} />} to="/lock" action="Seal some scores">
+            Each judge's scores are sealed on their own device. A contract adds them up without opening any.
+          </Coupon>
+          <Coupon title="The rate was the market's" show={<ExampleRate run={example} loading={load.state === "loading"} />} to="/rate" action="Check a rate">
+            Two price sources are read inside the payment. A bad price pays nobody.
+          </Coupon>
+        </ul>
       </section></Reveal>
 
       {runId !== null ? <TwoSides load={load} /> : null}
 
-      {example && example.receipts[0]?.payouts[0] ? <Reveal><CheckReceipt run={example} title="Change one payment and the seal won't match" /><p className="proof-line">Or try <Link to="/proof">seven ways to cheat Purse</Link>.</p></Reveal> : null}
-
-      <HowItWorks run={example} loading={load.state === "loading"} />
-
-      <Reveal><section className="refuse" aria-labelledby="rate-h">
-        <ShutPurse className="refuse-art" />
-        <div className="stack">
-          <h2 id="rate-h" className="h1">If the price can't be trusted, the purse stays shut</h2>
-          <p>
-            The contract reads prices from two separate services, Reflector and RedStone, in the same transaction that pays. {limitsSentence(deployment.limits)} The refusal goes on record too.
-            {refusal !== null ? <> <Link to={`/r/${refusal}`}>See a payment the contract refused</Link>.</> : null}
-          </p>
-          <LivePrices load={rate.load} reading={rate.reading} onRefresh={rate.refresh} />
+      <Reveal><section className="before" aria-labelledby="know-h">
+        <h2 id="know-h" className="section-title">Before you use it</h2>
+        <div>
+          <dl>
+            <div><dt>What it costs</dt><dd>Purse takes nothing. Your wallet shows the network's fee first.</dd></div>
+            <div><dt>Who holds the money</dt><dd>You, until you pay or lock it. It comes back if nobody claims it, or if the judging fails.</dd></div>
+            <div><dt>What is public</dt><dd>Everything in a run, and every total. Use nicknames. How a judge scored is not.</dd></div>
+            <div><dt>What it isn't yet</dt><dd>Testnet only, with no outside audit.</dd></div>
+          </dl>
+          <p>Someone outside the project has paid $600.00 of test money to three winners. <Link to={`/r/${OUTSIDE_RUN}`} className="nowrap">See receipt {OUTSIDE_RUN}</Link></p>
         </div>
       </section></Reveal>
-
-      <Reveal><section aria-labelledby="who-h">
-        <h2 id="who-h" className="h2">Priced in dollars, paid in tokens</h2>
-        <p className="under-h">An ordinary payment doesn't say which rate was used. Purse can work it out for any XLM payment on Stellar, even one it didn't make.</p>
-        <p className="under-h"><Link to="/rate" className="btn">Check a payment you received</Link></p>
-        <dl className="columns">
-          <div><dt>This hackathon</dt><dd>"Valued in U.S. dollars and paid in XLM." <a className="block" href="https://dorahacks.io/hackathon/stellar-hacks-full-orbit/rules">Rules, section 6 ↗</a></dd></div>
-          <div><dt>Stellar Community Fund</dt><dd>Awards of up to $150,000, "valued in USD", paid in XLM. <a className="block" href="https://stellar.gitbook.io/scf-handbook/additional-support/faq">Handbook ↗</a></dd></div>
-          <div><dt>Stellar's bug bounty</dt><dd>A "USD value", turned into XLM on the day it is paid. <a className="block" href="https://stellar.org/grants-and-funding/bug-bounty">Rules, section 1.6 ↗</a></dd></div>
-          <div><dt>NEAR Hackathon</dt><dd>$250,000, "fixed in USD and paid in NEAR". Purse pays only XLM. <a className="block" href="https://nearhackathon.com/HACKATHON.md">Rules ↗</a></dd></div>
-        </dl>
-        <p className="small muted">From their own pages, read on 28 December 2026. None of them uses Purse, and the two other Stellar programmes name one price index, so they would have to accept these two sources first. Someone outside the project has tried it: <Link to="/r/1570">$600.00 of test money to three winners</Link>.</p>
-      </section></Reveal>
-
-      <Reveal><section aria-labelledby="know-h">
-        <h2 id="know-h" className="h2">Before you use it</h2>
-        <dl className="columns">
-          <div><dt>What it costs</dt><dd>Purse takes nothing. Your wallet pays the network's fee and shows it first.</dd></div>
-          <div><dt>Who holds the money</dt><dd>You, until you pay or lock it. What waits in a contract comes back to you if nobody claims it, or if the judging fails.</dd></div>
-          <div><dt>What is public</dt><dd>Everything in a run, and every total. Use nicknames. How a judge scored is not.</dd></div>
-          <div><dt>What it isn't yet</dt><dd>Testnet only, with no outside audit.</dd></div>
-        </dl>
-      </section></Reveal>
     </div>
+  );
+}
+
+/** One proof: a real piece of the product, what it shows, and one way to try it. */
+function Coupon({ title, show, to, action, children }: { title: string; show: ReactNode; to: string; action: string; children: ReactNode }) {
+  return (
+    <li>
+      <div className="coupon-show">{show}</div>
+      <h3>{title}</h3>
+      <p>{children}</p>
+      <Link to={to} className="onward">{action}<Icon name="next" /></Link>
+    </li>
+  );
+}
+
+/** The first judge's sheet in a finished lock, as the chain has it. */
+function SealedExample({ lockId }: { lockId: number | undefined }) {
+  const [sheet, setSheet] = useState<string | null | undefined>(lockId === undefined ? null : undefined);
+  useEffect(() => {
+    if (lockId === undefined) return;
+    let here = true;
+    clasp.getSheet(BigInt(lockId), 0).then(
+      (read) => here && setSheet(read),
+      () => here && setSheet(null),
+    );
+    return () => {
+      here = false;
+    };
+  }, [lockId]);
+  if (!sheet) return <p className="small muted">{sheet === undefined ? "Reading a sealed sheet…" : "Sealed sheet unavailable"}</p>;
+  return (
+    <figure>
+      {[0, 1, 2].filter((e) => sealOf(sheet, e)).map((e) => <SealedInk key={e} hex={sealOf(sheet, e)} label={`Sealed score ${e + 1}`} />)}
+      <figcaption className="small muted">One judge's sheet, lock {lockId}</figcaption>
+    </figure>
+  );
+}
+
+/** The two prices and the midpoint of the example receipt. */
+function ExampleRate({ run, loading }: { run: Run | null; loading: boolean }) {
+  const rate = run?.receipts[0]?.rate;
+  if (!run || !rate) return <p className="small muted">{loading ? "Reading the prices…" : "Prices unavailable"}</p>;
+  return (
+    <figure>
+      <dl className="midpoint num">
+        <div><dt>Reflector</dt><dd>${formatRate(rate.reflectorPrice)}</dd></div>
+        <div className="mid"><dt>Midpoint</dt><dd>${formatRate(rate.medianPrice)}</dd></div>
+        <div><dt>RedStone</dt><dd>${formatRate(rate.redstonePrice)}</dd></div>
+      </dl>
+      <figcaption className="small muted">From receipt {run.id.toString()}</figcaption>
+    </figure>
   );
 }
 
@@ -125,57 +158,5 @@ function ExampleReceipt({ load, reload }: { load: Load<Run | null>; reload: () =
       <Notice tone="warn" title="The example receipt couldn't be read">Stellar testnet didn't answer.</Notice>
       <button type="button" className="btn wide" onClick={reload}>Try again</button>
     </div>
-  );
-}
-
-/** The four steps, each with the piece of the product it is about. The figures are the example receipt's. */
-function HowItWorks({ run, loading }: { run: Run | null; loading: boolean }) {
-  const proof = run?.receipts[0]?.rate;
-  const show = run !== null || loading;
-  return (
-    <section aria-labelledby="how-h">
-      <h2 id="how-h" className="h1">A payout in four steps</h2>
-      <ol className="steps">
-        <Reveal as="li" index={0}>
-          <div className="step-show" aria-hidden="true" hidden={!show}>
-            <ul className="plain-list step-list">
-              {(run?.entries ?? []).slice(0, 4).map((e) => (
-                <li key={e.index} className="nowrap">{e.label}, {Number(e.usdCents) / 100}, {e.destination.kind === "claim" ? "claim" : shortAddress(e.destination.address, 3, 3)}</li>
-              ))}
-            </ul>
-          </div>
-          <h3>1. List winners</h3>
-          <p>Type them, or paste a spreadsheet with a name, a dollar amount and an address.</p>
-        </Reveal>
-        <Reveal as="li" index={1}>
-          <div className="step-show" aria-hidden="true" hidden={!show}>
-            <div className="stack">
-              <Chip tone="ok">Ada O. is ready</Chip>
-              <Chip tone="bad">Chidi E. first gave an exchange address. It needs a memo, or the money is lost</Chip>
-            </div>
-          </div>
-          <h3>2. Check addresses</h3>
-          <p>This site stops known exchange addresses and accounts that don't exist before any money moves.</p>
-        </Reveal>
-        <Reveal as="li" index={2}>
-          <div className="step-show" aria-hidden="true" hidden={!show}>
-            {proof ? (
-              <dl className="midpoint num">
-                <div><dt>Reflector</dt><dd>${formatRate(proof.reflectorPrice)}</dd></div>
-                <div className="mid"><dt>Midpoint</dt><dd>${formatRate(proof.medianPrice)}</dd></div>
-                <div><dt>RedStone</dt><dd>${formatRate(proof.redstonePrice)}</dd></div>
-              </dl>
-            ) : null}
-          </div>
-          <h3>3. Pay</h3>
-          <p>Your wallet signs once for up to 20 winners, and no prize can be paid twice. A winner without a wallet gets a link and claims with a fingerprint.</p>
-        </Reveal>
-        <Reveal as="li" index={3}>
-          <div className="step-show" aria-hidden="true" hidden={!show}>{run && run.receipts.length > 0 ? <Seal run={run} size={148} line={0.45} /> : null}</div>
-          <h3>4. Share the receipt</h3>
-          <p>Every amount, the rate behind it and every transaction, on a public page with its own seal.</p>
-        </Reveal>
-      </ol>
-    </section>
   );
 }

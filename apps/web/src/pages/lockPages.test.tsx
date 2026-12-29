@@ -52,7 +52,7 @@ describe("the judge page", () => {
     const code = encodeJudgeCode({ name: "Ife", keyHex: `04${"ab".repeat(64)}` });
     const out = text(<JudgeCodeResult code={code} name="Ife" again={false} />);
     expect(out).toContain(code);
-    expect(out).toContain("Copy code");
+    expect(out).toContain("Copy my code");
     expect(out).toContain("Send this code to the organizer");
     expect(out).toContain("Score from this same browser on this same device. The secret that seals your scores is only here.");
     expect(out).toContain("Your mark: abab abab abab abab abab");
@@ -134,12 +134,11 @@ describe("a paid lock", () => {
 });
 
 describe("what nobody can do with a lock", () => {
-  it("has six entries in three columns, and says what a lock can't prove", () => {
+  it("has six entries, and says what a lock can't prove", () => {
     const html = renderToStaticMarkup(<MemoryRouter><LockIntroPage /></MemoryRouter>);
     const out = text(<LockIntroPage />);
-    expect(html).toContain('class="columns three gap-top"');
     expect(count(html, /<dt>/g)).toBe(6);
-    for (const s of ["It would take all the other judges together", "an AI agent too", "A judge who never scores doesn't count", "as long as enough of them do", "each judge can check that another one is real", "could hold a payment up", "The other two judges are ours", "What it can't prove", "No outside audit yet"]) expect(out).toContain(s);
+    for (const s of ["It would take all the other judges together", "an AI agent too", "The others finish without a judge who never scores, as long as enough of them do", "Each judge can check that another one is real", "could hold a payment up", "The other two judges are ours", "What it can't prove", "No outside audit yet"]) expect(out).toContain(s);
     expect(out).not.toMatch(/—/);
   });
 });

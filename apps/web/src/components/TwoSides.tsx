@@ -16,8 +16,8 @@ const SIDES: { id: Side; label: string }[] = [
   { id: "winner", label: "Winner" },
 ];
 const DOES: Record<Side, string> = {
-  organizer: "You sign once, and everyone on the list is paid.",
-  winner: "You open a link, and the prize is yours to claim.",
+  organizer: "You sign once, and everyone is paid.",
+  winner: "You open a link and claim your prize.",
 };
 
 const where = (e: Entry) => (e.destination.kind === "claim" ? `claim link, until ${formatUtcDeadline(e.deadline)}` : destinationText(e));
@@ -110,8 +110,7 @@ export function TwoSides({ load }: { load: Load<Run | null> }) {
     <section aria-labelledby="sides-h" className="sides reveal" ref={reveal}>
       <div className="sides-grid">
         <div className="sides-text stack">
-          <h2 id="sides-h" className="h1">One prize, seen from both sides</h2>
-          <p className="lead">The same real payment on testnet. The figures never change; only who is looking does.</p>
+          <h2 id="sides-h" className="section-title">One prize, from both sides</h2>
           <div className="sides-switch" role="tablist" aria-label="Whose side" data-side={side}>
             <span className="sides-thumb" aria-hidden="true" />
             {SIDES.map((s, i) => (

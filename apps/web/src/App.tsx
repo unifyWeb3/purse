@@ -30,8 +30,8 @@ function NotFound() {
   useTitle("Page not found");
   return (
     <div className="stack">
-      <h1 className="big">Page not found</h1>
-      <p className="muted">Start from the <Link to="/">front page</Link>.</p>
+      <h1 className="page-title">Page not found</h1>
+      <p>Start from <Link to="/app">Home</Link>.</p>
     </div>
   );
 }

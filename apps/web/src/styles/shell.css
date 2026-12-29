@@ -97,3 +97,10 @@ html:has(dialog.menu[open]) { overflow: hidden; }
   .footer, .sidebar, .appbar { display: none; }
   .frame.app { padding-left: 0; }
 }
+
+/* ---- Lock pages ---- */
+.two-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: var(--s5); }
+.facts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: var(--s5); }
+.facts-grid dt { font-weight: 600; }
+.facts-grid dd { color: var(--muted); }
+.page-over { margin-bottom: var(--s1); }

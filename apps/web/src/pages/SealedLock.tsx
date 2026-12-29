@@ -9,7 +9,9 @@ import { OtherJudge } from "../components/OtherJudge";
 import { OpenPurse, ShutPurse } from "../components/Purse";
 import { RunSlip } from "../components/RunSlip";
 import { SealedInk } from "../components/SealedInk";
-import { AccountLink, BackLink, Chip, ContractLink, CopyButton, Notice, useTitle } from "../components/ui";
+import { AccountLink, Chip, ContractLink, CopyButton, Notice, useTitle } from "../components/ui";
+import { SCORED } from "../components/lockHow";
+import { PageHead } from "../components/PageHead";
 import { deployment } from "../deployment";
 import { useRun } from "../hooks/data";
 import { clasp } from "../hooks/useLock";
@@ -93,20 +95,18 @@ export default function SealedLock({ lock, ballot, reload }: { lock: Lock; ballo
   const usd = formatUsdCents(lock.promisedCents);
   return (
     <div className="stack-lg">
-      <BackLink to="/lock">Locked prizes</BackLink>
-      <section className="lock-top">
-        <div className="stack">
-          <p className="muted">{lock.name}</p>
-          <h1 className="big">
-            {phase === "paid" ? `${usd} paid to the highest totals` : phase === "returned" ? "Nobody was paid, so it went back" : phase === "ready" ? "Every score is in, and still sealed" : `${usd} waits for the judges' secret scores`}
-          </h1>
-          <p className="lead">
-            {phase === "paid"
+      <PageHead
+        over={lock.name}
+        how={SCORED}
+        title={phase === "paid" ? `${usd} paid to the highest totals` : phase === "returned" ? "Nobody was paid, so it went back" : phase === "ready" ? "Every score is in, and still sealed" : `${usd} waits for the judges' secret scores`}
+        line={phase === "paid"
               ? "The contract added the sealed sheets up without opening any. The totals are public. How each judge scored is not."
               : phase === "returned"
                 ? `The judges had until ${formatUtcDate(lock.decideBy)}.`
                 : `${pluralize(lock.judges.length, "judge")} score ${pluralize(ballot.entries.length, "entry", "entries")}. The contract adds the sealed sheets up without opening any, and pays the highest totals.`}
-          </p>
+      />
+      <section className="lock-top">
+        <div className="stack">
           <Action lock={lock} ballot={ballot} phase={phase} mine={mine} demo={demo} sheets={sheets} onKept={() => setKept((n) => n + 1)} reload={reload} />
         </div>
         <div>{run ? <OpenPurse><RunSlip run={run} short /></OpenPurse> : <ShutPurse className="lock-art" />}</div>
@@ -168,7 +168,7 @@ function Action({ lock, ballot, phase, mine, demo, sheets, onKept, reload }: { l
   if (lock.state.kind === "paid")
     return (
       <div className="stack">
-        <div className="row"><Link to={receiptPath(lock.state.runId)} className="btn primary">Open the receipt</Link><CopyButton text={absoluteAppUrl(`/lock/${lock.id}`)} label="Copy link to this page" small={false} /></div>
+        <div className="row"><Link to={receiptPath(lock.state.runId)} className="btn primary">Open the receipt</Link><CopyButton text={absoluteAppUrl(`/lock/${lock.id}`)} label="Copy link to this page" /></div>
         {lock.held > 0n ? <div><button type="button" className="btn" onClick={() => void back()} disabled={busy !== null}>{busy === "back" ? "Sending it back…" : `Send ${formatXlmRounded(lock.held)} XLM that wasn't needed back to the sponsor`}</button></div> : <p className="small muted">What wasn't needed went back to the sponsor.</p>}
         {notices}
       </div>
@@ -204,7 +204,7 @@ function Action({ lock, ballot, phase, mine, demo, sheets, onKept, reload }: { l
         {busy === "cover" ? <p>Your device is doing it now…</p> : mustCover ? <div><button type="button" className="btn primary" onClick={() => void cover()}>Take {listOf(names)} out of my sheet</button></div> : null}
         <p className="small muted">Still needed: {listOf(silent)}. {open ? "Their two days are over." : `After ${formatUtcDateTime(leaveOutAfter(lock, ballot))} anyone can leave out whoever hasn't done it.`} If nobody finishes by {formatUtcDate(sealedFreeAfter(lock, ballot))}, the money can go back to the sponsor.</p>
         {open ? <div><button type="button" className={`btn${mustCover ? "" : " primary"}`} onClick={() => void leave()} disabled={busy !== null}>{busy === "leave" ? "Leaving them out…" : `Go on without ${listOf(silent)}`}</button></div> : null}
-        <div><CopyButton text={absoluteAppUrl(`/lock/${lock.id}`)} label="Copy the link for the judges" small={false} /></div>
+        <div><CopyButton text={absoluteAppUrl(`/lock/${lock.id}`)} label="Copy the link for the judges" /></div>
         {notices}
       </div></div>
     );
@@ -221,7 +221,7 @@ function Action({ lock, ballot, phase, mine, demo, sheets, onKept, reload }: { l
       {mine ? <YourSheet lock={lock} ballot={ballot} mine={mine} demo={demo} sheet={sheets[mine.seat]} /> : null}
       <p><Chip tone="accent"><strong>{ballot.cast.filter(Boolean).length} of {lock.judges.length} sheets are in</strong></Chip></p>
       <p>{demo ? `${listOf(names)} ${names.length > 1 ? "are" : "is"} scoring now…` : `Waiting for ${listOf(names)}, until ${formatUtcDateTime(lock.decideBy)}.`}</p>
-      {demo ? null : <div><CopyButton text={absoluteAppUrl(`/lock/${lock.id}`)} label="Copy the link for the judges" small={false} /></div>}
+      {demo ? null : <div><CopyButton text={absoluteAppUrl(`/lock/${lock.id}`)} label="Copy the link for the judges" /></div>}
       {notices}
     </div></div>
   );
@@ -397,15 +397,15 @@ function Entries({ ballot, demo }: { ballot: Ballot; demo: boolean }) {
 
 function Facts({ lock, ballot }: { lock: Lock; ballot: Ballot }) {
   return (
-    <section aria-labelledby="facts-h">
-      <h2 id="facts-h" className="h2">The lock</h2>
-      <dl className="columns gap-top">
+    <section className="panel" aria-labelledby="facts-h">
+      <div className="panel-head"><h2 id="facts-h">The lock</h2></div>
+      <dl className="panel-body facts-grid">
         <div><dt>Locked</dt><dd>{formatUtcDateTime(lock.lockedAt)} by <AccountLink address={lock.sponsor} /></dd></div>
         <div><dt>In it now</dt><dd>{formatXlmRounded(lock.held)} XLM</dd></div>
         {lock.state.kind === "locked" ? <div><dt>When the sponsor can take it back</dt><dd>After {formatUtcDateTime(sealedFreeAfter(lock, ballot))}, if nobody was paid.{sealedFreeAfter(lock, ballot) === lock.decideBy ? ` A week later once ${lock.needed} judges have scored.` : ""}</dd></div> : null}
         <div><dt>Contract</dt><dd><ContractLink id={deployment.clasp.contractId} />. It has no admin.</dd></div>
       </dl>
-      <p className="small muted gap-top">Test money on Stellar testnet. It proves that the money was there and that the winners are what the judges' scores add up to. It can't prove the judging was wise, that the judges didn't talk to each other, or that they are real people: the sponsor named them, and all the other judges together could work out one judge's scores. The judge who scores last could work out what the others gave together. No outside audit.</p>
+      <p className="panel-body rule small muted">Test money on Stellar testnet. It proves that the money was there and that the winners are what the judges' scores add up to. It can't prove the judging was wise, that the judges didn't talk to each other, or that they are real people: the sponsor named them, and all the other judges together could work out one judge's scores. The judge who scores last could work out what the others gave together. No outside audit.</p>
     </section>
   );
 }
