@@ -168,6 +168,7 @@ p > .btn.link { display: inline; min-height: 0; line-height: inherit; }
 .slip-row > :first-child { overflow-wrap: anywhere; }
 .slip.short { padding: var(--s6) var(--s5) var(--s5); }
 .slip.short .slip-row { padding: var(--s1) 0; }
+.slip.short .slip-name { font-size: 18px; line-height: 26px; }
 .slip-total { display: flex; justify-content: space-between; gap: var(--s4); padding: var(--s3) 0 var(--s1); font-size: 18px; line-height: 26px; font-weight: 800; border-bottom: 3px double var(--ink); }
 .seal { display: block; }
 
@@ -460,10 +461,14 @@ html:has(.pay-page) { scroll-padding-bottom: 128px; }
 .answer-panel .panel-body > .lead { font-weight: 600; }
 
 /* ---- Locked prizes ---- */
-.lock-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 480px); gap: var(--s6) var(--s7); align-items: start; }
+.lock-top { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: var(--s6); align-items: start; }
 .lock-art { width: 100%; height: auto; }
 .columns.three { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
-.lock-top .purse-open { --w: 480px; margin: 0 auto; }
+.lock-top .purse-open { --w: 420px; margin: 0 auto; }
+/* A small purse holds a narrow slip: less edge and a smaller seal, so an event's name never breaks inside a word. */
+.lock-top .slip.short { padding-left: var(--s4); padding-right: var(--s4); }
+.lock-top .slip-head { gap: var(--s2); }
+.lock-top .slip-head .seal { width: 64px !important; height: 64px !important; }
 .whole { overflow-wrap: anywhere; }
 .measure { max-width: 72ch; }
 .code-box { max-height: 104px; overflow-y: auto; overflow-wrap: anywhere; background: var(--wash); border: var(--border); border-radius: var(--radius); padding: var(--s3); }
@@ -483,7 +488,7 @@ html:has(.pay-page) { scroll-padding-bottom: 128px; }
 .lock-judges .sealed-ink { width: 96px; }
 .lock-judges > li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--s4); padding: var(--s3) 0; border-top: var(--border); }
 .lock-judges > li:first-child { border-top: none; }
-@media (max-width: 900px) { .lock-top { grid-template-columns: minmax(0, 1fr); } .lock-top .lock-art { max-width: 300px; margin: 0 auto; } }
+@media (max-width: 1199px) { .lock-top { grid-template-columns: minmax(0, 1fr); } .lock-top .lock-art { max-width: 300px; margin: 0 auto; } }
 
 /* ---- Which rate did you get? ---- */
 .short-input { max-width: 200px; }

@@ -75,6 +75,7 @@ function LockView({ lock, reload }: { lock: Lock; reload: () => void }) {
     askDemoJudge(lock.id).then(reload, reload);
   }, [demoWaits, lock.id, reload]);
 
+  const list = winners ? <Winners winners={winners} lock={lock} paid={run !== null} onOther={!demo && lock.state.kind === "locked" ? () => showList(null) : null} /> : null;
   return (
     <div className="stack-lg">
       <PageHead
@@ -91,6 +92,7 @@ function LockView({ lock, reload }: { lock: Lock; reload: () => void }) {
         <div className="stack">
           <Action lock={lock} winners={winners} run={run} mine={mine} demoWaits={demoWaits} reload={reload} />
           {late ? <GiveBack lock={lock} reload={reload} /> : null}
+          {run ? list : null}
         </div>
         <div>{run ? <OpenPurse><RunSlip run={run} short /></OpenPurse> : <ShutPurse className="lock-art" />}</div>
       </section>
@@ -98,7 +100,7 @@ function LockView({ lock, reload }: { lock: Lock; reload: () => void }) {
       <AddXlm lock={lock} reload={reload} />
       {!winners && lock.state.kind === "locked" ? <WriteWinners lock={lock} onList={showList} /> : null}
       <Judges lock={lock} winners={winners} seat={mine?.seat ?? null} />
-      {winners ? <Winners winners={winners} lock={lock} paid={run !== null} onOther={!demo && lock.state.kind === "locked" ? () => showList(null) : null} /> : null}
+      {winners && !run ? list : null}
       <Facts lock={lock} />
     </div>
   );

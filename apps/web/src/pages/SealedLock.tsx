@@ -108,12 +108,12 @@ export default function SealedLock({ lock, ballot, reload }: { lock: Lock; ballo
       <section className="lock-top">
         <div className="stack">
           <Action lock={lock} ballot={ballot} phase={phase} mine={mine} demo={demo} sheets={sheets} onKept={() => setKept((n) => n + 1)} reload={reload} />
+          {phase === "paid" ? <Result ballot={ballot} totals={totals} judges={lock.judges.length} run={run} demo={demo} /> : null}
         </div>
         <div>{run ? <OpenPurse><RunSlip run={run} short /></OpenPurse> : <ShutPurse className="lock-art" />}</div>
       </section>
 
       <AddXlm lock={lock} reload={reload} />
-      {phase === "paid" ? <Result ballot={ballot} totals={totals} judges={lock.judges.length} run={run} demo={demo} /> : null}
       <Judges lock={lock} ballot={ballot} seat={mine?.seat ?? null} sheets={sheets} />
       {phase === "paid" ? null : <Entries ballot={ballot} demo={demo} />}
       <Facts lock={lock} ballot={ballot} />

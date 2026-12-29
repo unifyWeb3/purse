@@ -139,7 +139,7 @@ function Try({ number, cheat, state, onRun }: { number: number; cheat: Cheat; st
         ) : null}
       </div>
       <details className="block">
-        <summary>What happened<span className="sr-only">: {cheat.title}</span></summary>
+        <summary>Why it fails<span className="sr-only">: {cheat.title}</span></summary>
         <div className="stack small">
           <p>{cheat.because}</p>
           <p className="muted">{kind}: {kindText.charAt(0).toLowerCase() + kindText.slice(1)}</p>
