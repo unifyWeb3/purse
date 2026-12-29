@@ -540,6 +540,7 @@ html:has(.pay-page) { scroll-padding-bottom: 128px; }
 /* ---- Locked prizes ---- */
 .lock-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 480px); gap: var(--s6) var(--s7); align-items: start; }
 .lock-art { width: 100%; height: auto; }
+.h1 + .columns { margin-top: var(--s5); }
 .columns.three { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
 .lock-top .purse-open { --w: 480px; margin: 0 auto; }
 .lock-judges > li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--s4); padding: var(--s3) 0; border-top: 1px solid var(--line); }

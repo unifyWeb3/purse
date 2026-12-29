@@ -17,7 +17,7 @@ It makes three things about prize money provable:
 
 **The money was there.** The sponsor locks it in public before the judging.<br>
 **The judges chose these winners.** It pays only the exact list they signed with their fingerprint.<br>
-**The rate was fair.** The payment reads two price sources itself, and refuses a bad one.
+**The rate was the market's.** The payment reads two price sources itself, and refuses a bad one.
 
 Paid some other way? **[Paste any XLM payment](https://purse-lime.vercel.app/rate)**, on the main network too, and see which rate you got.
 

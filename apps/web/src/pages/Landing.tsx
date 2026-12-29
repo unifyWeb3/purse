@@ -68,7 +68,7 @@ export default function Landing() {
         <dl className="columns three gap-top">
           <div><dt>The money was there</dt><dd>Locked in public before the judging. The sponsor can't take it back early, and the contract won't lock less than was promised. <Link to="/lock" className="block">See a locked purse</Link></dd></div>
           <div><dt>The judges chose these winners</dt><dd>It pays only the exact list enough judges signed with their fingerprint. Change one name and it stays shut. <Link to="/lock" className="block">Sign one yourself</Link></dd></div>
-          <div><dt>The rate was fair</dt><dd>Two price services are read inside the payment, and a bad price pays nobody. Every receipt can be recomputed. <Link to="/rate" className="block">Check a rate you got</Link></dd></div>
+          <div><dt>The rate was the market's</dt><dd>Two price services are read inside the payment, and a bad price pays nobody. Every receipt can be recomputed. <Link to="/rate" className="block">Check a rate you got</Link></dd></div>
         </dl>
       </section></Reveal>
 
