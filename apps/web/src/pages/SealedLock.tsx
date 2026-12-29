@@ -284,11 +284,12 @@ function YourSheet({ lock, ballot, mine, demo, sheet }: { lock: Lock; ballot: Ba
   return (
     <>
       <h2 className="h3">Sealed. This is all anybody can see</h2>
+      {own ? <p className="small muted">Your own numbers are kept on this device and nowhere else.</p> : null}
       <ul className="plain-list sealed-list">
         {ballot.entries.map((entry, e) => (
           <li key={entry.label}>
-            <span><strong>{entry.label}</strong>{own ? <span className="small muted block">You gave {own.scores[e]}. Only this device knows</span> : null}</span>
-            <span><SealedInk hex={sealOf(sheet, e)} label={`Your sealed score for ${entry.label}`} /><span className="mono small muted block">{sealOf(sheet, e).slice(0, 16)}…</span></span>
+            <span><strong>{entry.label}</strong>{own ? <span className="small muted block">You gave {own.scores[e]}</span> : null}</span>
+            <span><SealedInk hex={sealOf(sheet, e)} label={`Your sealed score for ${entry.label}`} /><span className="mono small muted block nowrap">{sealOf(sheet, e).slice(0, 12)}…</span></span>
           </li>
         ))}
       </ul>

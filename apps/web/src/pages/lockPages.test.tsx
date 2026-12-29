@@ -54,7 +54,7 @@ describe("the judge page", () => {
     expect(out).toContain(code);
     expect(out).toContain("Copy code");
     expect(out).toContain("Send this code to the organizer");
-    expect(out).toContain("Score from this same browser on this same device; the secret that seals your scores is only here.");
+    expect(out).toContain("Score from this same browser on this same device. The secret that seals your scores is only here.");
     expect(out).toContain("Your mark: abababab");
     expect(out).toContain("Ask the organizer whether they see the same mark next to your name.");
   });

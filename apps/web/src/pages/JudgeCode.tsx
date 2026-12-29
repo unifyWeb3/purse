@@ -10,12 +10,12 @@ export function JudgeCodeResult({ code, name, again }: { code: string; name: str
     <section className="panel" aria-labelledby="code-h">
       <div className="panel-body stack">
         <h2 id="code-h">Your judge code{again ? " (the passkey you made before)" : ""}</h2>
-        <p className="mono" aria-label={`Judge code for ${name}`}>{code}</p>
-        <div className="row"><CopyButton text={code} label="Copy code" small={false} /></div>
+        <p className="mono code-box" tabIndex={0} aria-label={`Judge code for ${name}`}>{code}</p>
+        <div className="row"><CopyButton text={code} label="Copy code" small={false} primary /></div>
         {parsed.ok ? <p>Your mark: <span className="mono">{keyMark({ keyHex: parsed.judge.keyHex, keysHex: parsed.judge.ballot?.keysHex })}</span>. Ask the organizer whether they see the same mark next to your name.</p> : null}
         {parsed.ok && parsed.judge.ballot ? <p className="muted small">If the judges sign a list, the lock&rsquo;s own page shows your passkey mark instead: <span className="mono">{keyMark({ keyHex: parsed.judge.keyHex })}</span>.</p> : null}
         <p>Send this code to the organizer. They add it to the lock, and you will be shown as &ldquo;{name}&rdquo; in public.</p>
-        <p><strong>Score from this same browser on this same device; the secret that seals your scores is only here.</strong></p>
+        <p><strong>Score from this same browser on this same device.</strong> The secret that seals your scores is only here.</p>
         <p className="muted">The passkey stays with you and isn't sent to us. The code holds only public keys, so it is safe to send in a chat.</p>
       </div>
     </section>
@@ -87,7 +87,7 @@ export default function JudgeCodePage() {
             <p className="muted">A new passkey will be made. <button type="button" className="btn link" onClick={() => { choose({ type: "old" }); setMade(null); }} disabled={busy}>Use the one from before</button></p>
           ) : null}
           <div className="row">
-            <button type="submit" className="btn primary" disabled={reason !== null}>{busy ? "Making…" : "Make my judge code"}</button>
+            <button type="submit" className={`btn${made ? "" : " primary"}`} disabled={reason !== null}>{busy ? "Making…" : made ? "Make another code" : "Make my judge code"}</button>
             <span className="hint" id="judge-reason" role="status">{reason}</span>
           </div>
           {problem ? <p className="err" role="alert">{problem}</p> : null}

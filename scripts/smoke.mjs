@@ -417,7 +417,33 @@ async function main() {
       assert.equal(run.organizer, clasp.contractId, "run organizer is not the clasp contract");
       return `lock ${lock.id} paid run #${run.id}, organizer ${run.organizer.slice(0, 6)}…`;
     });
-    for (const [name, hash] of Object.entries(clasp.example?.txs ?? {})) await verifyTxSuccess(`clasp example ${name} tx confirmed on-chain`, hash);
+    const { ClaspClient } = await import("../packages/client/src/clasp.ts");
+    const { forgedSheet, sealSheet } = await import("../packages/client/src/ballot.ts");
+    const { ranking } = await import("../apps/web/src/lib/sealedView.ts");
+    const locks = new ClaspClient();
+    for (const [what, example] of [["judged in secret", clasp.juryExample], ["without the judge who stayed away", clasp.awayExample]])
+      await verify(`clasp: the lock ${what} paid the prizes in the order of the contract's own totals`, async () => {
+        const id = BigInt(example.lockId);
+        const [lock, ballot, totals] = await Promise.all([locks.getLock(id), locks.getBallot(id), locks.totals(id)]);
+        assert.equal(Number(lock.state.runId), example.runId, "paid by another run");
+        const run = await client.getRun(BigInt(example.runId));
+        assert.equal(run.organizer, clasp.contractId);
+        const places = ranking(totals, ballot.entries.map((e) => e.label), run);
+        assert.ok(places.every((p, i) => i === 0 || (p.total <= places[i - 1].total && p.cents <= places[i - 1].cents)), "a lower total got more");
+        assert.equal(places.reduce((sum, p) => sum + p.cents, 0n), lock.promisedCents, "not the whole promise");
+        return places.map((p) => `${p.place}. ${ballot.entries[p.entry].label} ${p.total}`).join(", ");
+      });
+    await verify("clasp: takes an honest sheet from the browser's code, and refuses the best forgery of an 11", async () => {
+      const id = BigInt(clasp.exhibit.lockId);
+      const ballot = await locks.getBallot(id);
+      const seat = locks.seat(id, clasp.exhibit.judge, ballot);
+      const scores = ballot.entries.map(() => ballot.top);
+      assert.equal(await locks.checkSheet(id, seat.judge, sealSheet(seat, clasp.exhibit.secretHex, scores)), true, "an honest sheet was refused");
+      assert.equal(await locks.checkSheet(id, seat.judge, forgedSheet(seat, clasp.exhibit.secretHex, scores.map((s, e) => (e === 0 ? s + 1 : s)))), false, "an 11 was taken");
+      return `lock ${id}, ${ballot.entries.length} entries, scores 0 to ${ballot.top}`;
+    });
+    for (const [kind, example] of Object.entries({ list: clasp.example, jury: clasp.juryExample, away: clasp.awayExample, exhibit: clasp.exhibit }))
+      for (const [name, hash] of Object.entries(example?.txs ?? {})) await verifyTxSuccess(`clasp ${kind} ${name} tx confirmed on-chain`, hash);
   }
 
   // ---- Config restored ----------------------------------------------------

@@ -17,6 +17,7 @@ A proof is a printer's word: the first impression pulled from an engraved plate.
 | --- | --- |
 | **The seal** | Drawn from what was paid. The recorded winners, amounts, destinations, prices and limits of every payment are hashed, and the hash sets every petal, strand and turn of the line work (`apps/web/src/lib/seal.ts`). The same payments always give the same seal, and one stroop more gives another. It leaves out what can still change: claims, and winners who aren't paid yet. Anyone can draw a seal for a forgery, so it only helps next to the receipt's own page, and the text says so. The real checks are listed beside it |
 | **The paper** | Fine lines that hide a word, as on a cheque. "Try an altered copy" shifts the lines and the paper says VOID. That happens only there, and the text next to it says that nothing on the network changed |
+| **The sealed ink** | A sealed score, drawn as banks print the inside of an envelope: lines that hide what is under them (`components/SealedInk.tsx`). Every line comes from the 64 bytes the contract keeps, so the picture holds nothing that isn't on the chain. Only for scores that are sealed |
 | **The purse** | Says what the money does. Open with a receipt in it: a payment is on record. Shut: the contract refuses, or a prize still waits. On the claim page it opens when the prize is claimed. Never used as filler |
 | **The ribbon** | Engine-turned line work along the top of every page and every slip, in inks that run into each other |
 | **The slip** | White paper with an ink outline, the ribbon and a double rule under the total. **Only for what the contract has recorded**: the receipt, the example on the front page, the prize on the claim page. Estimates and forms sit on plain panels |
@@ -151,7 +152,8 @@ A whole run is never just "Paid" while a prize waits: it says "Paid, 1 waiting t
 | --- | --- | --- |
 | Front page | Show what Purse does with a real receipt, one prize seen from both sides (organizer and winner, the same figures, chosen with a tab list), let anyone break a copy of it, and let them try a payout at once | Try the demo |
 | Pay winners | Turn a list of winners into a saved run. The list is on the left; a summary with the total stays in view on the right, and on phones as a bar at the bottom | Connect wallet, then Save run |
-| Locked prizes | Seat the visitor on a jury at once, then say what nobody can do, and what it can't prove | Take your seat |
+| Locked prizes | Seat the visitor on a jury at once, then say how a sum can be public when the numbers aren't, what nobody can do, and what it can't prove | Take your seat |
+| A judging in secret | One slider for each entry, then one button. What was given disappears under the sealed ink, beside the judge's own numbers, which only their device has. The purse stays shut until the count; then totals, places and the receipt | Seal my scores, then Count and pay |
 | A lock | Say how much waits, for whom, and what is missing. The purse stays shut until the contract has paid; then the receipt comes out of it. The list to sign is a plain table: it is recorded only when it is paid | Sign these winners, then Pay the winners |
 | Be a judge | Make a passkey and a code for the organizer | Make my judge code |
 | Lock prizes | Name the judges, the sum and the days, and show what leaves the wallet | Lock $X |

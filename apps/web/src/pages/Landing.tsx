@@ -41,7 +41,7 @@ export default function Landing() {
             <span className="line"><span className="line-in" style={{ "--i": 1 } as React.CSSProperties}>with public</span></span>{" "}
             <span className="line"><span className="line-in" style={{ "--i": 2 } as React.CSSProperties}>proof</span></span>
           </h1>
-          <p className="lead">Lock the prizes before the judging. Pay exactly the winners the judges sign. Priced in dollars, paid in XLM, at a rate anyone can check.</p>
+          <p className="lead">Lock the prizes before the judging. Judges score in secret, a contract adds the scores up, and the winners are paid at a rate anyone can check.</p>
           {isDeploymentReady() ? (
             <>
               <div className="row">
@@ -67,14 +67,14 @@ export default function Landing() {
         <h2 id="three-h" className="h1">Three things to prove about prize money</h2>
         <dl className="columns three gap-top">
           <div><dt>The money was there</dt><dd>Locked in public before the judging. The sponsor can't take it back early, and the contract won't lock less than was promised. <Link to="/lock" className="block">See a locked purse</Link></dd></div>
-          <div><dt>The judges chose these winners</dt><dd>It pays only the exact list enough judges signed with their fingerprint. Change one name and it stays shut. <Link to="/lock" className="block">Sign one yourself</Link></dd></div>
+          <div><dt>The scores chose the winners</dt><dd>Each judge's scores are sealed on their own phone. The contract adds them up without opening any, and pays the highest totals. <Link to="/lock" className="block">Seal some yourself</Link></dd></div>
           <div><dt>The rate was the market's</dt><dd>Two price services are read inside the payment, and a bad price pays nobody. Every receipt can be recomputed. <Link to="/rate" className="block">Check a rate you got</Link></dd></div>
         </dl>
       </section></Reveal>
 
       {runId !== null ? <TwoSides load={load} /> : null}
 
-      {example && example.receipts[0]?.payouts[0] ? <Reveal><CheckReceipt run={example} title="Change one payment and the seal won't match" /><p className="proof-line">Or try <Link to="/proof">five ways to cheat Purse</Link>.</p></Reveal> : null}
+      {example && example.receipts[0]?.payouts[0] ? <Reveal><CheckReceipt run={example} title="Change one payment and the seal won't match" /><p className="proof-line">Or try <Link to="/proof">seven ways to cheat Purse</Link>.</p></Reveal> : null}
 
       <HowItWorks run={example} loading={load.state === "loading"} />
 
@@ -92,7 +92,7 @@ export default function Landing() {
 
       <Reveal><section aria-labelledby="who-h">
         <h2 id="who-h" className="h2">Priced in dollars, paid in tokens</h2>
-        <p className="under-h">An ordinary payment doesn't say which rate was used. Purse can work it out for any payment on Stellar, even one it didn't make.</p>
+        <p className="under-h">An ordinary payment doesn't say which rate was used. Purse can work it out for any XLM payment on Stellar, even one it didn't make.</p>
         <p className="under-h"><Link to="/rate" className="btn">Check a payment you received</Link></p>
         <dl className="columns">
           <div><dt>This hackathon</dt><dd>"Valued in U.S. dollars and paid in XLM." <a className="block" href="https://dorahacks.io/hackathon/stellar-hacks-full-orbit/rules">Rules, section 6 ↗</a></dd></div>
@@ -107,8 +107,8 @@ export default function Landing() {
         <h2 id="know-h" className="h2">Before you use it</h2>
         <dl className="columns">
           <div><dt>What it costs</dt><dd>Purse takes nothing. Your wallet pays the network's fee and shows it first.</dd></div>
-          <div><dt>Who holds the money</dt><dd>You, until you pay. Only unclaimed prizes wait in the contract, and you can take them back after the deadline.</dd></div>
-          <div><dt>What is public</dt><dd>Everything in a run. Use nicknames.</dd></div>
+          <div><dt>Who holds the money</dt><dd>You, until you pay or lock it. What waits in a contract comes back to you if nobody claims it, or if the judging fails.</dd></div>
+          <div><dt>What is public</dt><dd>Everything in a run, and every total. Use nicknames. How a judge scored is not.</dd></div>
           <div><dt>What it isn't yet</dt><dd>Testnet only, with no outside audit.</dd></div>
         </dl>
       </section></Reveal>

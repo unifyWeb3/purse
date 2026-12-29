@@ -16,7 +16,7 @@ Purse is for people who run hackathons, grants and bounties, and for the judges 
 It makes three things about prize money provable:
 
 **The money was there.** The sponsor locks it in public before the judging.<br>
-**The judges chose these winners.** It pays only the exact list they signed with their fingerprint.<br>
+**The scores chose the winners.** Judges score in secret. A contract adds the sealed sheets up without opening any, and pays the highest totals.<br>
 **The rate was the market's.** The payment reads two price sources itself, and refuses a bad one.
 
 Paid some other way? **[Paste any XLM payment](https://purse-lime.vercel.app/rate)**, on the main network too, and see which rate you got.
@@ -42,8 +42,8 @@ Paid some other way? **[Paste any XLM payment](https://purse-lime.vercel.app/rat
 ## For judges
 
 **Be the judge, in one minute.** No wallet, no login, no real money. Open [Lock prizes](https://purse-lime.vercel.app/lock) and press **Take your seat**.
-$100.00 is locked on testnet with you as the third judge. Sign the winners with a real passkey, try to swap one for the
-sponsor and see the contract refuse, then press Pay. In a terminal: `npm run lock-demo`.
+$100.00 is locked on testnet with you as the third judge. Score three projects, seal your scores with a real passkey, and see what is left of
+them on the chain. Then press **Count and pay**. In a terminal: `npm run jury-demo`. A finished one: [lock 107](https://purse-lime.vercel.app/lock/107).
 
 **Then the payout, in two.**
 
@@ -51,7 +51,7 @@ sponsor and see the contract refuse, then press Pay. In a terminal: `npm run loc
 2. **Check.** One winner gave an exchange deposit address, so they are blocked before any money moves.
 3. **Pay.** One transaction reads both prices, converts at the midpoint and pays.
 4. **Claim as Lagos student.** Now you are the winner: a passkey opens an account and the prize arrives.
-5. Open [the proof page](https://purse-lime.vercel.app/proof) and press **Try all five**. Each cheat stands beside its honest version, and says whether it
+5. Open [the proof page](https://purse-lime.vercel.app/proof) and press **Try all seven**. Each cheat stands beside its honest version, and says whether it
    is a live simulation, a recorded transaction or a check in your browser.
 6. Open [Which rate did you get?](https://purse-lime.vercel.app/rate) and press an example: a $30 prize we sent at an old rate on purpose, or a real
    transfer on the main network. Or paste a payment of your own.
@@ -59,8 +59,8 @@ sponsor and see the contract refuse, then press Pay. In a terminal: `npm run loc
 | Criterion | Where to look |
 | --- | --- |
 | Working product | The two minutes above, or `npm run demo` for the same in a terminal. [Run 1570](https://purse-lime.vercel.app/r/1570) was paid by someone outside the project |
-| Innovation | [`contracts/clasp`](contracts/clasp/src/lib.rs): prize money that opens only for the list enough judges signed with passkeys, checked in the contract ([lock 6](https://purse-lime.vercel.app/lock/6)). `evaluate_rate` and `pay_run` in [`lib.rs`](contracts/purse/src/lib.rs): the rate is read, enforced and recorded inside the payment, and so is a refusal ([run 1002](https://purse-lime.vercel.app/r/1002)). [`/rate`](https://purse-lime.vercel.app/rate) works out the rate of payments Purse didn't make |
-| Market fit | [Five programmes](#why-it-exists) whose own rules describe this job, and [who has tried it](#tested-by-people). [`/rate`](https://purse-lime.vercel.app/rate) is useful today, with real money, to anyone paid in XLM: no organizer has to adopt anything |
+| Innovation | [`ballot.rs`](contracts/clasp/src/ballot.rs): sealed score sheets that a contract adds up without opening any, with no key that could open one and no trusted setup. The same contract pays the highest totals ([lock 107](https://purse-lime.vercel.app/lock/107)). `evaluate_rate` and `pay_run` in [`lib.rs`](contracts/purse/src/lib.rs): the rate is read, enforced and recorded inside the payment, and so is a refusal ([run 1002](https://purse-lime.vercel.app/r/1002)) |
+| Market fit | Stellar's own [Public Goods Award](#why-it-exists) already votes in secret on Stellar, and names what is left to trust. [Five programmes](#why-it-exists) price prizes in dollars. [Who has tried Purse](#tested-by-people). [`/rate`](https://purse-lime.vercel.app/rate) is useful today, with real money, to anyone paid in XLM |
 | Code quality | `npm run check`. [`authorization.ts`](packages/client/src/authorization.ts): what a wallet may sign. [`settle.ts`](apps/web/src/lib/settle.ts): what happens when the network doesn't answer. `test_money_adds_up_after_any_sequence_of_actions` and, for the lock, `the_rules_hold_after_any_order_of_actions`: every stroop counted after random actions |
 
 ## Why it exists
@@ -68,6 +68,11 @@ sponsor and see the contract refuse, then press Pay. In a terminal: `npm run loc
 Winners ask the same questions everywhere. Is the money really there? Were these the winners the judges chose? Was the amount
 right? People wait [months for prizes](https://www.kaggle.com/discussions/accomplishments/756494), and platforms say they
 [never hold the money](https://help.devpost.com/article/307-how-hackathons-on-devpost-work), so they can't pay when an organizer doesn't.
+
+**Judges have a problem too.** They often know the teams, and each other. Publish their scores and they stop being honest; keep them private and
+nobody can check the result. Stellar's [Public Goods Award](https://scf-public-goods-maintenance.github.io/public-goods-award/) met this with secret votes on Stellar, through
+[Tansu](https://tansu.dev/blog/public-goods-award-q2): 17 projects and more than $400,000 in the second quarter of 2026. Its report says what is left to trust: "The holder
+of the voting key can read each ballot and stays trusted for the result." In Purse there is no such key.
 
 And when a prize is "$400, paid in XLM", someone picks a rate off a website, converts by hand, and hopes no winner pasted
 an exchange address that needs a memo. The payment doesn't say which rate was used.
@@ -90,7 +95,9 @@ pages, read on 28 and 29 December 2026:
 
 | Tool | What it does | What Purse does instead |
 | --- | --- | --- |
-| [Boundless](https://github.com/boundlessfi/boundless-pool) | Runs whole hackathons, bounties and grants on Stellar. The prize pool is locked in USDC when an event is published, judges score, and [the organizer selects the winners](https://docs.boundlessfi.xyz/organizers/host-a-hackathon.md) | The closest to our lock, and it does far more around an event. Its contract [leaves judging to the platform and reads no prices](https://github.com/boundlessfi/boundless-pool/blob/testnet/docs/SPEC.md). Ours doesn't open for the organizer: it opens for the exact list enough judges signed, and turns dollars into XLM at a rate it reads itself |
+| [Tansu](https://github.com/Consulting-Manao/tansu) | Governance on Stellar with secret votes, used by the Public Goods Award. It takes any number of weighted voters, and absent ones don't matter | Tansu's key holder [can decrypt every vote](https://github.com/Consulting-Manao/tansu/blob/main/website/docs/developers/governance.mdx). Here nobody can, each sheet proves that it is well formed, and the contract that counts also pays. The price: it suits a jury of 3 to 9, not a community |
+| [clr.fund](https://github.com/clrfund/monorepo), with [MACI](https://maci.pse.dev/docs/introduction) | Public funding on Ethereum, paid from a secret vote | "No one except a trusted coordinator should be able to decrypt a vote." There is no coordinator here |
+| [Boundless](https://github.com/boundlessfi/boundless-pool) | Runs whole hackathons, bounties and grants on Stellar. The prize pool is locked in USDC when an event is published, judges score, and [the organizer selects the winners](https://docs.boundlessfi.xyz/organizers/host-a-hackathon.md) | The closest to our lock, and it does far more around an event. Its contract [leaves judging to the platform and reads no prices](https://github.com/boundlessfi/boundless-pool/blob/testnet/docs/SPEC.md). Ours doesn't open for the organizer: it pays what the judges' sealed scores add up to, or a list they signed, at a rate it reads itself |
 | [Guard Orbit](https://github.com/willdinata/guard-orbit) | An agent wallet in this same event. Its vault blocks a USDC payment when Reflector and RedStone are old or 2% apart, and logs every attempt in a file | The same kind of guard, used to work out the amounts: dollars become XLM at the midpoint, for up to 20 winners at once. The refusal and the rate are stored on-chain |
 | [Trustless Work](https://github.com/Trustless-Work/trustlesswork-smart-contract-stellar) | Escrow on Stellar: money is held until a client approves a milestone | Judges need no wallet, only a fingerprint. They sign the exact winners and amounts, any stranger can trigger the payment, and the dollars become XLM at a rate the contract reads |
 | [PayLine](https://github.com/Ritapossible/PayLine) | Also in this event. Turns USDC into naira for a bank account (its bank side is a sandbox), with a rate guard and an on-chain receipt that shows its rate next to the Central Bank of Nigeria's | Prizes in XLM, for a list of winners. The rate is read from two sources Purse doesn't run, and `/rate` checks payments made without Purse |
@@ -111,32 +118,42 @@ pages, read on 28 and 29 December 2026:
 
 The [Stellar ecosystem list](https://github.com/lumenloop/stellar-ecosystem-db) also names GrantFox and Stallion, which pay bounties from escrow once work is approved.
 
-**So what is new is the chain of proof:** the prize money is locked before the judging, it can go only to the list the judges signed
-with passkeys, and the payment sets its own rate from two sources and says no when they are old or disagree. We found nothing else
-where the judges' own signatures are what the contract checks. And the question it answers, which rate was used, can be put to any payment
-on Stellar. Explorers show what was sent; we found none that says which rate a promise was paid at.
+**The sealing isn't our invention.** The method is from [2010](https://doi.org/10.1049/iet-ifs.2008.0127), and an [Ethereum contract](https://eprint.iacr.org/2017/110) used it in 2017 for yes-or-no votes. Stellar's contracts can do
+this arithmetic since January 2026.
+
+**What is new is what it decides.** We found nobody, on Stellar or elsewhere, who pays a competition from scores that nobody can open. The money is locked before the judging, the
+sealed scores choose the winners, and the payment sets its own rate from two sources and says no when they are old or disagree. If you know of one, please tell us. And which rate was used can
+be asked about any XLM payment on Stellar: explorers show what was sent; we found none that says at which rate a promise was paid.
 
 ## How it works
 
-**Before the judging, with [`contracts/clasp`](contracts/clasp/src/lib.rs).** It is optional: a run can also be paid straight from a wallet.
+**The judging, with [`contracts/clasp`](contracts/clasp/src/lib.rs).** It is optional: a list can also be paid straight from a wallet.
 
 ```
   sponsor                 Clasp contract                                  judges
   ───────                 ──────────────                                  ──────
   lock $ in XLM     ──►   refuse if it is worth less than the promise
-                          keep it, whoever asks                  ◄──      sign the winners with a passkey
-  a changed list    ──►   refuse: nobody signed that one
-  anyone presses Pay ──►  enough signatures on this exact list?
-                            make and pay an ordinary Purse run   ──►      winners, and the receipt below
+  name the entries,       fix all of it, and keep the money
+  prizes and judges                                              ◄──      score 0 to 10, seal it on their own device,
+                          is every score one of 0 to 10?                  sign the sealed sheet with a passkey
+                            can't be seen, but is proven         
+  anyone            ──►   add the sealed sheets: the masks cancel,
+                          each entry's total is left
+                            pay the highest totals, as a Purse run  ──►   winners, and the receipt below
                             the rest goes back to the sponsor
-  no decision in time     the money goes back to the sponsor
+  the judging fails       the money goes back to the sponsor
 ```
 
-- **A signature fits one list only.** Each judge's passkey signs a hash of the names, amounts and addresses, this lock and this contract.
-  The contract checks the P-256 signature and that the device says it asked for a fingerprint, face or screen lock.
-- **The sponsor can't stop it.** Once enough judges agree, anyone can trigger the payment. The sponsor then has to wait a week longer to
-  take unpaid money back, so they can't win a race. The contract has no admin and can't be changed.
-- **It uses Purse as it is.** Clasp is the organizer of the run, so the rate, the refusals and the receipt are the same as below.
+- **How a sum can be public when the numbers aren't.** Each judge's device hides every score under a mask it shares with the other judges. One sheet
+  alone means nothing. Added up, the masks cancel. It would take all the other judges together to work out what one of them gave.
+- **A sealed score can't be 11.** It comes with a proof that it is one of 0 to 10, which the contract checks without learning which. Try the best forgery we know on
+  [the proof page](https://purse-lime.vercel.app/proof).
+- **Staying away stops nothing.** After the deadline the other judges' devices take a missing judge out of the sum, and the count goes on.
+- **Nobody can stop the payment.** Anyone can start the count, and there is nothing to choose. The sponsor waits a week longer before taking
+  unpaid money back, so they can't win a race. The contract has no admin and can't be changed.
+- **Or the judges sign a list.** When they decide elsewhere, enough of them sign the exact winners and amounts. An agreement stands until as many agree on another list.
+
+How the sealing works, and what nobody has checked yet, is in [SECURITY.md](SECURITY.md#the-sealed-scores).
 
 **The payment, with [`contracts/purse`](contracts/purse/src/lib.rs).**
 
@@ -166,10 +183,9 @@ on Stellar. Explorers show what was sent; we found none that says which rate a p
 - **An outside price on every receipt.** The page also shows what XLM traded for in the same minutes on Stellar's main network, a
   price the contract never reads. Every payment recorded here is within 0.53% of it (`npm run market-check`).
 - **An agent can press Pay, and decide nothing.** `https://purse-lime.vercel.app/api/mcp` offers seven MCP tools. Six only read. The seventh,
-  `pay_lock`, pays a lock the judges have signed. Agents that pay are usually held back by spending limits. This one needs none: a
-  changed name, amount or address is a list nobody signed, and the contract refuses it. ([details](https://purse-lime.vercel.app/llms.txt))
+  `pay_lock`, starts a count or pays a signed list. It needs no spending limit, because the judges have already decided who gets what. ([details](https://purse-lime.vercel.app/llms.txt))
 
-**Built on Stellar:** two Soroban contracts, passkey signatures checked on-chain, Reflector and RedStone, the XLM asset contract with muxed addresses,
+**Built on Stellar:** two Soroban contracts, the BN254 curve of Protocol 25 for the sealed scores, passkey signatures checked on-chain, Reflector and RedStone, the XLM asset contract with muxed addresses,
 passkey accounts through Smart Account Kit, fees sponsored by OpenZeppelin's relayer (when it is down or slow, our own server sends the same call), and SEP-7 pay links. Without the
 oracles there is no provable rate; without the passkey accounts, a winner without a wallet can't be paid.
 
@@ -208,14 +224,16 @@ The chain shows the wallets, the amounts and the times. Who was behind them is o
 
 ## Recorded transactions
 
-The paying contract is [`CD2ZDSQBMWYHIEFWEOZEMHX4MNHLJE3QTMRCBXQE5Q3PWKPGK72OZ73W`](https://stellar.expert/explorer/testnet/contract/CD2ZDSQBMWYHIEFWEOZEMHX4MNHLJE3QTMRCBXQE5Q3PWKPGK72OZ73W), and the lock is [`CBO6JD346GNK2WRCFX75RLFWN6ATOXWSL5WXTJ5S46FKETWJBL3F34FC`](https://stellar.expert/explorer/testnet/contract/CBO6JD346GNK2WRCFX75RLFWN6ATOXWSL5WXTJ5S46FKETWJBL3F34FC), both on Stellar testnet. All of them are also on [the proof page](https://purse-lime.vercel.app/proof) and in
+The paying contract is [`CD2ZDSQBMWYHIEFWEOZEMHX4MNHLJE3QTMRCBXQE5Q3PWKPGK72OZ73W`](https://stellar.expert/explorer/testnet/contract/CD2ZDSQBMWYHIEFWEOZEMHX4MNHLJE3QTMRCBXQE5Q3PWKPGK72OZ73W), and the lock is [`CBHYZXCJAOYD3EFPYYU4NB2QJGKNTUESO4AXQ34AOHSXJB6Y5PH32XX5`](https://stellar.expert/explorer/testnet/contract/CBHYZXCJAOYD3EFPYYU4NB2QJGKNTUESO4AXQ34AOHSXJB6Y5PH32XX5), both on Stellar testnet. All of them are also on [the proof page](https://purse-lime.vercel.app/proof) and in
 [`deployments/testnet.json`](deployments/testnet.json).
 
 | What | Transaction | What it shows |
 | --- | --- | --- |
 | Deploy | [`26cfe9ca…`](https://stellar.expert/explorer/testnet/tx/26cfe9ca57196c3bd38acc0e2860b7e937fd1f8ca47d904faf8527a31196ec3c) | Limits of 15 minutes, 6 hours and 2% |
-| [Lock 6](https://purse-lime.vercel.app/lock/6) | [`50b96823…`](https://stellar.expert/explorer/testnet/tx/50b96823885de2cae0196fa57b354a172a0049c5fd7c43032215db286ad66807) [`2674840f…`](https://stellar.expert/explorer/testnet/tx/2674840f6532933b861fd4e8c0509c07889dd0f53c09d661c6e99d4ba78f540e) [`882818c5…`](https://stellar.expert/explorer/testnet/tx/882818c5bcf7de61755d204653193c8dbe0a3c36d20e515b8ee3fde61b67180f) | $30.00 is locked, then two of three judges sign the same winners |
-| | [`77dd61f6…`](https://stellar.expert/explorer/testnet/tx/77dd61f69eaa7c03f53c8cfc1e93e7eb035a8aefd648a6689275ad7715ae3f48) [`81527c80…`](https://stellar.expert/explorer/testnet/tx/81527c80f4f2986eb2029e43b42fcbf6485f445e1a01e07fceddfc97b4b963bf) | The lock opens and pays them as [run 1709](https://purse-lime.vercel.app/r/1709), and what wasn't needed goes back to the sponsor |
+| [Lock 107](https://purse-lime.vercel.app/lock/107), judged in secret | [`611655ca…`](https://stellar.expert/explorer/testnet/tx/611655ca4946b1e0ee31489f41418d53d51ef172be29d201693f7b18f7d15ae5) [`fcc63f4a…`](https://stellar.expert/explorer/testnet/tx/fcc63f4ae60369ae8b9772ffb1441836d2ef2e2a2a4d63cd941bbf861456746e) [`0c27e282…`](https://stellar.expert/explorer/testnet/tx/0c27e28208d8dca5c10fd450e29e7242e407e1948f4ac036e9e70e9f24fb1b69) [`cf9d28fb…`](https://stellar.expert/explorer/testnet/tx/cf9d28fbb6e019ef550c30203c4a7f987366be526326d228dd178e59ea4d241d) | Prize money locked, then three sealed sheets. What a judge gave is in none of them |
+| | [`f9c37c8e…`](https://stellar.expert/explorer/testnet/tx/f9c37c8e6ec4c1138fccc368e41abbb53f7d28517f598d4dd10d8231c13ba9ad) [`4f081372…`](https://stellar.expert/explorer/testnet/tx/4f08137258b3204b2294bb20b38c673ddfb7a82144ab891b093c586fb0959e95) | The contract adds them up and pays the highest totals as [run 1758](https://purse-lime.vercel.app/r/1758); the rest goes back to the sponsor |
+| [Lock 108](https://purse-lime.vercel.app/lock/108), a judge stays away | [`1067425f…`](https://stellar.expert/explorer/testnet/tx/1067425f6609d991fd28d4a543f4e489bdad679e264b0766b38382ab145a8ed1) [`b0cb0c3a…`](https://stellar.expert/explorer/testnet/tx/b0cb0c3aa6c04e089db8e1cf63bcb1c26ce8aeabf420d7032263936de4f8a590) [`60636323…`](https://stellar.expert/explorer/testnet/tx/60636323ddbbc1e00bfcb19733340fc77cbf0f928eb75e4a036d8c669b744673) | The two others take the third out of their sheets, and the count goes on |
+| [Lock 105](https://purse-lime.vercel.app/lock/105), a signed list | [`2444757a…`](https://stellar.expert/explorer/testnet/tx/2444757a2ec6474942cee40f44ced19af8c16930e8f6138cd6679cdcc753436b) [`849df586…`](https://stellar.expert/explorer/testnet/tx/849df586870c0d141699c4b0933eff4d443058cfd7c7325bcd602326c3f6a379) [`d4d4f0fa…`](https://stellar.expert/explorer/testnet/tx/d4d4f0fa1d96a08e1b85302bec36cb431924451d6ed0914993bc0edb47594cf9) | Two of three judges sign the same winners, and it pays them as [run 1756](https://purse-lime.vercel.app/r/1756) |
 | Run 1001 | [`43c706bb…`](https://stellar.expert/explorer/testnet/tx/43c706bbac4535f4e56bd69dbb58219bd3297f37217f42e98040d22eb304972d) [`eced572a…`](https://stellar.expert/explorer/testnet/tx/eced572a081553b6103aca314d5f3cc6a83bb5e362cf4da2868bf2aa3b6d8a4a) | Saved, then $70.00 paid to two winners and $30.00 held for a third; the muxed payment carries its ID |
 | | [`9ecabb98…`](https://stellar.expert/explorer/testnet/tx/9ecabb985200a35566edc920438b07c665b5415f44c0ccedd5c0b5340cdc1363) [`49ca889e…`](https://stellar.expert/explorer/testnet/tx/49ca889ea7cca587e51e0eed29c14f799b789757d870af11dea14199a00a4e89) | The blocked address is fixed, then paid in a second payment that reads both prices again |
 | Run 1002, refused | [`eb217553…`](https://stellar.expert/explorer/testnet/tx/eb217553e63a244264491ad5887e7b9919d1e6569ac1fb6594cf59d58062c246) [`844cbc7a…`](https://stellar.expert/explorer/testnet/tx/844cbc7af541b9416eee0b304a4ee16d5c9eb2a7d55300726b9e228ee0a2d37c) [`b7909bbc…`](https://stellar.expert/explorer/testnet/tx/b7909bbc0d691c4985728ca1aac82e43981573d7057c362dcbe047e959577410) | A drill: RedStone's limit was cut to one second, the contract refused, the limit was put back |
@@ -233,8 +251,14 @@ Apart from the tests by people, these are our own runs. Runs below 1001 are on t
 
 Who can do what, and what happens when a price source or this site fails, is in [SECURITY.md](SECURITY.md).
 
-- **A lock can't prove the judging was fair,** or who holds a judge's passkey: the sponsor names the judges. It pays G and M addresses, not claim
-  links, up to 20 winners, and the whole promise or nothing. If XLM falls by more than the cushion, somebody has to add some first.
+- **The sealing has had no outside audit.** We wrote it from published methods, and tried to break it ourselves and with other models.
+- **It can't prove that the judging was wise,** that the judges didn't talk to each other, or who holds a passkey. The sponsor names the judges and the
+  entries, and all entries must be known when the money is locked.
+- **Totals say something.** Whoever scores last can work out what the others gave together. If only two sheets count, those two judges know each
+  other's scores. A total of 0 or full marks shows everyone's.
+- **In the demo two of the three judges are ours,** so there we could work out the visitor's scores.
+- **A judge scores from the browser their code was made in.** Lose it, and the others finish without them.
+- **A lock pays G and M addresses, not claim links,** and the whole promise or nothing. If XLM falls by more than the cushion, somebody has to add some first.
 - **Testnet only, with no outside audit,** so it can't pay a real prize yet. An admin key can change the oracle limits,
   which every receipt records; it can't move funds or change the code.
 - **Only this site blocks exchange addresses,** and only the 107 on a list dated 2026-12-21. This event accepts an exchange address
@@ -281,7 +305,8 @@ npm run demo     # one command: saves, checks and pays a real testnet run
 | --- | --- |
 | `npm run build && npm start` | The whole app at http://localhost:3000, with its own test organizer |
 | `npm run relayer-key` | Once, optional: a free key, so your copy uses the relayer first, as the live site does |
-| `npm run lock-demo` | Locks prize money, signs as two judges, tries a swapped winner, pays, on testnet. No key needed |
+| `npm run jury-demo` | Locks prize money, seals three judges' scores, counts and pays, on testnet. `-- --away` leaves a judge out. No key needed |
+| `npm run lock-demo` | The same with judges who sign a list, and a swapped winner that is refused |
 | `npm run smoke` | Read-only checks of the live contract and every transaction above |
 | `npm run oracle-age` | How old RedStone's price got in the last week, against the contract's limit |
 | `npm run market-check` | Every recorded payment's rate, next to what XLM traded for in the same minutes |
@@ -296,7 +321,7 @@ To pay your own list, open [Pay winners](https://purse-lime.vercel.app/new). A s
 | Path | What is in it |
 | --- | --- |
 | `contracts/purse` | The contract that pays, and its tests |
-| `contracts/clasp` | The contract that keeps the money locked until the judges sign, and its tests |
+| `contracts/clasp` | The contract that keeps the money locked until the judges have decided, adds up their sealed scores, and its tests |
 | `packages/client` | The typed client, and the check on what a wallet may sign |
 | `apps/web` | The React app and its four server routes |
 | `scripts` | Demo, smoke checks, deploy, recording, MCP over stdio |

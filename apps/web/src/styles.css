@@ -545,6 +545,7 @@ html:has(.pay-page) { scroll-padding-bottom: 128px; }
 .lock-top .purse-open { --w: 480px; margin: 0 auto; }
 .whole { overflow-wrap: anywhere; }
 .measure { max-width: 72ch; }
+.code-box { max-height: 104px; overflow-y: auto; overflow-wrap: anywhere; background: var(--wash); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--s3); }
 /* Scoring in secret. The big figure is what a judge gives; the sealed ink is what is left of it for everybody else. */
 .score-list > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--s4); padding: var(--s3) 0; border-top: 1px solid var(--line); }
 .score-list > li:first-child, .sealed-list > li:first-child { border-top: none; }

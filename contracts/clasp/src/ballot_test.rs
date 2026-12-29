@@ -1,5 +1,6 @@
 //! The sealed judging, against the real Purse contract. The judges' side is written out here a second
-//! time, on purpose apart from the browser's, whose sheets are checked in `sheets_from_the_browser`.
+//! time, on purpose apart from the browser's. The deployed contract is asked about the browser's
+//! sheets by `npm run jury-demo` and `npm run smoke`.
 use super::ballot::{sheet_len, BallotKeys};
 use super::test::{next_rand, Passkey, World, DAY, NOW, XLM};
 use super::*;
