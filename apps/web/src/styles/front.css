@@ -76,6 +76,7 @@
   .section-title { font-size: 28px; line-height: 34px; }
   .before dl > div { grid-template-columns: minmax(0, 1fr); }
 }
+@media (max-width: 360px) { .side-next { grid-template-columns: minmax(0, 1fr); justify-items: start; } }
 
 /* ---- Motion: each thing once. The hidden state exists only under .js-motion, which the page adds after checking that motion is welcome ---- */
 :root { --out: cubic-bezier(0.16, 1, 0.3, 1); }

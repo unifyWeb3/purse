@@ -35,9 +35,9 @@ The colour stays in the artwork. Panels, tables, forms and buttons are plain, so
 | --- | --- | --- |
 | Colour | page `#eff2ec`, sheet `#ffffff`, ink `#10231d`, muted `#51605a`, gold `#e8b93c`, ok `#1a6f38`, warn `#8a4600`, bad `#a3151c` | Status colours appear only in marks and messages |
 | Inks | `#0b5f4e`, `#1f7f5c`, `#7f8a2c`, `#b98a16`, in that order | The seal and the ribbon, nothing else. Never red: a red seal is an altered copy |
-| Headlines | Bodoni Moda, 500 and 600. 20/26 on slips, 28/34, 40/44 page title, 64/68 claim amount, 86/91 front page | Never below 20 px, never in tables. On phones 86 becomes 56, and 40 becomes 30 |
+| Headlines | Bodoni Moda, 500 and 600. 20/26 on slips, 28/34, 40/44 page title and the front page's sections, 64/68 claim amount, 86/91 front page headline | Never below 20 px, never in tables. On phones 86 becomes 56, and 40 becomes 30 (28 for the front page's sections) |
 | Text | Public Sans. 14/20 help, 16/24 text and tables, 18/26 section titles and key figures | Nothing below 14 |
-| Space | 4, 8, 12, 16, 24, 32, 48, 64, 112 px | 16 inside a panel, 32 between sections, 112 between parts of the front page |
+| Space | 4, 8, 12, 16, 24, 32, 48, 64, 112 px | 16 inside a panel, 32 between sections, 96 between parts of the front page (64 on phones) |
 | Radius | 6 px; 2 on slips | |
 
 Bodoni is a typeface for engraving: its thin strokes need size, so the small optical cut (13) is used at every size to keep them visible. Public Sans was chosen for a measurable reason: its digits all have the same width, so columns of amounts line up. Both are self-hosted, 27 and 20 KB, under the [OFL](../apps/web/src/fonts/OFL.txt). A run name with letters Bodoni Moda lacks, such as Ọjà or Łódź, is set in Public Sans whole.
@@ -150,7 +150,7 @@ A whole run is never just "Paid" while a prize waits: it says "Paid, 1 waiting t
 
 | Screen | Its one job | Primary action |
 | --- | --- | --- |
-| Front page | Show what Purse does with a real receipt, one prize seen from both sides (organizer and winner, the same figures, chosen with a tab list), let anyone break a copy of it, and let them try a payout at once | Try the demo |
+| Front page | Say what Purse does in four parts and under 330 words: the purse with a real receipt; three proofs as coupons on one sheet, each with a real piece of the product and one link; one prize seen from both sides (organizer and winner, the same figures, chosen with a tab list); what to know before using it | Open the app |
 | Pay winners | Turn a list of winners into a saved run. The list is on the left; a summary with the total stays in view on the right, and on phones as a bar at the bottom | Connect wallet, then Save run |
 | Locked prizes | Seat the visitor on a jury at once, then say how a sum can be public when the numbers aren't, what nobody can do, and what it can't prove | Take your seat |
 | A judging in secret | One slider for each entry, then one button. What was given disappears under the sealed ink, beside the judge's own numbers, which only their device has. The purse stays shut until the count; then totals, places and the receipt | Seal my scores, then Count and pay |
