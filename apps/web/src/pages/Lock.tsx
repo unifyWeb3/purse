@@ -75,7 +75,7 @@ function LockView({ lock, reload }: { lock: Lock; reload: () => void }) {
               ? `It was locked on ${formatUtcDate(lock.lockedAt)}, before the judges decided, and went only where they signed.`
               : lock.state.kind === "returned"
                 ? `The judges had until ${formatUtcDate(lock.decideBy)}.`
-                : `It can go only to winners that ${lock.needed} of ${pluralize(lock.judges.length, "judge")} sign. ${late ? "The deadline has passed, so it can now go back to the sponsor instead." : `Until ${formatUtcDate(freeAfter(lock))}, not even the sponsor can take it back.`}`}
+                : `It can go only to winners that ${lock.needed} of ${pluralize(lock.judges.length, "judge")} sign. ${late ? "Time is up, so it can now go back to the sponsor instead." : lock.agreedAt === null ? `Until ${formatUtcDate(lock.decideBy)}, not even the sponsor can take it back.` : `They have agreed, so the winners have until ${formatUtcDate(freeAfter(lock))} before the sponsor can take it back.`}`}
           </p>
           <Action lock={lock} winners={winners} run={run} mine={mine} demoWaits={demoWaits} reload={reload} />
           {late ? <GiveBack lock={lock} reload={reload} /> : null}
@@ -113,7 +113,7 @@ export function Action({ lock, winners, run, mine, demoWaits, reload }: { lock: 
 
   const listHex = clasp.listHash(lock.id, winners);
   const signed = lock.votes.filter((v) => v.listHex === listHex);
-  const enough = signed.length >= lock.needed;
+  const enough = lock.agreedHex === listHex;
   const iSigned = mine !== null && signed.some((v) => v.judge === mine.seat);
   const right = listTotal(winners) === lock.promisedCents;
 
@@ -171,7 +171,7 @@ export function Action({ lock, winners, run, mine, demoWaits, reload }: { lock: 
 
   return (
     <div className="panel"><div className="panel-body stack" aria-live="polite">
-      <p className="row"><Chip tone={enough ? "ok" : "accent"}><strong>{signed.length} of {lock.needed} signatures for these winners</strong></Chip></p>
+      <p className="row"><Chip tone={enough ? "ok" : "accent"}><strong>{enough ? "The judges agreed on these winners" : `${signed.length} of the ${lock.needed} signatures needed`}</strong></Chip></p>
       {!right ? (
         <Notice tone="bad" title="This list can't be paid">It adds up to {formatUsdCents(listTotal(winners))}, and the promise is {formatUsdCents(lock.promisedCents)}. The contract pays the whole promise or nothing.</Notice>
       ) : enough ? (
@@ -194,7 +194,7 @@ export function Action({ lock, winners, run, mine, demoWaits, reload }: { lock: 
         <>
           <p><strong>Your turn.</strong> Read the winners below. Your signature stands behind exactly these names, amounts and addresses.</p>
           <div><button type="button" className="btn primary" onClick={() => void signIt()} disabled={busy !== null}>{busy === "device" ? "Your device is asking…" : busy === "signing" ? "Sending your signature…" : "Sign these winners"}</button></div>
-          <p className="small muted">Your device asks for your fingerprint, face or screen lock. {lock.needed - signed.length === 1 ? "Yours is the last signature needed." : demoWaits ? "Ife is signing at the same time." : "Signing pays nobody by itself."}</p>
+          <p className="small muted">Your device asks for your fingerprint, face or screen lock. {lock.needed - signed.length === 1 ? "Yours is the last signature needed. After it, one judge can't take the decision back." : demoWaits ? "Ife is signing at the same time." : "Signing pays nobody by itself."}</p>
         </>
       ) : (
         <>
@@ -219,7 +219,7 @@ function Judges({ lock, winners, seat }: { lock: Lock; winners: NewEntry[] | nul
           return (
             <li key={j.keyHex}>
               <span><strong>{j.name}</strong>{i === seat && j.name !== "You" ? " (you)" : ""} <span className="small muted">passkey <span className="mono">{keyMark(j.keyHex)}</span></span></span>
-              {vote ? <Chip tone={listHex === null ? "muted" : vote.listHex === listHex ? "ok" : "warn"}>{listHex === null ? "Signed a list" : vote.listHex === listHex ? "Signed" : "Signed another list"}, {formatUtcDateTime(vote.at)}</Chip> : <Chip tone="muted">{lock.state.kind === "locked" ? "Not signed yet" : "Didn't sign"}</Chip>}
+              {vote ? <Chip tone={listHex === null ? "muted" : vote.listHex === listHex ? "ok" : "warn"}>{listHex === null ? "Signed a list" : vote.listHex === listHex ? "Signed" : "Signed another list"}, {formatUtcDateTime(vote.at)}</Chip> : <Chip tone="muted">{lock.agreedHex !== null ? "Wasn't needed" : lock.state.kind === "locked" ? "Not signed yet" : "Didn't sign"}</Chip>}
             </li>
           );
         })}

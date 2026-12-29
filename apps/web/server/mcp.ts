@@ -262,7 +262,7 @@ export const TOOLS: Tool[] = [
       const listHex = winners ? world.listHash(id, winners) : null;
       const signed = lock.votes.filter((v) => v.listHex === listHex).length;
       const right = winners !== null && listTotal(winners) === lock.promisedCents;
-      const agreed = waiting && right && signed >= lock.needed;
+      const agreed = waiting && right && listHex !== null && lock.agreedHex === listHex;
       // Signatures aren't everything: the contract also needs a price it trusts and enough XLM for it.
       const ready = agreed ? await world.ready(id, winners) : null;
       const missing = ready === null ? null : cantPayYet(ready);
@@ -279,6 +279,7 @@ export const TOOLS: Tool[] = [
         judges: lock.judges.map((j, i) => { const vote = lock.votes.find((v) => v.judge === i); return { name: j.name, signed: vote ? (listHex === null ? "a list" : vote.listHex === listHex ? "this list" : "another list") : null, at: vote ? iso(vote.at) : null }; }),
         winnersInLink: waiting && winners ? winnerRows(winners) : null,
         signaturesOnThisList: listHex === null ? null : signed,
+        judgesAgreedOnThisList: listHex === null ? null : lock.agreedHex === listHex,
         canPayNow: canPay,
         sponsorCanTakeItBackAfter: waiting ? iso(freeAfter(lock)) : null,
         receipt: lock.state.kind === "paid" ? `${world.site}/r/${lock.state.runId}` : null,
@@ -288,8 +289,9 @@ export const TOOLS: Tool[] = [
         : lock.state.kind === "returned" ? `Lock ${id} went back to its sponsor. Nobody was paid.`
         : winners === null ? `${usd} is locked. ${lock.votes.length} of ${lock.judges.length} judges have signed a list, and ${lock.needed} must sign the same one. The number alone doesn't say who the winners are: ask for the link the judges signed from.`
         : !right ? `This list adds up to ${formatUsdCents(listTotal(winners))}, and the lock pays ${usd} or nothing.`
-        : missing ? `${signed} of ${lock.needed} needed signatures are on this exact list, but it can't be paid at this moment. ${missing}`
-        : canPay ? `${signed} of ${lock.needed} needed signatures are on this exact list. Anyone can pay it now, with pay_lock.`
+        : missing ? `The judges agreed on this exact list, but it can't be paid at this moment. ${missing}`
+        : canPay ? `The judges agreed on this exact list. Anyone can pay it now, with pay_lock.`
+        : lock.agreedHex !== null ? "The judges agreed on another list, so the contract won't pay this one."
         : `Only ${signed} of ${lock.needed} needed signatures are on this exact list, so the contract won't pay it.`;
       return { text: said, data };
     },
@@ -309,7 +311,7 @@ export const TOOLS: Tool[] = [
       if (!winners) throw new ToolError("This link has no list of winners in it. Use the whole link the judges signed from, with the part after #.");
       if (listTotal(winners) !== lock.promisedCents) throw new ToolError(`Nothing was sent. This list adds up to ${formatUsdCents(listTotal(winners))}, and the lock pays ${formatUsdCents(lock.promisedCents)} or nothing.`);
       const ready = await world.ready(id, winners);
-      if (ready.signed < ready.needed) throw new ToolError(`Nothing was sent. The contract counts ${ready.signed} of ${ready.needed} needed signatures on this exact list. If a name, an amount or an address was changed, no judge signed that list and nobody can make the contract pay it.`);
+      if (!ready.agreed) throw new ToolError(`Nothing was sent. The contract counts ${ready.signed} of ${ready.needed} needed signatures on this exact list. If a name, an amount or an address was changed, no judge signed that list and nobody can make the contract pay it.`);
       const missing = cantPayYet(ready);
       if (missing) throw new ToolError(`Nothing was sent. ${missing}`);
       if (job.over) throw new ToolError(NOT_SENT);

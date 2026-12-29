@@ -27,6 +27,8 @@ const aLock = (over: Partial<Lock> = {}): Lock => ({
   lockedAt: 1_700_000_000,
   decideBy: Math.floor(Date.now() / 1000) + 86_400,
   votes: [],
+  agreedHex: null,
+  agreedAt: null,
   state: { kind: "locked" },
   ...over,
 });

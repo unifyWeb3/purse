@@ -24,7 +24,7 @@ const text = (node: ReactNode) =>
     .replace(/\s+/g, " ");
 const count = (html: string, what: RegExp) => (html.match(what) ?? []).length;
 
-const lock: Lock = { id: 1n, sponsor: "G", name: "Spring", promisedCents: 50_000n, held: 1n, judges: [], needed: 2, lockedAt: 0, decideBy: 1, votes: [], state: { kind: "locked" } };
+const lock: Lock = { id: 1n, sponsor: "G", name: "Spring", promisedCents: 50_000n, held: 1n, judges: [], needed: 2, lockedAt: 0, decideBy: 1, votes: [], agreedHex: null, agreedAt: null, state: { kind: "locked" } };
 
 describe("the judge page", () => {
   const html = renderToStaticMarkup(<MemoryRouter><JudgeCodePage /></MemoryRouter>);
@@ -91,7 +91,7 @@ const action = (of: Lock) => <Action lock={of} winners={winners} run={null} mine
 
 describe("a lock the judges have signed", () => {
   const listHex = clasp.listHash(1n, winners);
-  const signed: Lock = { ...lock, votes: [0, 1].map((judge) => ({ judge, listHex, turn: 1, at: 0 })) };
+  const signed: Lock = { ...lock, agreedHex: listHex, agreedAt: 0, votes: [0, 1].map((judge) => ({ judge, listHex, turn: 1, at: 0 })) };
 
   it("offers an AI agent in a closed part below the two buttons", () => {
     const html = renderToStaticMarkup(<MemoryRouter>{action(signed)}</MemoryRouter>);

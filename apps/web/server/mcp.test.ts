@@ -22,14 +22,14 @@ const clasp = new ClaspClient();
 const signedList = clasp.listHash(7n, winners);
 /** Lock 7: $100.00, two of three judges needed, two have signed `winners`. */
 const lock7: Lock = {
-  id: 7n, sponsor: W, name: "Spring prizes", promisedCents: 10_000n, held: 10_000_000_000n, needed: 2, lockedAt: 1_798_500_000, decideBy: 1_799_000_000, state: { kind: "locked" },
+  agreedHex: signedList, agreedAt: 1_798_600_100, id: 7n, sponsor: W, name: "Spring prizes", promisedCents: 10_000n, held: 10_000_000_000n, needed: 2, lockedAt: 1_798_500_000, decideBy: 1_799_000_000, state: { kind: "locked" },
   judges: ["Ife", "Bayo", "Ngozi"].map((name, i) => ({ name, keyHex: `04${String(i).repeat(128)}` })),
   votes: [{ judge: 0, listHex: signedList, turn: 1, at: 1_798_600_000 }, { judge: 2, listHex: signedList, turn: 1, at: 1_798_600_100 }],
 };
 const lockWorld = (lock: Lock = lock7) => ({
   getLock: vi.fn(async (id: bigint) => (id === lock.id ? lock : null)),
   listHash: (id: bigint, w: NewEntry[]) => clasp.listHash(id, w),
-  ready: vi.fn(async (id: bigint, w: NewEntry[]) => { const listHex = clasp.listHash(id, w); return { listHex, signed: lock.votes.filter((v) => v.listHex === listHex).length, needed: lock.needed, cents: 10_000n, stroops: 9_000_000_000n, held: lock.held, freeAfter: 0 }; }),
+  ready: vi.fn(async (id: bigint, w: NewEntry[]) => { const listHex = clasp.listHash(id, w); return { listHex, signed: lock.votes.filter((v) => v.listHex === listHex).length, needed: lock.needed, agreed: lock.agreedHex === listHex, cents: 10_000n, stroops: 9_000_000_000n, held: lock.held, freeAfter: 0 }; }),
   openLock: vi.fn(async (_body: string) => new Response(JSON.stringify({ paid: true, runId: "1709", txHash: "ab".repeat(32) }))),
 });
 const world = (over: Partial<McpWorld> = {}): McpWorld => ({
@@ -200,6 +200,14 @@ describe("an agent that pays locked prizes", () => {
     const byNumber = await call("check_lock", { link: "7" });
     expect(byNumber.structuredContent).toMatchObject({ canPayNow: false, winnersInLink: null, signaturesOnThisList: null });
     expect(byNumber.content[0].text).toMatch(/ask for the link/);
+  });
+
+  // A judge of this entry, 29 December: one judge who signs something else later must not undo it.
+  it("pays an agreed list although one judge has changed their mind since", async () => {
+    const other = clasp.listHash(7n, [winners[1], winners[0]]);
+    const w = world(lockWorld({ ...lock7, votes: [lock7.votes[0], { ...lock7.votes[1], listHex: other, turn: 2 }] }));
+    expect((await call("check_lock", { link }, w)).structuredContent).toMatchObject({ canPayNow: true, signaturesOnThisList: 1, judgesAgreedOnThisList: true });
+    expect(await call("pay_lock", { link }, w)).toMatchObject({ isError: false, structuredContent: { paid: true } });
   });
 
   // DeepSeek's review, 29 December: it said "can be paid now" without asking about the price or the money.
