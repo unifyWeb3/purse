@@ -1,11 +1,12 @@
 import { Link, Route, Routes } from "react-router-dom";
-import { Layout } from "./components/Layout";
+import { AppShell, DocumentLayout, SiteLayout } from "./components/Layout";
 import { useTitle } from "./components/ui";
 import AddressPage from "./pages/Address";
 import CheckPage from "./pages/Check";
 import ClaimPage from "./pages/Claim";
 import DemoPage from "./pages/Demo";
 import FundPage from "./pages/Fund";
+import HomePage from "./pages/Home";
 import JudgeCodePage from "./pages/JudgeCode";
 import Landing from "./pages/Landing";
 import LockPage from "./pages/Lock";
@@ -38,25 +39,30 @@ function NotFound() {
 export default function App() {
   return (
     <Routes>
-      <Route element={<Layout />}>
+      <Route element={<SiteLayout />}>
         <Route path="/" element={<Landing />} />
+      </Route>
+      <Route element={<AppShell />}>
+        <Route path="/app" element={<HomePage />} />
         <Route path="/demo" element={<DemoPage />} />
         <Route path="/new" element={<NewRunPage />} />
-        <Route path="/judge" element={<JudgeCodePage />} />
-        <Route path="/lock/new" element={<LockNewPage />} />
-        <Route path="/address" element={<AddressPage />} />
-        <Route path="/r/:runId" element={<ReceiptPage />} />
         <Route path="/run/:runId/check" element={<CheckPage />} />
         <Route path="/run/:runId/pay" element={<PayPage />} />
         <Route path="/run/:runId/fund" element={<FundPage />} />
-        <Route path="/proof" element={<ProofPage />} />
         <Route path="/lock" element={<LockIntroPage />} />
+        <Route path="/lock/new" element={<LockNewPage />} />
         <Route path="/lock/:id" element={<LockPage />} />
+        <Route path="/judge" element={<JudgeCodePage />} />
         <Route path="/receive" element={<ReceivePage />} />
         <Route path="/rate" element={<RatePage />} />
+        <Route path="/address" element={<AddressPage />} />
+        <Route path="/proof" element={<ProofPage />} />
         <Route path="/reply/:runId/:entryIndex" element={<ReplyPage />} />
-        <Route path="/c/:runId/:entryIndex" element={<ClaimPage />} />
         <Route path="*" element={<NotFound />} />
+      </Route>
+      <Route element={<DocumentLayout />}>
+        <Route path="/r/:runId" element={<ReceiptPage />} />
+        <Route path="/c/:runId/:entryIndex" element={<ClaimPage />} />
       </Route>
     </Routes>
   );
