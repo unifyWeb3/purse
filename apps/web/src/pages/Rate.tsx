@@ -165,6 +165,7 @@ export function RateAnswer({ payment, record, market, cents: typed, to, onChoose
   const when = `${formatUtcDateTime(record?.at ?? payment.at)}, on ${payment.network === "public" ? "the main network" : "testnet"}`;
   if (!payment.successful) return <Notice tone="warn" title="This transaction failed">The network turned it down, so nobody received anything.</Notice>;
   if (purse && !record && received.length === 0) return <Notice tone="warn" title="Nobody was paid in this transaction">Purse was asked to pay and didn't. The reason is on {receipt}.</Notice>;
+  if (payment.unreadable && received.length === 0 && !record) return <Notice tone="warn" title="Purse can't read this kind of payment">The transaction claims a claimable balance, and Horizon doesn't say how much XLM that was.</Notice>;
   if (received.length === 0 && !record) return <Notice tone="warn" title="Nobody received XLM in this transaction">Purse can only check payments made in XLM.</Notice>;
 
   // A claimed prize, or a payment that went only into claim links: the record names the amount.

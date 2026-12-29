@@ -1,8 +1,9 @@
+import { Address, Keypair, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import { describe, expect, it } from "vitest";
 import type { Run } from "@purse/client";
 import { quoteStroops } from "./format";
 import { sealText } from "./seal";
-import { tamperedCopy, verifyReceipt } from "./verifyReceipt";
+import { hasRoomForClaims, tamperedCopy, verifyReceipt } from "./verifyReceipt";
 
 const oracles = { reflector: "R", redstone: "S", limits: { reflectorMaxAgeSec: 900, redstoneMaxAgeSec: 21_600, maxDivergenceBps: 200 } };
 type Checked = Pick<Run, "receipts" | "entries" | "totalUsdCents">;
@@ -44,8 +45,8 @@ describe("verifyReceipt", () => {
     const label = "the stored run has room for every waiting prize to be claimed";
     const at = (bytes: number) => verifyReceipt(run(), oracles, bytes).find((c) => c.label === label)?.ok;
     expect(at(19_200)).toBe(true); // 50 winners
-    expect(at(65_536 - 140)).toBe(true);
-    expect(at(65_536 - 139)).toBe(false);
+    expect(at(65_536 - 136)).toBe(true);
+    expect(at(65_536 - 135)).toBe(false);
     const claimed = run();
     claimed.entries[1].status = "claimed";
     expect(verifyReceipt(claimed, oracles, 65_536)).toHaveLength(10); // nothing left to claim
@@ -107,5 +108,24 @@ describe("verifyReceipt", () => {
 
   it("has nothing to check before a payment", () => {
     expect(verifyReceipt({ receipts: [], entries: [], totalUsdCents: 0n }, oracles)).toEqual([]);
+  });
+});
+
+describe("room for claims", () => {
+  // Measured from the contract's Entry as XDR: what a claim adds is the largest case, a G account.
+  const sym = (s: string) => xdr.ScVal.scvSymbol(s);
+  const entry = (status: string, claimedAt: bigint, claimTo: xdr.ScVal) =>
+    xdr.ScVal.scvMap(
+      Object.entries({ claim_to: claimTo, claimed_at: nativeToScVal(claimedAt, { type: "u64" }), status: xdr.ScVal.scvVec([sym(status)]) }).map(([k, val]) => new xdr.ScMapEntry({ key: sym(k), val })),
+    );
+  it("a claim adds 44 bytes at most", () => {
+    const grown = entry("Claimed", 1_798_318_900n, new Address(Keypair.random().publicKey()).toScVal()).toXDR().length - entry("Held", 0n, xdr.ScVal.scvVoid()).toXDR().length;
+    expect(grown).toBe(44);
+  });
+  it("counts 44 bytes for each waiting prize", () => {
+    const run = { entries: [{ status: "held" }, { status: "held" }] } as unknown as Pick<Run, "entries">;
+    // 92 header + 2 * 44 = 180.
+    expect(hasRoomForClaims(run, 65_536 - 180)).toBe(true);
+    expect(hasRoomForClaims(run, 65_536 - 179)).toBe(false);
   });
 });

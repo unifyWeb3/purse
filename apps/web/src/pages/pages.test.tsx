@@ -260,7 +260,7 @@ describe("the proof page", () => {
 
 describe("the rate page", () => {
   const market = { price: 11_000_000_000_000n, trades: 1_204, usd: 1n, from: 1_798_496_200, to: 1_798_496_860, url: "https://horizon.stellar.org/x", steps: [] };
-  const payment = { network: "public" as const, hash: "ab".repeat(32), at: 1_798_496_506, successful: true, received: [{ to: G, stroops: 2_594_978_907n }], purse: null };
+  const payment = { network: "public" as const, hash: "ab".repeat(32), at: 1_798_496_506, successful: true, received: [{ to: G, stroops: 2_594_978_907n }], transfers: [], purse: null };
   const answer = (over: object, cents: bigint | null, to = "", m: typeof market | null = market, record: Parameters<typeof RateAnswer>[0]["record"] = null) => text(<RateAnswer payment={{ ...payment, ...over }} record={record} market={m} cents={cents} to={to} onChoose={() => {}} />);
 
   it("says how much less arrived, and doesn't call it wrong", () => {

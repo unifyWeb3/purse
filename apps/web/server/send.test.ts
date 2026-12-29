@@ -70,8 +70,8 @@ describe("/api/send relayer proxy", () => {
     const sent = () => vi.fn(async () => "our-hash");
     const ours = { success: true, data: { hash: "our-hash", status: "confirmed" } };
 
-    it("sends the call itself after a 5xx, a dropped connection, or without a key", async () => {
-      const failures = [async () => new Response("", { status: 504 }), async () => { throw new TypeError("fetch failed"); }];
+    it("sends the call itself after a 5xx, 429 or 408, a dropped connection, or without a key", async () => {
+      const failures = [async () => new Response("", { status: 504 }), async () => new Response("", { status: 429 }), async () => new Response("", { status: 408 }), async () => { throw new TypeError("fetch failed"); }];
       for (const upstream of failures) {
         const submit = sent();
         const res = await handleSend(post(valid), env, { ...deps(upstream), submit });

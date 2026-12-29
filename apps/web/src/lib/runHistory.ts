@@ -57,8 +57,42 @@ export async function fetchRunHistory(run: HistoryRun, fetchImpl: Fetch = fetch)
 
   const txs: ChainRunTxs = { pays: [], refusalTxs: [], claims: {}, reclaims: {}, fixes: {} };
 
+  /** Every operation of one ledger, as many pages as we are willing to read. */
+  const ledgerOps = async (ledger: number) => {
+    const all: Operation[] = [];
+    let cursor = "";
+    for (let page = 0; page < MAX_PAGES; page++) {
+      const operations = await records(`/ledgers/${ledger}/operations?order=asc&limit=${PAGE}${cursor && `&cursor=${cursor}`}`);
+      all.push(...operations);
+      if (operations.length < PAGE) break;
+      cursor = operations[operations.length - 1].paging_token;
+    }
+    return all;
+  };
+
+  // Horizon has no operation list for a contract account, so a contract organizer is found by what
+  // the ledger holds at the recorded times. The call itself may sit inside another contract's `open`,
+  // so a payment is known by the exact amount that moved from the organizer to Purse.
+  if (run.organizer.startsWith("C")) {
+    const payTimes = new Map(run.receipts.map((r) => [r.rate.observedAt, r.paidStroops]));
+    const times = new Set([run.createdAt, ...payTimes.keys(), ...run.refusals.map((r) => r.observedAt)]);
+    for (const time of times) {
+      const ledger = await ledgerAt(time);
+      if (ledger === null) continue;
+      for (const op of await ledgerOps(ledger)) {
+        if (!op.transaction_successful || unix(op.created_at) !== time) continue;
+        const paid = payTimes.get(time);
+        const moved = paid !== undefined && op.asset_balance_changes?.some((c) => c.from === run.organizer && c.to === contract && toStroops(c.amount) === paid);
+        if (moved && !txs.pays.includes(op.transaction_hash)) txs.pays.push(op.transaction_hash);
+        const call = purseCall(op, contract);
+        if (time === run.createdAt && !txs.create && (call?.name === "create_run" || moved)) txs.create = op.transaction_hash;
+        if (call?.name === "pay_run" && call.runId === run.id && run.refusals.some((r) => r.observedAt === time)) txs.refusalTxs.push(op.transaction_hash);
+      }
+    }
+  }
+
   // The organizer signs everything except claims.
-  const first = await ledgerAt(run.createdAt);
+  const first = run.organizer.startsWith("C") ? null : await ledgerAt(run.createdAt);
   if (first !== null) {
     const payTimes = new Map(run.receipts.map((r) => [r.rate.observedAt, r.paidStroops]));
     const refusalTimes = new Set(run.refusals.map((r) => r.observedAt));

@@ -96,7 +96,7 @@ export async function handleSend(
   }
   if (!sponsored) return json(403, { success: false, error: "This relayer only sponsors Purse claims." });
 
-  /** The relayer's answer. A refusal (4xx) is an answer too; anything else that isn't one is thrown. */
+  /** The relayer's answer. A refusal (4xx, but not "too many" or "too slow") is an answer too; anything else that isn't one is thrown. */
   const relay = async (): Promise<Response> => {
     if (!apiKey) throw new Error("no relayer key");
     const upstream = await fetchImpl((env.CHANNELS_BASE_URL ?? "").trim() || DEFAULT_CHANNELS_URL, {
@@ -106,7 +106,8 @@ export async function handleSend(
       signal: AbortSignal.timeout(RELAYER_LIMIT_MS),
     });
     if (upstream.status >= 400) log(request, `relayer status ${upstream.status}, id ${upstreamId(upstream)}`);
-    if (upstream.status >= 500) throw new Error(`relayer status ${upstream.status}`);
+    // 429 and 408 say "not now", which is no answer about the claim itself.
+    if (upstream.status >= 500 || upstream.status === 429 || upstream.status === 408) throw new Error(`relayer status ${upstream.status}`);
     return new Response(await upstream.text(), {
       status: upstream.status,
       headers: { "content-type": upstream.headers.get("content-type") ?? "application/json", "cache-control": "no-store" },

@@ -1,6 +1,6 @@
 import { nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import { describe, expect, it } from "vitest";
-import type { Run } from "@purse/client";
+import { contractForRun, type Run } from "@purse/client";
 import fixture from "./fixtures/run4-history.json";
 import { fetchRunHistory, firstDestinations, purseCall } from "./runHistory";
 import { isComplete, mergeChainTxs, type RunTxs } from "./runTxs";
@@ -101,5 +101,44 @@ describe("who asked Purse for what", () => {
   it("leaves calls to other contracts alone", () => {
     expect(purseCall(op(address(account), xdr.ScVal.scvSymbol("execute"), address(account), xdr.ScVal.scvSymbol("claim"), xdr.ScVal.scvVec(claim)), purse)).toBeNull();
     expect(purseCall(op(address(account), xdr.ScVal.scvSymbol("claim"), ...claim), purse)).toBeNull();
+  });
+});
+
+describe("a run organized by a contract", () => {
+  // Horizon answers 400 for /accounts/C…/operations, so the ledgers at the recorded times are read instead.
+  const organizer = "CCT3WE3JGGHGUO6EVUPPVYXSK6BFKG62POMN47K5456QYUQY6JAMX5H3";
+  const contract = contractForRun(4n).contractId;
+  const T0 = 1_800_000_000;
+  const at = (ledger: number) => T0 - (1000 - ledger) * 5;
+  const address = (a: string) => nativeToScVal(a, { type: "address" });
+  const op = (hash: string, time: number, over: Record<string, unknown> = {}) => ({ type: "invoke_host_function", created_at: new Date(time * 1000).toISOString(), paging_token: hash, transaction_hash: hash, transaction_successful: true, ...over });
+  const moved = (amount: string) => [{ asset_type: "native", from: organizer, to: contract, amount }];
+  const payRun = [address(contract), xdr.ScVal.scvSymbol("pay_run"), nativeToScVal(4n, { type: "u64" })].map((a) => ({ value: a.toXDR("base64") }));
+  // The top-level call is another contract's `open`, which calls create_run and pay_run inside.
+  const open = [address("CD2ZDSQBMWYHIEFWEOZEMHX4MNHLJE3QTMRCBXQE5Q3PWKPGK72OZ73W"), xdr.ScVal.scvSymbol("open")].map((a) => ({ value: a.toXDR("base64") }));
+  const ledgers: Record<number, unknown[]> = {
+    990: [op("decoy", at(990), { parameters: open, asset_balance_changes: moved("0.0000501") }), op("open-tx", at(990), { parameters: open, asset_balance_changes: moved("0.0000500") })],
+    995: [op("pay-2", at(995), { parameters: open, asset_balance_changes: moved("0.0000700") }), op("failed", at(995), { transaction_successful: false, asset_balance_changes: moved("0.0000700") })],
+    997: [op("refused", at(997), { parameters: payRun })],
+  };
+  const world = (async (url: string) => {
+    const path = url.replace(/^https:\/\/[^/]+/, "");
+    if (path.startsWith("/ledgers?")) return Response.json({ _embedded: { records: [{ sequence: 1000, closed_at: new Date(T0 * 1000).toISOString() }] } });
+    const ledger = /^\/ledgers\/(\d+)(\/operations)?/.exec(path);
+    if (!ledger) return new Response("{}", { status: 400 });
+    const n = Number(ledger[1]);
+    return Response.json(ledger[2] ? { _embedded: { records: ledgers[n] ?? [] } } : { closed_at: new Date(at(n) * 1000).toISOString() });
+  }) as unknown as typeof fetch;
+  const contractRun = {
+    id: 4n,
+    organizer,
+    createdAt: at(990),
+    entries: [],
+    receipts: [{ rate: { observedAt: at(990) }, paidStroops: 500n }, { rate: { observedAt: at(995) }, paidStroops: 700n }],
+    refusals: [{ observedAt: at(997) }],
+  } as unknown as Run;
+
+  it("finds the create, the payments by their exact amounts and the refusal by the call that touched the run", async () => {
+    expect(await fetchRunHistory(contractRun, world)).toMatchObject({ create: "open-tx", pays: ["open-tx", "pay-2"], refusalTxs: ["refused"] });
   });
 });

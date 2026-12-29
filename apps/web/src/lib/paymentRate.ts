@@ -1,8 +1,10 @@
 import { purseContracts, retryRead, type Run } from "@purse/client";
+import { encodeMuxedAddress } from "@purse/client/encoding";
 import { deployment } from "../deployment";
 import { looksLikeSecret } from "./addressVerdict";
 import { quoteStroops } from "./format";
 import { MAINNET_HORIZON } from "./market";
+import { muxedString } from "./address";
 import { purseCall, toStroops, type Operation } from "./runHistory";
 
 /** Works out which rate a payment used. Any XLM payment on Stellar will do: Purse didn't have to make it. */
@@ -22,6 +24,13 @@ export interface Received {
   stroops: bigint;
 }
 
+/** XLM that moved from one account to another. A muxed receiver is written as its M address, so two IDs on one account stay apart. */
+export interface Transfer {
+  from: string;
+  to: string;
+  stroops: bigint;
+}
+
 export interface FoundPayment {
   network: Network;
   hash: string;
@@ -30,6 +39,10 @@ export interface FoundPayment {
   successful: boolean;
   /** XLM that reached somebody, one line per account. */
   received: Received[];
+  /** The same XLM with who sent it, for telling a real Purse payout from a transaction that only looks like one. */
+  transfers: Transfer[];
+  /** True when the transaction claimed a claimable balance: Horizon doesn't say how much, so we can't tell who got what. */
+  unreadable?: boolean;
   /** Set when Purse made this payment. `claimed`: which prize, whose amount was fixed earlier, when the run was paid. */
   purse: { runId: bigint; claimed: number | null } | null;
 }
@@ -41,21 +54,39 @@ interface Op extends Operation {
   account?: string;
   starting_balance?: string;
   asset?: string;
-  claimants?: Array<{ destination: string }>;
+  from?: string;
+  source_account?: string;
+  funder?: string;
+  to_muxed_id?: string;
+}
+
+const toMuxed = (base: string | undefined, id: string | undefined) => {
+  if (!base || !id) return base;
+  try {
+    return encodeMuxedAddress(base, BigInt(id));
+  } catch {
+    return base;
+  }
+};
+
+/** Every XLM move in a transaction's operations. An account paying itself is no payment. */
+export function xlmTransfers(operations: Op[]): Transfer[] {
+  const out: Transfer[] = [];
+  const add = (from: string | undefined, to: string | undefined, amount: string | undefined) => {
+    if (from && to && amount && from !== to) out.push({ from, to, stroops: toStroops(amount) });
+  };
+  for (const op of operations) {
+    if (op.type === "create_account") add(op.funder, op.account, op.starting_balance);
+    else if ((op.type === "payment" || op.type.startsWith("path_payment")) && op.asset_type === "native") add(op.from ?? op.source_account, toMuxed(op.to, op.to_muxed_id), op.amount);
+    else if (op.type === "invoke_host_function") for (const c of op.asset_balance_changes ?? []) if (c.asset_type === "native") add(c.from, toMuxed(c.to, c.destination_muxed_id), c.amount);
+  }
+  return out;
 }
 
 /** Everyone who got XLM, added up per account. Money on its way into a Purse contract is counted when it comes out. */
 export function xlmReceived(operations: Op[]): Received[] {
   const sums = new Map<string, bigint>();
-  const add = (to: string | undefined, amount: string | undefined) => {
-    if (to && amount && !purseContracts.some((c) => c.contractId === to)) sums.set(to, (sums.get(to) ?? 0n) + toStroops(amount));
-  };
-  for (const op of operations) {
-    if (op.type === "create_account") add(op.account, op.starting_balance);
-    else if (op.type === "create_claimable_balance" && op.asset === "native") add(op.claimants?.[0]?.destination, op.amount);
-    else if ((op.type === "payment" || op.type.startsWith("path_payment")) && op.asset_type === "native") add(op.to, op.amount);
-    else if (op.type === "invoke_host_function") for (const c of op.asset_balance_changes ?? []) if (c.asset_type === "native") add(c.to, c.amount);
-  }
+  for (const t of xlmTransfers(operations)) if (!purseContracts.some((c) => c.contractId === t.to)) sums.set(t.to, (sums.get(t.to) ?? 0n) + t.stroops);
   return [...sums].filter(([, stroops]) => stroops > 0n).map(([to, stroops]) => ({ to, stroops }));
 }
 
@@ -72,16 +103,24 @@ export interface PurseRecord {
 }
 
 /** Null when the run doesn't hold what the transaction says: a refused payment, or one that only looks like Purse's. */
-export function purseRecord(run: Pick<Run, "entries" | "receipts">, payment: Pick<FoundPayment, "at" | "purse" | "received">): PurseRecord | null {
+export function purseRecord(run: Pick<Run, "entries" | "receipts">, payment: Pick<FoundPayment, "at" | "purse" | "transfers">): PurseRecord | null {
   const claimed = payment.purse?.claimed ?? null;
   const round = run.receipts.find((r) => (claimed === null ? r.rate.observedAt === payment.at : r.payouts.some((p) => p.entryIndex === claimed)));
   if (!round) return null;
   const prize = round.payouts.find((p) => p.entryIndex === claimed);
-  if (claimed !== null && !payment.received.some((r) => r.stroops === prize?.stroops)) return null;
+  // Anyone can write a transaction that calls Purse's functions. Only XLM that left the contract proves it was paid.
+  const fromContract = (to: string, stroops?: bigint) => payment.transfers.some((t) => purseContracts.some((c) => c.contractId === t.from) && t.to === to && (stroops === undefined || t.stroops === stroops));
+  if (claimed !== null) {
+    const entry = run.entries.find((e) => e.index === claimed);
+    if (!prize || entry?.status !== "claimed" || !entry.claimTo || !fromContract(entry.claimTo, prize.stroops)) return null;
+  }
   const accounts = new Map<string, bigint>();
   for (const p of round.payouts) {
     const d = run.entries.find((e) => e.index === p.entryIndex)?.destination;
-    if (d && d.kind !== "claim") accounts.set(d.address, (accounts.get(d.address) ?? 0n) + p.usdCents);
+    if (!d || d.kind === "claim") continue;
+    const to = d.kind === "muxed" ? (muxedString(d) ?? d.address) : d.address;
+    if (claimed === null && !fromContract(to)) continue;
+    accounts.set(to, (accounts.get(to) ?? 0n) + p.usdCents);
   }
   return { at: round.rate.observedAt, price: round.rate.medianPrice, whole: prize ? { cents: prize.usdCents, stroops: prize.stroops } : { cents: round.paidUsdCents, stroops: round.paidStroops }, accounts };
 }
@@ -101,8 +140,9 @@ export async function findPayment(hash: string, fetchImpl: typeof fetch = fetch,
     const ops = tx && (await get<{ _embedded: { records: Op[] } }>(`${url}/operations?limit=200`))?._embedded.records;
     if (!tx || !ops) return null;
     const call = ops.flatMap((op) => purseContracts.flatMap((c) => purseCall(op, c.contractId) ?? []))[0];
+    const unreadable = ops.some((op) => op.type === "claim_claimable_balance");
     const purse = network === "testnet" && call?.runId !== undefined && (call.name === "pay_run" || call.name === "claim") ? { runId: call.runId, claimed: call.name === "claim" ? (call.entryIndex ?? null) : null } : null;
-    return { network, hash, at: Math.floor(Date.parse(tx.created_at) / 1000), successful: tx.successful, received: tx.successful ? xlmReceived(ops) : [], purse };
+    return { network, hash, at: Math.floor(Date.parse(tx.created_at) / 1000), successful: tx.successful, received: tx.successful ? xlmReceived(ops) : [], transfers: tx.successful ? xlmTransfers(ops) : [], unreadable, purse };
   };
   const looks = await Promise.allSettled([look("public", MAINNET_HORIZON), look("testnet", deployment.horizonUrl)]);
   for (const l of looks) if (l.status === "fulfilled" && l.value) return l.value;

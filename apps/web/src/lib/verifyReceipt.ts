@@ -14,10 +14,14 @@ export interface Usual {
   limits: { reflectorMaxAgeSec: number; redstoneMaxAgeSec: number; maxDivergenceBps: number };
 }
 
-/** A ledger entry's hard limit, what one claim adds to a run, and a little for the entry's own header. */
+/**
+ * A ledger entry's hard limit, what one claim adds to a run, and the entry's own header. Measured with the SDK:
+ * a claim turns Held into Claimed (+4), None into the claimer's address (+40 for a G account) and sets
+ * claimed_at (same size), so 44 at most. The header is 92. The stored size already holds it; counting it again is a margin.
+ */
 const MAX_ENTRY_BYTES = 65_536;
-const CLAIM_BYTES = 40;
-const HEADER_BYTES = 100;
+const CLAIM_BYTES = 44;
+const HEADER_BYTES = 92;
 
 /**
  * Can every held prize still be claimed? A run is one ledger entry, and the contract doesn't limit
