@@ -202,6 +202,18 @@ describe("an agent that pays locked prizes", () => {
     expect(byNumber.content[0].text).toMatch(/ask for the link/);
   });
 
+  // DeepSeek's review, 29 December: it said "can be paid now" without asking about the price or the money.
+  it("doesn't promise a payment the contract would refuse", async () => {
+    const poor = await call("check_lock", { link }, world(lockWorld({ ...lock7, held: 1n })));
+    expect(poor).toMatchObject({ structuredContent: { canPayNow: false, signaturesOnThisList: 2 } });
+    expect(poor.content[0].text).toMatch(/price of XLM fell/);
+    const noPrice = lockWorld();
+    const w = world({ ...noPrice, ready: async (id, list) => ({ ...(await noPrice.ready(id, list)), stroops: 0n }) });
+    expect((await call("check_lock", { link }, w)).structuredContent).toMatchObject({ canPayNow: false });
+    expect((await call("pay_lock", { link }, w)).content[0].text).toMatch(/Nothing was sent\. The contract trusts no price/);
+    nothingSent(w);
+  });
+
   it("pays exactly the list in the link, once", async () => {
     const w = world();
     const r = await call("pay_lock", { link }, w);
@@ -235,6 +247,21 @@ describe("an agent that pays locked prizes", () => {
     expect(await says(`${SITE}${lockPath(7n, [winners[0]])}`)).toMatch(/adds up to \$70\.00, and the lock pays \$100\.00 or nothing/);
     expect(await says(link, world(lockWorld({ ...lock7, state: { kind: "returned" } })))).toMatch(/went back to its sponsor/);
     expect(await says(link, world(lockWorld({ ...lock7, held: 1n })))).toMatch(/price of XLM fell/);
+  });
+
+  it("doesn't start paying after it has said that nothing was sent", async () => {
+    vi.useFakeTimers();
+    try {
+      const slow = lockWorld();
+      const w = world({ ...slow, ready: async (id, list) => { await new Promise((r) => setTimeout(r, 60_000)); return slow.ready(id, list); } });
+      const answer = call("pay_lock", { link }, w);
+      await vi.advanceTimersByTimeAsync(56_000);
+      expect((await answer).content[0].text).toMatch(/nothing was sent/);
+      await vi.advanceTimersByTimeAsync(10_000);
+      nothingSent(w);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("never calls a payment failed when its answer is lost", async () => {

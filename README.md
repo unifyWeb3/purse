@@ -5,7 +5,7 @@
 # Purse
 
 [![MIT](https://img.shields.io/badge/license-MIT-black)](LICENSE)
-![tests](https://img.shields.io/badge/tests-665%20passing-1a6f38)
+![tests](https://img.shields.io/badge/tests-683%20passing-1a6f38)
 [![CI](https://github.com/unifyWeb3/purse/actions/workflows/ci.yml/badge.svg)](https://github.com/unifyWeb3/purse/actions/workflows/ci.yml)
 ![network](https://img.shields.io/badge/network-Stellar%20testnet-e8b93c)
 [![live](https://img.shields.io/badge/live-purse--lime.vercel.app-10231d)](https://purse-lime.vercel.app)
@@ -214,7 +214,7 @@ The paying contract is [`CD2ZDSQBMWYHIEFWEOZEMHX4MNHLJE3QTMRCBXQE5Q3PWKPGK72OZ73
 | What | Transaction | What it shows |
 | --- | --- | --- |
 | Deploy | [`26cfe9ca…`](https://stellar.expert/explorer/testnet/tx/26cfe9ca57196c3bd38acc0e2860b7e937fd1f8ca47d904faf8527a31196ec3c) | Limits of 15 minutes, 6 hours and 2% |
-| [Lock 6](https://purse-lime.vercel.app/lock/6) | [`50b96823…`](https://stellar.expert/explorer/testnet/tx/50b96823885de2cae0196fa57b354a172a0049c5fd7c43032215db286ad66807) [`2674840f…`](https://stellar.expert/explorer/testnet/tx/2674840f6532933b861fd4e8c0509c07889dd0f53c09d661c6e99d4ba78f540e) [`882818c5…`](https://stellar.expert/explorer/testnet/tx/882818c5bcf7de61755d204653193c8dbe0a3c36d20e515b8ee3fde61b67180f) | $100.00 is locked, then two of three judges sign the same winners |
+| [Lock 6](https://purse-lime.vercel.app/lock/6) | [`50b96823…`](https://stellar.expert/explorer/testnet/tx/50b96823885de2cae0196fa57b354a172a0049c5fd7c43032215db286ad66807) [`2674840f…`](https://stellar.expert/explorer/testnet/tx/2674840f6532933b861fd4e8c0509c07889dd0f53c09d661c6e99d4ba78f540e) [`882818c5…`](https://stellar.expert/explorer/testnet/tx/882818c5bcf7de61755d204653193c8dbe0a3c36d20e515b8ee3fde61b67180f) | $30.00 is locked, then two of three judges sign the same winners |
 | | [`77dd61f6…`](https://stellar.expert/explorer/testnet/tx/77dd61f69eaa7c03f53c8cfc1e93e7eb035a8aefd648a6689275ad7715ae3f48) [`81527c80…`](https://stellar.expert/explorer/testnet/tx/81527c80f4f2986eb2029e43b42fcbf6485f445e1a01e07fceddfc97b4b963bf) | The lock opens and pays them as [run 1709](https://purse-lime.vercel.app/r/1709), and what wasn't needed goes back to the sponsor |
 | Run 1001 | [`43c706bb…`](https://stellar.expert/explorer/testnet/tx/43c706bbac4535f4e56bd69dbb58219bd3297f37217f42e98040d22eb304972d) [`eced572a…`](https://stellar.expert/explorer/testnet/tx/eced572a081553b6103aca314d5f3cc6a83bb5e362cf4da2868bf2aa3b6d8a4a) | Saved, then $70.00 paid to two winners and $30.00 held for a third; the muxed payment carries its ID |
 | | [`9ecabb98…`](https://stellar.expert/explorer/testnet/tx/9ecabb985200a35566edc920438b07c665b5415f44c0ccedd5c0b5340cdc1363) [`49ca889e…`](https://stellar.expert/explorer/testnet/tx/49ca889ea7cca587e51e0eed29c14f799b789757d870af11dea14199a00a4e89) | The blocked address is fixed, then paid in a second payment that reads both prices again |
