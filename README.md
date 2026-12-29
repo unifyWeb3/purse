@@ -47,7 +47,7 @@ them on the chain. Then press **Count and pay**. In a terminal: `npm run jury-de
 
 **Then the payout, in two.**
 
-1. Open [the app](https://purse-lime.vercel.app/app) and press **Try the demo**: four winners, $120.00, saved on testnet while you read.
+1. Open [the demo](https://purse-lime.vercel.app/demo): four winners, $120.00, saved on testnet while you read.
 2. **Check.** One winner gave an exchange deposit address, so they are blocked before any money moves.
 3. **Pay.** One transaction reads both prices, converts at the midpoint and pays.
 4. **Claim as Lagos student.** Now you are the winner: a passkey opens an account and the prize arrives.

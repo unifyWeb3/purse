@@ -46,14 +46,14 @@ function FirstVisit() {
   return (
     <div className="home-tiles">
       <section className="panel home-tile" aria-labelledby="judge-h">
-        <h2 id="judge-h">Be a judge</h2>
-        <p>Score three projects in secret for $100.00 of test prizes. It takes about a minute. No wallet.</p>
-        <Link to="/lock" className="btn primary">Be a judge</Link>
+        <h2 id="judge-h">Judge a practice contest</h2>
+        <p>Give three made-up projects a score. It is sealed on your device, a contract adds it to two others without opening any, and pays the winners in test money. About a minute, no wallet.</p>
+        <Link to="/lock" className="btn primary">Take a seat</Link>
       </section>
       <section className="panel home-tile" aria-labelledby="demo-h">
-        <h2 id="demo-h">Try the demo</h2>
+        <h2 id="demo-h">Pay a list of winners</h2>
         <p>Pay $100.00 to three winners from our demo wallet. A fourth has an exchange address and isn't paid. No wallet.</p>
-        <Link to="/demo" className="btn">Try the demo</Link>
+        <Link to="/demo" className="btn">Start the demo</Link>
       </section>
     </div>
   );
@@ -113,7 +113,7 @@ function Prizes({ runIds, got, again, locks }: { runIds: string[]; got: Record<s
     <section className="panel home-prizes" aria-labelledby="prizes-h">
       <div className="panel-head">
         <h2 id="prizes-h">Your prizes</h2>
-        <p className="muted small">{runIds.length > 0 ? "From the runs saved in this browser." : locks ? "Nothing paid from a list yet. Your locks are below." : "No runs are saved in this browser yet."}</p>
+        <p className="muted small">{runIds.length > 0 ? "From the runs saved in this browser." : locks ? <>Nothing paid from a list yet. <Link to="/demo">Try it with our demo wallet</Link>.</> : "No runs are saved in this browser yet."}</p>
       </div>
       <div className="panel-body stack-lg">
         {runIds.length > 0 ? (

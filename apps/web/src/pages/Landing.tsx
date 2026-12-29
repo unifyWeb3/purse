@@ -128,7 +128,7 @@ function SealedExample({ lockId }: { lockId: number | undefined }) {
   return (
     <figure>
       {[0, 1, 2].filter((e) => sealOf(sheet, e)).map((e) => <SealedInk key={e} hex={sealOf(sheet, e)} label={`Sealed score ${e + 1}`} />)}
-      <figcaption className="small muted">One judge's sheet, lock {lockId}</figcaption>
+      <figcaption className="small muted">One judge's three sealed scores</figcaption>
     </figure>
   );
 }
