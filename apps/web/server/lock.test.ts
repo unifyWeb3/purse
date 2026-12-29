@@ -1,8 +1,9 @@
 import { createPublicKey, verify as ecdsaVerify, createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Keypair } from "@stellar/stellar-sdk";
-import type { Lock } from "@purse/client/clasp";
-import { LOCK_DEMO_NAME } from "../src/lib/lockDemo";
+import { ballotKeys, newBallotSecret, sheetLength } from "@purse/client/ballot";
+import type { Ballot, Lock } from "@purse/client/clasp";
+import { JURY_DEMO_NAME, LOCK_DEMO_NAME } from "../src/lib/lockDemo";
 import { listToText } from "../src/lib/lockList";
 import { demoJudge, handleLock, LOCK_RATE_LIMIT, type LockOps } from "./lock";
 import { createRateLimiter } from "./rateLimit";
@@ -33,6 +34,16 @@ const aLock = (over: Partial<Lock> = {}): Lock => ({
   ...over,
 });
 
+const aBallot = (over: Partial<Ballot> = {}): Ballot => ({
+  entries: WINNERS.map(({ label, destination }) => ({ label, destination })),
+  prizes: [6_000n, 4_000n],
+  top: 10,
+  keysHex: ["11", "22", "33"].map((x) => x.repeat(8 * 64)),
+  cast: [false, false, false],
+  covered: [false, false, false],
+  ...over,
+});
+
 /** Fake ops that record every call, so a test can say what must never have been sent. */
 function fakeOps(lock: Lock | null = aLock(), over: Partial<LockOps> = {}) {
   const ops = {
@@ -44,6 +55,12 @@ function fakeOps(lock: Lock | null = aLock(), over: Partial<LockOps> = {}) {
     open: vi.fn(async () => ({ paid: true, runId: 77n, txHash: "h-open" })),
     giveBack: vi.fn(async () => ({ stroops: 123n, txHash: "h-back" })),
     hasFunds: vi.fn(async () => true),
+    getBallot: vi.fn(async (): Promise<Ballot | null> => aBallot()),
+    startSealed: vi.fn(async () => ({ id: 109n, txHash: "h-start" })),
+    castDemo: vi.fn(async () => ({ txHash: "h-demo" })),
+    cast: vi.fn(async () => ({ txHash: "h-cast" })),
+    cover: vi.fn(async () => ({ txHash: "h-cover" })),
+    count: vi.fn(async () => ({ paid: true, runId: 88n, txHash: "h-count" })),
     ...over,
   };
   return ops satisfies LockOps;
@@ -324,5 +341,66 @@ describe("the demo judges", () => {
     const signed = Buffer.concat([authenticatorData, createHash("sha256").update(clientData).digest()]);
     expect(ecdsaVerify("sha256", signed, { key, dsaEncoding: "ieee-p1363" }, signature)).toBe(false);
     expect(JSON.parse(judge.approve(Uint8Array.from(challenge).reverse()).clientData.toString()).challenge).not.toBe(JSON.parse(clientData.toString()).challenge);
+  });
+});
+
+describe("/api/lock for a judging in secret", () => {
+  const demo = () => aLock({ name: JURY_DEMO_NAME });
+  const assertion = { authenticatorData: b64(37), clientData: b64(100), signature: b64(64) };
+  const sheet = b64(sheetLength(2, 10));
+
+  it("starts a demo only for keys somebody has proven, with their passkey", async () => {
+    const good = ballotKeys(newBallotSecret(), KEY, 8);
+    const ops = fakeOps();
+    const res = await call({ action: "start_sealed", key: KEY, keys: good.keysHex, proof: good.proofHex }, ops);
+    expect(await res.json()).toEqual({ id: "109", txHash: "h-start" });
+    const other = ballotKeys(newBallotSecret(), KEY, 8);
+    for (const [key, keys, proof] of [[KEY, good.keysHex, other.proofHex], [`04${"cd".repeat(64)}`, good.keysHex, good.proofHex], [KEY, good.keysHex.slice(128), good.proofHex], [KEY, "", ""], ["04", good.keysHex, good.proofHex]])
+      expect(await errorOf(await call({ action: "start_sealed", key, keys, proof }, ops))).toBe("bad_key");
+    expect(ops.startSealed).toHaveBeenCalledTimes(1);
+  });
+
+  it("delivers a judge's sheet for any lock, whole and once", async () => {
+    const ops = fakeOps();
+    expect((await call({ action: "cast", id: "5", judge: 1, sheet, assertion }, ops)).status).toBe(200);
+    expect(ops.cast).toHaveBeenCalledWith(expect.objectContaining({ id: 5n, judge: 1 }));
+    for (const bad of [{ judge: 3 }, { judge: -1 }, { sheet: b64(sheetLength(2, 10) - 1) }, { sheet: b64(sheetLength(3, 10)) }, { assertion: {} }, { sheet: 7 }])
+      expect(await errorOf(await call({ action: "cast", id: "5", judge: 1, sheet, assertion, ...bad }, ops))).toBe("bad_request");
+    const again = fakeOps(aLock(), { getBallot: async () => aBallot({ cast: [false, true, false] }) });
+    expect(await errorOf(await call({ action: "cast", id: "5", judge: 1, sheet, assertion }, again))).toBe("already_scored");
+    expect(ops.cast).toHaveBeenCalledTimes(1);
+    expect(again.cast).not.toHaveBeenCalled();
+  });
+
+  it("plays its own two judges in its own demo locks, and nobody else anywhere", async () => {
+    const ops = fakeOps(demo());
+    expect((await call({ action: "cast_demo", id: "5", judge: 0 }, ops)).status).toBe(200);
+    expect(await errorOf(await call({ action: "cast_demo", id: "5", judge: 2 }, ops))).toBe("not_a_demo_lock");
+    const theirs = fakeOps(aLock({ name: JURY_DEMO_NAME, sponsor: Keypair.random().publicKey() }));
+    const named = fakeOps(aLock());
+    for (const o of [theirs, named]) {
+      expect(await errorOf(await call({ action: "cast_demo", id: "5", judge: 0 }, o))).toBe("not_a_demo_lock");
+      expect(o.castDemo).not.toHaveBeenCalled();
+    }
+  });
+
+  it("counts and covers for whoever asks, because the contract decides", async () => {
+    const ops = fakeOps();
+    expect(await (await call({ action: "count", id: "5" }, ops)).json()).toEqual({ paid: true, runId: "88", txHash: "h-count" });
+    expect((await call({ action: "cover", id: "5", judge: 0, cover: b64(448) }, ops)).status).toBe(200);
+    expect(await errorOf(await call({ action: "cover", id: "5", judge: 0, cover: b64(447) }, ops))).toBe("bad_request");
+    const plain = fakeOps(aLock(), { getBallot: async () => null });
+    expect(await errorOf(await call({ action: "count", id: "5" }, plain))).toBe("bad_request");
+    const early = fakeOps(aLock(), { count: async () => { throw new Error("HostError: not every judge has scored"); } });
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect(await errorOf(await call({ action: "count", id: "5" }, early))).toBe("contract_refused");
+  });
+
+  it("takes a large body for a sheet and for nothing else", async () => {
+    const filler = "x".repeat(30_000);
+    const ops = fakeOps();
+    expect(await errorOf(await call({ action: "sign", id: "5", filler }, ops))).toBe("too_large");
+    expect(await errorOf(await call({ action: "cast", id: "5", filler }, ops))).toBe("bad_request");
+    expect(await errorOf(await call({ action: "cast", id: "5", filler: filler.repeat(3) }, ops))).toBe("too_large");
   });
 });

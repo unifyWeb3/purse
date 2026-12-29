@@ -1,4 +1,5 @@
 import type { Assertion } from "@purse/client/clasp";
+import type { BallotKeys } from "@purse/client/ballot";
 import type { NewEntry } from "@purse/client";
 import { toBase64Url } from "./base64url";
 import { listToText } from "./lockList";
@@ -18,6 +19,7 @@ const SAY: Record<string, string> = {
   demo_unavailable: "The demo isn't available right now.",
   contract_refused: "The contract refused it. Nothing was sent.",
   not_locked: "This lock isn't waiting any more. Reload the page.",
+  already_scored: "This judge has already scored.",
   already_signed: "That judge has already signed.",
   still_locked: "The money is still locked for the judges.",
   nothing_left: "There is nothing left in this lock.",
@@ -43,9 +45,18 @@ const b64 = toBase64Url;
 export const startLockDemo = async (keyHex: string) => String((await post({ action: "start", key: keyHex })).id);
 export const askDemoJudge = (id: bigint) => post({ action: "cosign", id: id.toString() });
 export const deliverSignature = (id: bigint, judge: number, listHex: string, turn: number, a: Assertion) =>
-  post({ action: "sign", id: id.toString(), judge, list: listHex, turn, assertion: { authenticatorData: b64(a.authenticatorData), clientData: b64(a.clientData), signature: b64(a.signature) } });
+  post({ action: "sign", id: id.toString(), judge, list: listHex, turn, assertion: approval(a) });
 export const openLock = async (id: bigint, winners: NewEntry[]) => {
   const r = await post({ action: "open", id: id.toString(), winners: listToText(winners) });
+  return { paid: r.paid === true, runId: String(r.runId), txHash: String(r.txHash) };
+};
+const approval = (a: Assertion) => ({ authenticatorData: b64(a.authenticatorData), clientData: b64(a.clientData), signature: b64(a.signature) });
+export const startJuryDemo = async (keyHex: string, b: BallotKeys) => String((await post({ action: "start_sealed", key: keyHex, keys: b.keysHex, proof: b.proofHex })).id);
+export const askDemoJudgeToScore = (id: bigint, judge: number) => post({ action: "cast_demo", id: id.toString(), judge });
+export const deliverSheet = (id: bigint, judge: number, sheet: Uint8Array, a: Assertion) => post({ action: "cast", id: id.toString(), judge, sheet: b64(sheet), assertion: approval(a) });
+export const deliverCover = (id: bigint, judge: number, cover: Uint8Array) => post({ action: "cover", id: id.toString(), judge, cover: b64(cover) });
+export const countSheets = async (id: bigint) => {
+  const r = await post({ action: "count", id: id.toString() });
   return { paid: r.paid === true, runId: String(r.runId), txHash: String(r.txHash) };
 };
 export const returnRest = (id: bigint) => post({ action: "back", id: id.toString() });
