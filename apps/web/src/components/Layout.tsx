@@ -36,10 +36,11 @@ export function Layout() {
   // The pages of a payout (/run/...) belong to "Pay winners".
   const links: { to: string; text: string; current: boolean; /** How it leaves a narrow screen; the footer has it then. */ narrow?: string }[] = [
     { to: "/new", text: "Pay winners", current: pathname === "/new" || pathname.startsWith("/run/") },
+    { to: "/lock", text: "Lock prizes", current: pathname === "/judge" || pathname === "/lock" || pathname.startsWith("/lock/") },
     { to: "/receive", text: "Receive", current: pathname === "/receive" },
     { to: "/rate", text: "Check a rate", current: pathname === "/rate" },
     { to: "/address", text: "Address check", current: pathname === "/address", narrow: "nav-wide" },
-    { to: "/proof", text: "Proof", current: pathname === "/proof", narrow: "nav-proof" },
+    { to: "/proof", text: "Proof", current: pathname === "/proof", narrow: "nav-wide" },
     ...(example ? [{ to: example, text: "Example receipt", current: pathname === example, narrow: "nav-wide" }] : []),
   ];
   return (

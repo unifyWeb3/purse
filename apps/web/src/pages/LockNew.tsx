@@ -1,0 +1,269 @@
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { ClaspClient } from "@purse/client/clasp";
+import { BackLink, Notice, Settle, useTitle } from "../components/ui";
+import { GetTestXlm } from "../components/GetTestXlm";
+import { NotLive } from "../components/Layout";
+import { isDeploymentReady } from "../deployment";
+import { useRate } from "../hooks/data";
+import { useWallet } from "../hooks/useWallet";
+import { useWalletFunds } from "../hooks/useWalletFunds";
+import { formatUsdCents, formatUtcDeadline, formatXlmRounded, parseUsdToCents, pluralize } from "../lib/format";
+import type { JudgeIdentity } from "../lib/judgeCode";
+import {
+  DEFAULT_DAYS, LONGEST_DAYS, MAX_EVENT_NAME_BYTES, MAX_JUDGES, decideByFor, eventNameProblem, forgetLock, lockBlocker, lockProblem, lockStroops, neededSignatures, parseDays, pendingLock, readJudgeLines, rememberLock,
+  type JudgeLineProblem,
+} from "../lib/lockForm";
+import type { SignedTx } from "../lib/pending";
+import { settle } from "../lib/settle";
+import { createWalletSigner } from "../lib/wallet";
+
+/** A key told apart by its first bytes, so two judges with the same name can't be mixed up. */
+const keyMark = (judge: JudgeIdentity) => judge.keyHex.slice(2, 10);
+
+export default function LockNewPage() {
+  useTitle("Lock prizes before the judging");
+  const navigate = useNavigate();
+  const wallet = useWallet();
+  const rate = useRate();
+  const { funds, refresh: refreshFunds } = useWalletFunds(wallet.address);
+
+  const [name, setName] = useState("");
+  const [usd, setUsd] = useState("");
+  const [judges, setJudges] = useState<JudgeIdentity[]>([]);
+  const [pasted, setPasted] = useState("");
+  const [lineProblems, setLineProblems] = useState<JudgeLineProblem[]>([]);
+  const [added, setAdded] = useState<string | null>(null);
+  const [choice, setChoice] = useState<number | null>(null);
+  const [daysText, setDaysText] = useState(String(DEFAULT_DAYS));
+  const [showAll, setShowAll] = useState(false);
+  const [working, setWorking] = useState(false);
+  const [signed, setSigned] = useState(false);
+  // A lock the wallet signed and nobody has said how it ended. It may still go through.
+  const [unknown, setUnknown] = useState(false);
+  const [problem, setProblem] = useState<{ message: string; topUp?: boolean } | null>(null);
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => { gone.current = true; };
+  }, []);
+
+  const nameProblem = eventNameProblem(name);
+  const amount = parseUsdToCents(usd);
+  const days = parseDays(daysText);
+  const needed = neededSignatures(choice, judges.length);
+  const median = rate.load.state === "ready" && rate.load.data.status === "fresh" ? rate.load.data.proof.medianPrice : null;
+  const cents = amount.ok ? amount.cents : null;
+  const stroops = cents !== null && median !== null ? lockStroops(cents, median) : null;
+  const spendable = funds?.state === "ready" ? funds.spendable : funds?.state === "missing" ? 0n : null;
+  const reason = lockBlocker({ working, unknown, nameProblem, cents, judges: judges.length, daysOk: days.ok, hasPrice: median !== null, hasWallet: wallet.address !== null, spendable, stroops });
+  const usdProblem = usd.trim() === "" ? "Enter the prizes in total, in dollars" : amount.ok ? null : amount.error;
+
+  function addJudges() {
+    setAdded(null);
+    const { added: good, problems } = readJudgeLines(pasted, judges);
+    if (pasted.trim() === "") return setLineProblems([{ line: 1, text: "", message: "Paste a judge code first" }]);
+    setJudges([...judges, ...good]);
+    // What stays in the box is what still needs fixing, so the line numbers shown are the box's own.
+    setPasted(problems.map((p) => p.text).join("\n"));
+    setLineProblems(problems.map((p, i) => ({ ...p, line: i + 1 })));
+    if (good.length > 0) setAdded(`${pluralize(good.length, "judge")} added.`);
+  }
+
+  function removeJudge(keyHex: string) {
+    setJudges((js) => js.filter((j) => j.keyHex !== keyHex));
+    setAdded(null);
+  }
+
+  /** Waits until it is certain how a signed lock ended. */
+  async function follow(tx: SignedTx) {
+    setUnknown(true);
+    const end = await settle(tx, { stop: () => gone.current });
+    if (end.status === "stopped") return;
+    forgetLock(tx.hash);
+    if (end.status === "success" && typeof end.value === "bigint") return navigate(`/lock/${end.value}`);
+    setUnknown(false);
+    setProblem({ message: end.status === "forgotten" ? "A lock signed earlier in this browser can't be looked up any more. If you know its number, open the lock page for it before you lock again." : "The network didn't accept this lock, so no money moved. You can lock again." });
+  }
+
+  // A lock signed before a reload, or in another tab, is waited for first.
+  useEffect(() => {
+    const earlier = pendingLock();
+    if (earlier) void follow(earlier);
+    // Only when the page opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function lock() {
+    setProblem(null);
+    setShowAll(true);
+    if (reason !== null) return;
+    if (nameProblem || cents === null || judges.length === 0 || !days.ok || stroops === null) return;
+    setWorking(true);
+    const sent: { tx: SignedTx | null } = { tx: null };
+    try {
+      const sponsor = wallet.address ?? (await wallet.connect());
+      if (!sponsor) return setProblem({ message: "Connect a wallet to lock the prizes. It signs and pays the network fee." });
+      const signer = await createWalletSigner(sponsor, (tx) => {
+        sent.tx = tx;
+        rememberLock(tx);
+        setSigned(true);
+      });
+      const { id } = await new ClaspClient({ signTransaction: signer, publicKey: sponsor }).lock({
+        sponsor,
+        name: name.trim(),
+        promisedCents: cents,
+        judges: judges.map((j) => ({ name: j.name, keyHex: j.keyHex })),
+        needed,
+        decideBy: decideByFor(days.days, Math.floor(Date.now() / 1000)),
+        stroops,
+      });
+      forgetLock(sent.tx?.hash ?? "");
+      navigate(`/lock/${id}`);
+    } catch (e) {
+      const end = lockProblem(e, sent.tx !== null);
+      if (end.kind === "unknown" && sent.tx) {
+        await follow(sent.tx);
+      } else {
+        if (sent.tx) forgetLock(sent.tx.hash);
+        setProblem(end);
+      }
+    } finally {
+      setWorking(false);
+      setSigned(false);
+    }
+  }
+
+  if (!isDeploymentReady()) {
+    return <div className="stack"><BackLink to="/">Front page</BackLink><h1 className="big">Lock prizes before the judging</h1><NotLive /></div>;
+  }
+
+  const xlmText = cents === null ? "enter the prizes first" : stroops !== null ? `about ${formatXlmRounded(stroops)} XLM` : rate.load.state === "loading" ? "reading…" : "unavailable";
+  const lockLabel = working ? "Locking…" : cents === null ? "Lock prizes" : `Lock ${formatUsdCents(cents)}`;
+  const deadline = days.ok ? formatUtcDeadline(decideByFor(days.days, Math.floor(Date.now() / 1000))) : null;
+
+  return (
+    <div className="stack-lg pay-page">
+      <BackLink to="/">Front page</BackLink>
+      <div>
+        <h1 className="big">Lock prizes before the judging</h1>
+        <p className="muted">Put the prize money in a lock first. It can only be paid to the winners that enough judges sign for, with their passkeys. If they don't decide in time, the money goes back to your wallet.</p>
+      </div>
+
+      <div className="pay-grid">
+        <fieldset className="plain stack-lg pay-main" disabled={working || unknown}>
+          <section className="panel" aria-label="The lock">
+            <div className="panel-body field">
+              <label htmlFor="lock-name">Name of the event</label>
+              <input id="lock-name" type="text" value={name} placeholder="Spring Hackathon" aria-invalid={showAll && nameProblem ? true : undefined} aria-describedby="lock-name-help" onChange={(e) => setName(e.target.value)} />
+              <span id="lock-name-help" className={showAll && nameProblem ? "err" : "hint"}>{showAll && nameProblem ? nameProblem : `Everyone who opens the lock sees it. Up to ${MAX_EVENT_NAME_BYTES} bytes.`}</span>
+            </div>
+            <div className="panel-body rule field">
+              <label htmlFor="lock-usd">Prizes in total, in US dollars</label>
+              <input id="lock-usd" type="text" inputMode="decimal" value={usd} placeholder="e.g. 5,000.00" aria-invalid={showAll && usdProblem ? true : undefined} aria-describedby="lock-usd-help" onChange={(e) => setUsd(e.target.value)} />
+              <span id="lock-usd-help" className={showAll && usdProblem ? "err" : "hint"}>{showAll && usdProblem ? usdProblem : "The winners' prizes must add up to exactly this when the judges decide."}</span>
+            </div>
+            <div className="panel-body rule stack">
+              <h2>Judges</h2>
+              <p className="muted">Each judge makes a code at <Link to="/judge">/judge</Link> and sends it to you. Paste the codes here, one on each line.</p>
+              {judges.length > 0 ? (
+                <ul className="plain stack" aria-label="Judges">
+                  {judges.map((j) => (
+                    <li key={j.keyHex} className="row between">
+                      <span><strong>{j.name}</strong> <span className="muted small">passkey {keyMark(j)}…</span></span>
+                      <button type="button" className="btn small" aria-label={`Remove ${j.name}`} onClick={() => removeJudge(j.keyHex)}>Remove</button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              <div className="field">
+                <label htmlFor="lock-codes">Judge codes</label>
+                <textarea id="lock-codes" rows={4} value={pasted} spellCheck={false} placeholder="purse-judge.1.…" aria-invalid={lineProblems.length > 0 ? true : undefined} aria-describedby={lineProblems.length > 0 ? "lock-codes-problems" : undefined} onChange={(e) => { setPasted(e.target.value); setLineProblems([]); }} />
+                {lineProblems.length > 0 ? (
+                  <ul id="lock-codes-problems" className="plain err" role="alert">
+                    {lineProblems.map((p) => <li key={p.line}>{p.text === "" ? p.message : `Line ${p.line}: ${p.message}`}</li>)}
+                  </ul>
+                ) : null}
+              </div>
+              <div className="row">
+                <button type="button" className="btn" onClick={addJudges} disabled={judges.length >= MAX_JUDGES}>Add these judges</button>
+                {judges.length >= MAX_JUDGES ? <span className="hint">A lock has at most {MAX_JUDGES} judges.</span> : null}
+                {added ? <span role="status" className="hint">{added}</span> : null}
+              </div>
+            </div>
+            <div className="panel-body rule stack">
+              <div className="field">
+                <label htmlFor="lock-needed">How many judges must sign</label>
+                <select id="lock-needed" className="auto" value={needed} disabled={judges.length === 0} aria-describedby="lock-needed-help" onChange={(e) => setChoice(Number(e.target.value))}>
+                  {judges.length === 0 ? <option value={needed}>Add judges first</option> : Array.from({ length: judges.length }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1} of {judges.length}</option>)}
+                </select>
+                <span id="lock-needed-help" className="hint">{judges.length === 0 ? "You can choose once there are judges." : "The money can only be paid to a list this many judges signed. A majority is the usual choice."}</span>
+              </div>
+              <div className="field">
+                <label htmlFor="lock-days">Days to decide</label>
+                <input id="lock-days" type="text" inputMode="numeric" value={daysText} aria-invalid={!days.ok ? true : undefined} aria-describedby="lock-days-help" onChange={(e) => setDaysText(e.target.value)} />
+                <span id="lock-days-help" className={days.ok ? "hint" : "err"}>{days.ok ? `From 1 to ${LONGEST_DAYS}. If the judges haven't decided by then, you can take the money back.` : days.error}</span>
+              </div>
+            </div>
+          </section>
+          <p>A lock is public and can't be deleted. Use nicknames, not real names.</p>
+        </fieldset>
+
+        <aside className="pay-aside" aria-labelledby="lock-h">
+          <div className="panel pay-summary">
+            <div className="panel-body stack">
+              <h2 id="lock-h" className="sr-only">Summary</h2>
+              <div>
+                <p className="small muted" id="promised-h">Dollars promised</p>
+                <p className="pay-total num" aria-labelledby="promised-h">{cents === null ? <span className="muted">none yet</span> : formatUsdCents(cents)}</p>
+              </div>
+              <dl className="summary-list" aria-label="Summary">
+                <div><dt>XLM to lock</dt><dd>{cents === null || stroops === null ? <span className="muted">{xlmText}</span> : <Settle value={xlmText}>{xlmText}</Settle>}<span className="meta block">live rate plus a 20% cushion</span></dd></div>
+                <div><dt>Judges</dt><dd>{judges.length === 0 ? <span className="muted">none yet</span> : judges.length}</dd></div>
+                <div><dt>Signatures needed</dt><dd>{judges.length === 0 ? <span className="muted">none yet</span> : `${needed} of ${judges.length}`}</dd></div>
+                <div><dt>Decide by</dt><dd>{deadline ?? <span className="muted">choose the days</span>}</dd></div>
+                {wallet.address === null ? null : <div><dt>Your wallet can spend</dt><dd>{funds?.state === "missing" ? "0 XLM" : funds?.state === "ready" ? `${formatXlmRounded(funds.spendable)} XLM` : <span className="muted">{funds?.state === "loading" ? "reading…" : "unavailable"}</span>}</dd></div>}
+                <div><dt>Wallet</dt><dd>{wallet.address === null ? <span className="muted">not connected</span> : <span className="mono">{wallet.address}</span>}</dd></div>
+              </dl>
+              <p>What isn't needed comes back to your wallet.</p>
+
+              {wallet.address === null ? (
+                <p className="hint">Set your wallet to Testnet. Tested with Varial (formerly Freighter) and Albedo. Hana and Rabet are offered too.</p>
+              ) : funds?.state === "missing" ? (
+                <Notice tone="warn" title="This wallet isn't on testnet yet" action={<GetTestXlm address={wallet.address} onFunded={refreshFunds} />}>
+                  It needs test XLM to lock the prizes. It's free, and it isn't real money.
+                </Notice>
+              ) : null}
+              {wallet.error ? <p className="err" role="alert">{wallet.error}</p> : null}
+
+              {unknown ? (
+                <Notice tone="warn" title="Not confirmed yet">
+                  Your wallet signed the lock, but the network hasn't said yet whether it went through. It may still go through, so don't lock again. This page keeps checking, and takes you to the lock when it is confirmed.
+                </Notice>
+              ) : signed ? (
+                <Notice tone="warn" title="Waiting for the network">
+                  Your wallet signed the lock. Keep this page open: you are taken to the lock as soon as it is confirmed.
+                </Notice>
+              ) : null}
+              {problem && !unknown ? (
+                <Notice tone="bad" title="Prizes not locked" action={problem.topUp && wallet.address ? <GetTestXlm address={wallet.address} onFunded={() => { setProblem(null); refreshFunds(); }} /> : undefined}>
+                  {problem.message}
+                </Notice>
+              ) : null}
+
+              <div className="pay-actions">
+                {wallet.address === null ? (
+                  <button type="button" className="btn primary" onClick={() => void wallet.connect()} disabled={wallet.busy}>{wallet.busy ? "Connecting…" : "Connect wallet"}</button>
+                ) : null}
+                <button type="button" className={wallet.address === null ? "btn" : "btn primary"} onClick={() => void lock()} disabled={reason !== null} aria-describedby="lock-reason">{lockLabel}</button>
+              </div>
+              <div className="pay-reason">
+                <p id="lock-reason" role="status" className="hint">{reason}</p>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}

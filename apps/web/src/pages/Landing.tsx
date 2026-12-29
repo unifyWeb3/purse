@@ -41,15 +41,15 @@ export default function Landing() {
             <span className="line"><span className="line-in" style={{ "--i": 1 } as React.CSSProperties}>with public</span></span>{" "}
             <span className="line"><span className="line-in" style={{ "--i": 2 } as React.CSSProperties}>proof</span></span>
           </h1>
-          <p className="lead">Promise prizes in dollars, pay them in XLM. The payment checks the rate itself, refuses a bad one, and leaves a receipt anyone can check.</p>
+          <p className="lead">Lock the prizes before the judging. Pay exactly the winners the judges sign. Priced in dollars, paid in XLM, at a rate anyone can check.</p>
           {isDeploymentReady() ? (
             <>
               <div className="row">
-                <Link to="/demo" className="btn primary">Try the demo</Link>
-                <Link to="/new" className="btn">Pay your winners</Link>
+                <Link to="/lock" className="btn primary">Take a seat on the jury</Link>
+                <Link to="/demo" className="btn">Try the demo</Link>
               </div>
               <p>Been sent a prize? <Link to="/receive">Open it here</Link>. Already paid in XLM? <Link to="/rate">See which rate you got</Link>.</p>
-              <p className="small muted">Stellar testnet, so no real money. The demo takes two minutes and no wallet.</p>
+              <p className="small muted">Stellar testnet, so no real money. Both take a minute or two and no wallet.</p>
             </>
           ) : (
             <NotLive />
@@ -62,6 +62,15 @@ export default function Landing() {
           </div>
         ) : null}
       </section>
+
+      <Reveal><section aria-labelledby="three-h">
+        <h2 id="three-h" className="h1">Three things to prove about prize money</h2>
+        <dl className="columns three gap-top">
+          <div><dt>The money was there</dt><dd>Locked in public before the judging. The sponsor can't take it back early, and the contract won't lock less than was promised. <Link to="/lock" className="block">See a locked purse</Link></dd></div>
+          <div><dt>The judges chose these winners</dt><dd>It pays only the exact list enough judges signed with their fingerprint. Change one name and it stays shut. <Link to="/lock" className="block">Sign one yourself</Link></dd></div>
+          <div><dt>The rate was fair</dt><dd>Two price services are read inside the payment, and a bad price pays nobody. Every receipt can be recomputed. <Link to="/rate" className="block">Check a rate you got</Link></dd></div>
+        </dl>
+      </section></Reveal>
 
       {runId !== null ? <TwoSides load={load} /> : null}
 

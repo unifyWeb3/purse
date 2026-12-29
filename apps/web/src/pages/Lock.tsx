@@ -4,6 +4,7 @@ import type { NewEntry, Run } from "@purse/client";
 import type { Lock } from "@purse/client/clasp";
 import { OpenPurse, ShutPurse } from "../components/Purse";
 import { RunSlip } from "../components/RunSlip";
+import { WriteWinners } from "../components/WriteWinners";
 import { AccountLink, BackLink, Chip, ContractLink, CopyButton, Notice, SkeletonRows, useTitle } from "../components/ui";
 import { deployment } from "../deployment";
 import { useRate, useRun } from "../hooks/data";
@@ -34,7 +35,11 @@ function LockView({ lock, reload }: { lock: Lock; reload: () => void }) {
   const { load } = useRun(paidRun);
   const run = paidRun !== null && load.state === "ready" ? load.data : null;
   const demo = lock.name === LOCK_DEMO_NAME;
-  const [linked] = useState(() => listInFragment(window.location.hash));
+  const [linked, setLinked] = useState(() => listInFragment(window.location.hash));
+  const showList = (list: NewEntry[] | null) => {
+    setLinked(list);
+    window.history.replaceState(null, "", list ? lockPath(lock.id, list) : window.location.pathname);
+  };
   const winners = useMemo<NewEntry[] | null>(() => (run ? run.entries : linked ?? (demo ? lockDemoWinners() : null)), [run, linked, demo]);
   const mine = useMemo(() => {
     const here = judgesOnThisDevice();
@@ -72,8 +77,9 @@ function LockView({ lock, reload }: { lock: Lock; reload: () => void }) {
         <div>{run ? <OpenPurse><RunSlip run={run} short /></OpenPurse> : <ShutPurse className="lock-art" />}</div>
       </section>
 
+      {!winners && lock.state.kind === "locked" ? <WriteWinners lock={lock} onList={showList} /> : null}
       <Judges lock={lock} winners={winners} seat={mine?.seat ?? null} />
-      {winners ? <Winners winners={winners} lock={lock} paid={run !== null} /> : null}
+      {winners ? <Winners winners={winners} lock={lock} paid={run !== null} onOther={!demo && lock.state.kind === "locked" ? () => showList(null) : null} /> : null}
       <Facts lock={lock} />
     </div>
   );
@@ -96,7 +102,7 @@ function Action({ lock, winners, run, mine, demoWaits, reload }: { lock: Lock; w
       </div>
     );
   if (lock.state.kind === "returned") return <Chip tone="muted">Returned to the sponsor</Chip>;
-  if (!winners) return <Notice tone="accent" title="No winners yet">When the judges have decided, the organizer sends a link with the winners. Open that link to see and sign them.</Notice>;
+  if (!winners) return <Notice tone="accent" title="No winners yet">When the judges have decided, write the winners below and send the judges the link. If you are a judge, open the link the organizer sends you.</Notice>;
 
   const listHex = clasp.listHash(lock.id, winners);
   const signed = lock.votes.filter((v) => v.listHex === listHex);
@@ -208,7 +214,7 @@ function Judges({ lock, winners, seat }: { lock: Lock; winners: NewEntry[] | nul
   );
 }
 
-function Winners({ winners, lock, paid }: { winners: NewEntry[]; lock: Lock; paid: boolean }) {
+function Winners({ winners, lock, paid, onOther }: { winners: NewEntry[]; lock: Lock; paid: boolean; onOther: (() => void) | null }) {
   return (
     <section className="panel" aria-labelledby="winners-h">
       <div className="panel-head">
@@ -230,7 +236,7 @@ function Winners({ winners, lock, paid }: { winners: NewEntry[]; lock: Lock; pai
           <tfoot><tr><th scope="row">Total</th><td className="num">{formatUsdCents(listTotal(winners))}</td><td /></tr></tfoot>
         </table>
       </div>
-      <p className="panel-body small muted">This list's name in the contract: <span className="mono">{clasp.listHash(lock.id, winners).slice(0, 16)}…</span></p>
+      <p className="panel-body small muted">This list's name in the contract: <span className="mono">{clasp.listHash(lock.id, winners).slice(0, 16)}…</span>{onOther ? <> <button type="button" className="btn link small" onClick={onOther}>Write another list</button></> : null}</p>
     </section>
   );
 }
@@ -246,7 +252,7 @@ function Facts({ lock }: { lock: Lock }) {
         <div><dt>Locked</dt><dd>{formatUtcDateTime(lock.lockedAt)} by <AccountLink address={lock.sponsor} /></dd></div>
         <div><dt>In it now</dt><dd>{formatXlmRounded(lock.held)} XLM{lock.state.kind === "locked" ? covers !== null ? `, ${covers}% of the promise at the rate right now` : "" : ""}</dd></div>
         {lock.state.kind === "locked" ? <div><dt>The sponsor's money again</dt><dd>After {formatUtcDateTime(lock.decideBy)}, if nobody was paid. A week later if the judges have agreed by then.</dd></div> : null}
-        <div><dt>Contract</dt><dd><ContractLink id={(deployment.clasp as { contractId: string }).contractId} />. It has no admin.</dd></div>
+        <div><dt>Contract</dt><dd><ContractLink id={deployment.clasp.contractId} />. It has no admin.</dd></div>
       </dl>
       <p className="small muted gap-top">Test money on Stellar testnet. It proves the money was there, who signed and that only their list was paid. It can't prove the judging was fair, or who holds a passkey.</p>
     </section>

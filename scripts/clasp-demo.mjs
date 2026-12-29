@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // Clasp without a browser: a sponsor locks prize money, two of three judges sign the winners, and the lock pays them.
 // The judges' passkeys are made here and thrown away. Testnet only, no key needed.  npm run lock-demo
+// With --record the lock becomes the recorded example in deployments/testnet.json.
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { Keypair, TransactionBuilder } from "@stellar/stellar-sdk";
-import { explorerTxUrl, fundWallet, keypairSigner, loadClientModule, readDeployment } from "./lib.mjs";
+import { explorerTxUrl, fundWallet, keypairSigner, loadClientModule, readDeployment, writeDeployment } from "./lib.mjs";
 
 /** A passkey as a browser would use it, in software: same bytes, same rules, no fingerprint. */
 export function softPasskey() {
@@ -34,14 +35,16 @@ async function main() {
 
   const { walletA, walletB } = deployment.sampleWinners;
   const size = Number(process.env.WINNERS ?? 3);
-  const winners = Array.from({ length: size }, (_, i) => ({ label: `Winner ${i + 1}`, usdCents: 1_000n, destination: { kind: "wallet", address: i % 2 ? walletB : walletA } }));
+  const txs = {};
+  const winners = Array.from({ length: size }, (_, i) => ({ label: ["Ada O.", "Zainab K.", "Tomi A."][i] ?? `Winner ${i + 1}`, usdCents: 1_000n, destination: { kind: "wallet", address: i % 2 ? walletB : walletA } }));
   const promisedCents = 1_000n * BigInt(size);
   const rate = await purse.getRate();
   assert.equal(rate.status, "fresh", "Purse trusts no price right now");
   const stroops = (((promisedCents * 10n ** 19n) / rate.proof.medianPrice) * 11n) / 10n;
 
   const judges = ["Ife", "Bayo", "Kemi"].map((name) => ({ name, ...softPasskey() }));
-  const { id, txHash } = await clasp.lock({ sponsor: sponsor.publicKey(), name: "Clasp demo", promisedCents, judges, needed: 2, decideBy: Math.floor(Date.now() / 1000) + 7 * 86_400, stroops });
+  const { id, txHash } = await clasp.lock({ sponsor: sponsor.publicKey(), name: "Locked before the judging, an example", promisedCents, judges, needed: 2, decideBy: Math.floor(Date.now() / 1000) + 7 * 86_400, stroops });
+  txs.lock = txHash;
   console.log(`\n1. Lock ${id}: ${formatXlm(stroops)} XLM for $${promisedCents / 100n} of prizes, before anyone has won\n   ${explorerTxUrl(txHash)}`);
 
   const listHex = clasp.listHash(id, winners);
@@ -49,6 +52,7 @@ async function main() {
   for (const judge of [0, 2]) {
     const assertion = judges[judge].approve(clasp.challenge(id, judge, listHex, 1), rawSignature);
     const signed = await clasp.sign({ id, judge, listHex, turn: 1, assertion });
+    txs[`sign${judge}`] = signed.txHash;
     console.log(`2. ${judges[judge].name} signed the winners\n   ${explorerTxUrl(signed.txHash)}`);
     if (judge === 0) assert.equal(await clasp.wouldOpen(id, winners), false, "one judge was enough");
   }
@@ -59,6 +63,7 @@ async function main() {
 
   const opened = await clasp.open(id, winners);
   assert.ok(opened.paid, "refused");
+  txs.open = opened.txHash;
   console.log(`4. The signed list: paid\n   ${explorerTxUrl(opened.txHash)}\n   Receipt https://purse-lime.vercel.app/r/${opened.runId}`);
   const lock = await clasp.getLock(id);
   const run = await purse.getRun(opened.runId);
@@ -66,6 +71,11 @@ async function main() {
   assert.equal(lock.state.kind, "paid");
   const back = await clasp.giveBack(id);
   assert.equal(run.receipts[0].paidStroops + back.stroops, stroops, "XLM went missing");
+  txs.back = back.txHash;
+  if (process.argv.includes("--record")) {
+    deployment.clasp.example = { lockId: Number(id), runId: Number(opened.runId), txs };
+    writeDeployment(deployment);
+  }
   console.log(`5. The rest went back to the sponsor: ${formatXlm(back.stroops)} XLM. Every stroop is accounted for.`);
 }
 

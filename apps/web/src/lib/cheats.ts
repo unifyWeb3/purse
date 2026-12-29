@@ -181,6 +181,7 @@ export interface RecordedTx {
 const NAMES: Record<string, string> = {
   create: "Saved", pay: "Paid", pay2: "Second payment", setDestination: "Address changed", arm: "Limit lowered for the test", restore: "Limit put back", passkeyAccount: "Passkey account opened", refusals: "Refused, nobody paid", tooBig: "Turned down: too many winners in one payment",
 };
+const LOCK_NAMES: Record<string, string> = { lock: "Prize money locked", open: "Paid to the signed winners", back: "The rest went back to the sponsor" };
 const isHash = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{64}$/.test(v);
 
 export function recordedTxs(file: Record<string, unknown> = deployment): { title: string; runId: string | null; txs: RecordedTx[] }[] {
@@ -199,7 +200,12 @@ export function recordedTxs(file: Record<string, unknown> = deployment): { title
   for (const old of (file.previousContracts ?? []) as { deployTxHash: string; wasmUploadTxHash: string }[]) {
     contracts.push({ what: "Earlier contract deployed", hash: old.deployTxHash }, { what: "Earlier contract code uploaded", hash: old.wasmUploadTxHash });
   }
+  const clasp = file.clasp as { deployTxHash: string; wasmUploadTxHash: string; example?: { lockId: number; txs: Record<string, string> } } | undefined;
+  if (clasp) contracts.push({ what: "Lock contract deployed", hash: clasp.deployTxHash }, { what: "Lock contract code uploaded", hash: clasp.wasmUploadTxHash });
+  const locked = clasp?.example
+    ? [{ title: `Lock ${clasp.example.lockId}`, runId: null, txs: Object.entries(clasp.example.txs).map(([name, hash]) => ({ what: LOCK_NAMES[name] ?? "A judge signed", hash })) }]
+    : [];
   const example = file.rateExample as { tx: string } | undefined;
   const rate = example ? [{ title: "The rate page's example", runId: null, txs: [{ what: "An ordinary payment at an old rate, on purpose", hash: example.tx }] }] : [];
-  return [{ title: "The contract", runId: null, txs: contracts.filter((t) => isHash(t.hash)) }, ...rate, ...groups.sort((a, b) => Number(b.runId) - Number(a.runId))];
+  return [{ title: "The contract", runId: null, txs: contracts.filter((t) => isHash(t.hash)) }, ...locked, ...rate, ...groups.sort((a, b) => Number(b.runId) - Number(a.runId))];
 }

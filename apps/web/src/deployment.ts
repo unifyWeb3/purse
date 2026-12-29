@@ -46,6 +46,8 @@ export interface PurseDeployment {
     snapshotDate: string;
     count: number;
   };
+  /** The contract that keeps prize money locked until the judges sign (contracts/clasp). */
+  clasp: { contractId: string; wasmHash: string; deployTxHash: string; wasmUploadTxHash: string; example?: { lockId: number; runId: number; txs: Record<string, string> } };
   /** An ordinary payment at an old rate, made on purpose for the rate page. */
   rateExample?: { tx: string; usd: string; what: string };
   /** Optional deployment-supplied transaction hashes; shape is read tolerantly. */
