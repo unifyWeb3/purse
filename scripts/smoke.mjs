@@ -395,6 +395,31 @@ async function main() {
     await verifyTxSuccess("refusal restore tx confirmed on-chain", txs.restore);
   }
 
+  // ---- Clasp (locked prize money) -----------------------------------------
+  const clasp = deployment.clasp;
+  if (clasp) {
+    await verify("clasp: on-chain wasm sha256 equals clasp.wasmHash", async () => {
+      const server = new rpc.Server(deployment.rpcUrl);
+      const wasm = await server.getContractWasmByContractId(clasp.contractId);
+      const hash = sha256Hex(Buffer.from(wasm));
+      assert.equal(hash, clasp.wasmHash, `on-chain wasm ${hash} != clasp.wasmHash ${clasp.wasmHash}`);
+      return `${wasm.length} bytes, sha256 ${short(hash)}`;
+    });
+    await verify("clasp: the example lock is paid by the recorded run, which the clasp contract organized", async () => {
+      assert.ok(clasp.example, "clasp.example is not recorded");
+      const { ClaspClient } = await import("../packages/client/src/clasp.ts");
+      const lock = await new ClaspClient().getLock(BigInt(clasp.example.lockId));
+      assert.ok(lock, `lock ${clasp.example.lockId} does not exist`);
+      assert.equal(lock.state.kind, "paid", `lock state ${lock.state.kind}`);
+      assert.equal(Number(lock.state.runId), Number(clasp.example.runId), "the lock was paid by another run");
+      const run = await client.getRun(BigInt(clasp.example.runId));
+      assert.ok(run, `run ${clasp.example.runId} does not exist`);
+      assert.equal(run.organizer, clasp.contractId, "run organizer is not the clasp contract");
+      return `lock ${lock.id} paid run #${run.id}, organizer ${run.organizer.slice(0, 6)}…`;
+    });
+    for (const [name, hash] of Object.entries(clasp.example?.txs ?? {})) await verifyTxSuccess(`clasp example ${name} tx confirmed on-chain`, hash);
+  }
+
   // ---- Config restored ----------------------------------------------------
   await verify("limits restored to defaults after refusal drill", async () => {
     const cfg = await client.getConfig();
