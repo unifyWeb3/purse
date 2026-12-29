@@ -104,10 +104,10 @@ export function cheats(world: World = network): Cheat[] {
     {
       id: "stale-price",
       title: "Pay with a price past its limit",
-      how: "An organizer tries to pay with a price that is older than the contract allows.",
+      how: "An organizer tries to pay with a price that is older than the contract allows. For this drill we cut the limit to one second, then put it back.",
       kind: "recorded transaction",
       enforcedBy: "contract",
-      because: "The contract reads both prices itself, in the payment, and compares their age with its limits. For this test the RedStone limit was set to one second, and put back right after.",
+      because: "The contract reads both prices itself, in the payment, and compares their age with its limits. With the usual limit of six hours this price would have been taken.",
       run: async () => {
         const [honest, drill] = await Promise.all([readRun(world, deployment.demoRunId), readRun(world, deployment.refusalRunId)]);
         const refusal = drill.refusals[0];
