@@ -48,6 +48,9 @@ const LONGEST: u64 = 150 * DAY;
 const GRACE: u64 = 7 * DAY;
 /// A winner may take this long to claim, so that what nobody claims comes back in this lifetime.
 const LONGEST_CLAIM: u64 = 120 * DAY;
+/// How long the judges who scored have to take a missing one out of their sheets. After that, whoever
+/// hasn't done it can be left out as well.
+const COVER_TIME: u64 = 2 * DAY;
 /// Sealed scores: with two judges each would know the other's, so there are at least three.
 const FEWEST_SECRET: u32 = 3;
 const MAX_ENTRIES: u32 = 16;
@@ -141,6 +144,10 @@ pub struct Ballot {
     pub cast: u32,
     /// One bit for each judge who has taken the missing judges out of their sheet.
     pub covered: u32,
+    /// One bit for each judge who scored, but was left out for not doing that.
+    pub left_out: u32,
+    /// When somebody was last left out, or 0. The others then have to cover once more.
+    pub left_out_at: u64,
 }
 
 #[contracttype]
@@ -345,6 +352,8 @@ impl Clasp {
                 keys_hash,
                 cast: 0,
                 covered: 0,
+                left_out: 0,
+                left_out_at: 0,
             },
         );
         id
@@ -421,6 +430,35 @@ impl Clasp {
         let shares = ballot::shares(&env, &cover, ballot.entries.len());
         keep(&env, &Key::Cover(id, judge), &shares);
         ballot.covered |= 1 << judge;
+        keep(&env, &Key::Ballot(id), &ballot);
+        save(&env, &lock);
+    }
+
+    /// A judge who scored, but doesn't cover for the ones who are missing, can't hold the others up
+    /// either. Two days after the deadline anyone can have them left out, and the rest cover once
+    /// more. Otherwise two judges working together could send the money back to the sponsor.
+    pub fn leave_out(env: Env, id: u64) {
+        let lock = load(&env, id);
+        let mut ballot = load_ballot(&env, id);
+        assert!(lock.state == State::Locked, "not locked");
+        let now = env.ledger().timestamp();
+        assert!(
+            now > lock.decide_by.max(ballot.left_out_at) + COVER_TIME,
+            "they still have time"
+        );
+        let silent = ballot.cast & !ballot.covered;
+        assert!(
+            missing(&lock, &ballot) != 0 && silent != 0,
+            "nobody is holding this up"
+        );
+        assert!(
+            ballot.covered.count_ones() >= lock.needed,
+            "too few judges would be left"
+        );
+        ballot.cast = ballot.covered;
+        ballot.covered = 0;
+        ballot.left_out |= silent;
+        ballot.left_out_at = now;
         keep(&env, &Key::Ballot(id), &ballot);
         save(&env, &lock);
     }
@@ -867,7 +905,13 @@ fn free_after(env: &Env, lock: &Lock) -> u64 {
     if let Some(ballot) = ballot {
         // Enough sheets are in to be counted, or were when the time was up.
         let countable = ballot.cast.count_ones() >= lock.needed;
-        lock.decide_by + if countable { GRACE } else { 0 }
+        // Leaving a judge out starts the week again. That can happen once for each judge at most, so
+        // the sponsor's money never waits for ever.
+        if countable {
+            lock.decide_by.max(ballot.left_out_at) + GRACE
+        } else {
+            lock.decide_by
+        }
     } else if lock.agreed.is_some() {
         lock.decide_by.max(lock.agreed_at) + GRACE
     } else {

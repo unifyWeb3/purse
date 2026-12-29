@@ -526,6 +526,74 @@ fn a_judge_who_stays_away_doesnt_count() {
     assert_eq!(r.got(), [0, 6_000, 4_000]);
 }
 
+// Found while reviewing the rules, 29 December: a sponsor has two judges in their pocket. One never
+// scores. The other scores, sees that the wrong team would win, and never covers for the first. The
+// count would hang until the week is over and the money is back with the sponsor.
+#[test]
+fn two_judges_together_cant_send_the_money_back() {
+    let mut r = Room::new(5, 2, &[10_000], 2, 10);
+    (1..5).for_each(|j| r.cast(j, &[j as u32, 0]));
+    r.w.later(7 * DAY + 1);
+    for j in [1, 2] {
+        let c = r.cover(j, &[0]);
+        r.w.clasp.cover(&r.id, &(j as u32), &c);
+    }
+    r.w.later(2 * DAY - 1);
+    assert!(
+        r.w.clasp.try_leave_out(&r.id).is_err(),
+        "they still have time"
+    );
+    let honest = r.cover(3, &[0]);
+    r.w.clasp.cover(&r.id, &3, &honest);
+    r.w.later(1);
+    r.w.clasp.leave_out(&r.id);
+    let b = r.w.clasp.get_ballot(&r.id).unwrap();
+    assert_eq!((b.cast, b.covered, b.left_out), (0b01110, 0, 0b10000));
+    // What was covered before fits the old set only, and the one left out has no say any more.
+    assert!(r.w.clasp.try_cover(&r.id, &3, &honest).is_err());
+    let out = r.cover(4, &[0]);
+    assert!(r.w.clasp.try_cover(&r.id, &4, &out).is_err());
+    assert!(r.w.clasp.try_count(&r.id).is_err());
+    for j in [1, 2, 3] {
+        let c = r.cover(j, &[0, 4]);
+        r.w.clasp.cover(&r.id, &(j as u32), &c);
+    }
+    assert_eq!(r.totals(), [6, 0]);
+    // The week starts again, so the time this took isn't the winners' loss.
+    r.w.later(6 * DAY);
+    assert!(r.w.clasp.try_give_back(&r.id).is_err());
+    r.w.price(10_000_000_000_000);
+    r.w.clasp.count(&r.id);
+    assert_eq!(r.got(), [10_000, 0]);
+}
+
+#[test]
+fn nobody_is_left_out_without_a_reason() {
+    // Everyone scored: nobody has to cover, and nobody can be left out.
+    let mut full = Room::new(3, 2, &[10_000], 2, 10);
+    (0..3).for_each(|j| full.cast(j, &[1, 2]));
+    full.w.later(10 * DAY);
+    assert!(full.w.clasp.try_leave_out(&full.id).is_err());
+    // Everyone who scored has covered.
+    let mut done = Room::new(3, 2, &[10_000], 2, 10);
+    (0..2).for_each(|j| done.cast(j, &[1, 2]));
+    done.w.later(10 * DAY);
+    for j in 0..2 {
+        let c = done.cover(j, &[2]);
+        done.w.clasp.cover(&done.id, &(j as u32), &c);
+    }
+    assert!(done.w.clasp.try_leave_out(&done.id).is_err());
+    // Too few would be left: then the money goes back after the week, as before.
+    let mut few = Room::new(3, 2, &[10_000], 2, 10);
+    (0..2).for_each(|j| few.cast(j, &[1, 2]));
+    few.w.later(10 * DAY);
+    let c = few.cover(0, &[2]);
+    few.w.clasp.cover(&few.id, &0, &c);
+    assert!(few.w.clasp.try_leave_out(&few.id).is_err());
+    few.w.later(4 * DAY + 1);
+    assert_eq!(few.w.clasp.give_back(&few.id), 1_100 * XLM);
+}
+
 #[test]
 fn the_money_always_finds_a_way_out() {
     // Too few sheets by the deadline: nothing can be counted, so it goes back at once.
