@@ -40,6 +40,22 @@ function feePayer(): Promise<Keypair> {
   return payer;
 }
 
+/** Did the network turn this down because the fee payer has no XLM left? */
+export function isDry(e: unknown): boolean {
+  return /txInsufficientBalance|txInsufficientFee|insufficient|underfunded/i.test(e instanceof Error ? e.message : String(e));
+}
+
+/** Runs the attempt; if the fee payer ran dry, makes a new one (once) and runs it again. */
+export async function renewingWhenDry<T>(attempt: () => Promise<T>, renew: () => void = () => (payer = null)): Promise<T> {
+  try {
+    return await attempt();
+  } catch (e) {
+    if (!isDry(e)) throw e;
+    renew();
+    return attempt();
+  }
+}
+
 let last: Promise<unknown> = Promise.resolve();
 
 /**
@@ -55,14 +71,15 @@ export function submitOurselves({ func, auth }: SignedCall): Promise<string> {
     const call = Operation.invokeHostFunction({ func: xdr.HostFunction.fromXdr(func, "base64"), auth: auth.map((a) => xdr.SorobanAuthorizationEntry.fromXdr(a, "base64")) });
     const tx = await server.prepareTransaction(new TransactionBuilder(account, { fee: INCLUSION_FEE_STROOPS, networkPassphrase: deployment.networkPassphrase }).addOperation(call).setTimeout(45).build());
     tx.sign(key);
-    const { status, hash } = await server.sendTransaction(tx);
-    if (status !== "PENDING") throw new Error(`the network answered ${status}`);
+    const { status, hash, errorResult } = await server.sendTransaction(tx);
+    if (status !== "PENDING") throw new Error(`the network answered ${status}${errorResult ? ` ${errorResult.result.type}` : ""}`);
     const done = await server.pollTransaction(hash, { attempts: 30 });
     if (done.status !== "SUCCESS") throw new Error(`transaction ${hash} ended as ${done.status}`);
     return hash;
   };
   // One account, one transaction at a time.
-  const turn = last.then(send, send);
+  const again = () => renewingWhenDry(send);
+  const turn = last.then(again, again);
   last = turn.catch(() => undefined);
   return turn;
 }

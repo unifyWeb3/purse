@@ -1,7 +1,7 @@
 import { Address, Keypair, xdr } from "@stellar/stellar-sdk";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { deployment } from "../src/deployment";
-import { signsForItself, submitOurselves } from "./ownSubmit";
+import { isDry, renewingWhenDry, signsForItself, submitOurselves } from "./ownSubmit";
 
 const invocation = new xdr.SorobanAuthorizedInvocation({
   function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(new xdr.InvokeContractArgs({ contractAddress: new Address(deployment.contractId!).toScAddress(), functionName: "claim", args: [] })),
@@ -18,5 +18,24 @@ describe("sending a call ourselves", () => {
     expect(signsForItself([own, borrowed])).toBe(false);
     expect(signsForItself(["not xdr"])).toBe(false);
     await expect(submitOurselves({ func: "AAAA", auth: [borrowed] })).rejects.toThrow(/authority/);
+  });
+});
+
+describe("a fee payer that ran dry", () => {
+  it("is recognized by the network's words", () => {
+    expect(isDry(new Error("the network answered ERROR txInsufficientBalance"))).toBe(true);
+    expect(isDry(new Error("the network answered TRY_AGAIN_LATER"))).toBe(false);
+  });
+  it("is replaced once, and the call sent again", async () => {
+    const renew = vi.fn();
+    const attempt = vi.fn().mockRejectedValueOnce(new Error("txInsufficientBalance")).mockResolvedValueOnce("hash");
+    expect(await renewingWhenDry(attempt, renew)).toBe("hash");
+    expect(renew).toHaveBeenCalledTimes(1);
+    const dry = vi.fn().mockRejectedValue(new Error("txInsufficientBalance"));
+    await expect(renewingWhenDry(dry, renew)).rejects.toThrow("txInsufficientBalance");
+    expect(dry).toHaveBeenCalledTimes(2);
+    const other = vi.fn().mockRejectedValue(new Error("already claimed"));
+    await expect(renewingWhenDry(other, renew)).rejects.toThrow("already claimed");
+    expect(other).toHaveBeenCalledTimes(1);
   });
 });
