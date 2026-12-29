@@ -9,6 +9,7 @@ import { Keypair } from "@stellar/stellar-sdk";
 import { loadDotEnv } from "./server/env.ts";
 import { handleSend } from "./server/send.ts";
 import { handleDemo, DEMO_RATE_LIMIT } from "./server/demo.ts";
+import { handleLock, LOCK_RATE_LIMIT } from "./server/lock.ts";
 import { handleMcp, mcpWorld, MCP_RATE_LIMIT } from "./server/mcp.ts";
 import { createRateLimiter } from "./server/rateLimit.ts";
 import { fundWithTestXlm } from "./src/lib/friendbot.ts";
@@ -24,6 +25,7 @@ loadDotEnv(path.resolve(here, ".env"));
 const PORT = Number(process.env.PORT ?? 3000);
 const DIST = path.resolve(here, "dist");
 const limiter = createRateLimiter(DEMO_RATE_LIMIT);
+const lockLimiter = createRateLimiter(LOCK_RATE_LIMIT);
 const mcpLimiter = createRateLimiter(MCP_RATE_LIMIT);
 
 /**
@@ -131,6 +133,9 @@ const server = http.createServer(async (req, res) => {
           socketAddress: req.socket.remoteAddress,
         }),
       );
+    }
+    if (route === "/api/lock") {
+      return sendResponse(res, await handleLock(await toRequest(req), { env: await demoEnv(), limiter: lockLimiter, socketAddress: req.socket.remoteAddress }));
     }
     if (route === "/api/mcp") {
       const request = await toRequest(req);
