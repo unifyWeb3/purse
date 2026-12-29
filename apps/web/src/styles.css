@@ -544,6 +544,21 @@ html:has(.pay-page) { scroll-padding-bottom: 128px; }
 .columns.three { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
 .lock-top .purse-open { --w: 480px; margin: 0 auto; }
 .whole { overflow-wrap: anywhere; }
+.measure { max-width: 72ch; }
+/* Scoring in secret. The big figure is what a judge gives; the sealed ink is what is left of it for everybody else. */
+.score-list > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--s4); padding: var(--s3) 0; border-top: 1px solid var(--line); }
+.score-list > li:first-child, .sealed-list > li:first-child { border-top: none; }
+.score-list input[type="range"] { grid-column: 1 / -1; width: 100%; height: 44px; margin: 0; cursor: pointer; }
+.score-list input[type="range"]:disabled { cursor: default; }
+.score-figure { font-family: var(--display); font-weight: 600; font-size: 34px; line-height: 40px; min-width: 96px; text-align: right; font-variant-numeric: lining-nums; }
+.score-figure .small { font-family: var(--font); font-weight: 400; }
+.sealed-list > li { display: flex; justify-content: space-between; align-items: center; gap: var(--s4); padding: var(--s3) 0; border-top: 1px solid var(--line); }
+.sealed-ink { display: block; background: #fff; border: 1px solid var(--line); border-radius: 2px; max-width: 100%; height: auto; }
+.sealed-list .sealed-ink path { stroke-dasharray: 1; animation: ink-in 700ms var(--ease) both; }
+@keyframes ink-in { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .sealed-list .sealed-ink path { animation: none; } }
+.sealed-row { gap: var(--s2) var(--s4); }
+.lock-judges .sealed-ink { width: 96px; }
 .lock-judges > li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--s4); padding: var(--s3) 0; border-top: 1px solid var(--line); }
 .lock-judges > li:first-child { border-top: none; }
 @media (max-width: 900px) { .lock-top { grid-template-columns: minmax(0, 1fr); } .lock-top .lock-art { max-width: 300px; margin: 0 auto; } }

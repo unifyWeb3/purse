@@ -54535,20 +54535,26 @@ var testnet_default = {
     what: "A test on purpose: an ordinary payment of a $30.00 prize on 28 December 2026 at the rate of two days earlier"
   },
   clasp: {
-    contractId: "CBO6JD346GNK2WRCFX75RLFWN6ATOXWSL5WXTJ5S46FKETWJBL3F34FC",
-    wasmHash: "f940a8c83240b6aa04661f9337de3f455fca09770ad0441c6896a3537bf84fe2",
-    deployedAt: "2026-12-29T08:29:45.559Z",
-    wasmUploadTxHash: "814ef49fb5490b72ca596f1bac900ce7e4915ecf126d808043762f2cba97a63c",
-    deployTxHash: "9301dda37e4df719583df7e898c37ab9a0203e3641a0cbcd3a639bc4227ba51c",
-    example: {
-      lockId: 6,
-      runId: 1709,
+    contractId: "CBHYZXCJAOYD3EFPYYU4NB2QJGKNTUESO4AXQ34AOHSXJB6Y5PH32XX5",
+    wasmHash: "cb8167147b00a48d8c18f352d4b4c2cfce55777fb8a11521aa6d10ec01a3d8bb",
+    firstLockId: 101,
+    deployedAt: "2026-12-29T12:22:14.644Z",
+    wasmUploadTxHash: "6c52381f5faf2ddcc2bee92f42122b49dbd0f53fc2ae70406fdf2529a8b019a2",
+    deployTxHash: "11a4ece23d8ccdaf28e8ff0b672f93f01082a8bc1fdf355c7077c3e811f01f3d",
+    previous: [
+      {
+        contractId: "CBO6JD346GNK2WRCFX75RLFWN6ATOXWSL5WXTJ5S46FKETWJBL3F34FC",
+        wasmHash: "f940a8c83240b6aa04661f9337de3f455fca09770ad0441c6896a3537bf84fe2",
+        firstLockId: 1,
+        replacedAt: "2026-12-29T12:22:14.572Z"
+      }
+    ],
+    exhibit: {
+      lockId: 104,
+      judge: 0,
+      secretHex: "fd3989b9eed967c1bcc73cdb6e4f26337447daf3263e145d67be8f66d08e5a13",
       txs: {
-        lock: "50b96823885de2cae0196fa57b354a172a0049c5fd7c43032215db286ad66807",
-        sign0: "2674840f6532933b861fd4e8c0509c07889dd0f53c09d661c6e99d4ba78f540e",
-        sign2: "882818c5bcf7de61755d204653193c8dbe0a3c36d20e515b8ee3fde61b67180f",
-        open: "77dd61f69eaa7c03f53c8cfc1e93e7eb035a8aefd648a6689275ad7715ae3f48",
-        back: "81527c80f4f2986eb2029e43b42fcbf6485f445e1a01e07fceddfc97b4b963bf"
+        lock: "c6bf3dd1afe30fee8041ce088a26a41bcde81bb423ff5fdc151425de7c2c2f61"
       }
     }
   }

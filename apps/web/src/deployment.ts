@@ -1,5 +1,11 @@
 import rawDeployment from "../../../deployments/testnet.json";
 
+export interface LockExample {
+  lockId: number;
+  runId: number;
+  txs: Record<string, string>;
+}
+
 /**
  * Shape of `deployments/testnet.json`. This is the single
  * source for the contract ID, network, oracle IDs, demo run IDs and sample
@@ -46,8 +52,21 @@ export interface PurseDeployment {
     snapshotDate: string;
     count: number;
   };
-  /** The contract that keeps prize money locked until the judges sign (contracts/clasp). */
-  clasp: { contractId: string; wasmHash: string; deployTxHash: string; wasmUploadTxHash: string; example?: { lockId: number; runId: number; txs: Record<string, string> } };
+  /** The contract that keeps prize money locked until the judges have decided (contracts/clasp). */
+  clasp: {
+    contractId: string;
+    wasmHash: string;
+    firstLockId: number;
+    deployTxHash: string;
+    wasmUploadTxHash: string;
+    /** Paid to a list the judges signed. */
+    example?: LockExample;
+    /** Paid to the highest totals of a judging in secret, and one where a judge never scored. */
+    juryExample?: LockExample;
+    awayExample?: LockExample;
+    /** A lock for trying to forge a sheet. This judge's secret is public on purpose, and no real score was ever sealed with it. */
+    exhibit?: { lockId: number; judge: number; secretHex: string };
+  };
   /** An ordinary payment at an old rate, made on purpose for the rate page. */
   rateExample?: { tx: string; usd: string; what: string };
   /** Optional deployment-supplied transaction hashes; shape is read tolerantly. */

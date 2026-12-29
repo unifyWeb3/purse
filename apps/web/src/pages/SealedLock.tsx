@@ -1,0 +1,384 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { coverFor, sealSheet, sheetChallenge } from "@purse/client/ballot";
+import { encodeMuxedAddress } from "@purse/client";
+import { sealedFreeAfter, type Ballot, type Lock } from "@purse/client/clasp";
+import { bytesToHex, hexToBytes } from "@purse/client/encoding";
+import { OpenPurse, ShutPurse } from "../components/Purse";
+import { RunSlip } from "../components/RunSlip";
+import { SealedInk } from "../components/SealedInk";
+import { AccountLink, BackLink, Chip, ContractLink, CopyButton, Notice, useTitle } from "../components/ui";
+import { deployment } from "../deployment";
+import { useRun } from "../hooks/data";
+import { clasp } from "../hooks/useLock";
+import { keepSheet, secretFor, type BallotSecret } from "../lib/ballotSecrets";
+import { absoluteAppUrl } from "../lib/claimLinks";
+import { receiptPath } from "../lib/explorer";
+import { formatUsdCents, formatUtcDate, formatUtcDateTime, formatXlmRounded, pluralize, shortAddress } from "../lib/format";
+import { approve, isBy, judgesOnThisDevice } from "../lib/judge";
+import { keyMark } from "../lib/judgeCode";
+import { askDemoJudgeToScore, countSheets, deliverCover, deliverSheet, LockApiError, returnRest } from "../lib/lockApi";
+import { JURY_DEMO_ENTRIES, JURY_DEMO_NAME, VISITOR } from "../lib/lockDemo";
+import { missingJudges, ranking, sealedPhase, sealOf } from "../lib/sealedView";
+
+const listOf = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+const nowSeconds = () => Date.now() / 1000;
+
+interface Mine {
+  seat: number;
+  credentialId: string | undefined;
+  secret: BallotSecret | null;
+}
+
+/** Every judge's sealed sheet as the chain has it. A sheet never changes, so each is read once. */
+function useSheets(lock: Lock, ballot: Ballot): (string | null)[] {
+  const [sheets, setSheets] = useState<Record<number, string>>({});
+  const cast = ballot.cast.map(Number).join("");
+  useEffect(() => {
+    let here = true;
+    [...cast].forEach((c, i) => {
+      if (c === "1") void clasp.getSheet(lock.id, i).then((s) => here && s && setSheets((all) => ({ ...all, [i]: s })), () => undefined);
+    });
+    return () => {
+      here = false;
+    };
+  }, [lock.id, cast]);
+  return ballot.cast.map((_, i) => sheets[i] ?? null);
+}
+
+function useTotals(lock: Lock, on: boolean): number[] | null {
+  const [totals, setTotals] = useState<number[] | null>(null);
+  useEffect(() => {
+    if (!on) return;
+    let here = true;
+    clasp.totals(lock.id).then((t) => here && setTotals(t), () => undefined);
+    return () => {
+      here = false;
+    };
+  }, [lock.id, on]);
+  return totals;
+}
+
+export default function SealedLock({ lock, ballot, reload }: { lock: Lock; ballot: Ballot; reload: () => void }) {
+  useTitle(`Lock ${lock.id}: ${lock.name}`);
+  const phase = sealedPhase(lock, ballot, nowSeconds());
+  const { load } = useRun(lock.state.kind === "paid" ? lock.state.runId : null);
+  const run = lock.state.kind === "paid" && load.state === "ready" ? load.data : null;
+  const demo = lock.name === JURY_DEMO_NAME;
+  const sheets = useSheets(lock, ballot);
+  const totals = useTotals(lock, phase === "paid");
+
+  const [kept, setKept] = useState(0);
+  const mine = useMemo<Mine | null>(() => {
+    const here = judgesOnThisDevice();
+    const seat = lock.judges.findIndex((j, i) => secretFor(ballot.keysHex[i]) !== null || here.some((k) => k.keyHex === j.keyHex));
+    if (seat < 0) return null;
+    return { seat, credentialId: here.find((k) => k.keyHex === lock.judges[seat].keyHex)?.credentialId, secret: secretFor(ballot.keysHex[seat]) };
+    // `kept` counts what this page wrote to the device.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lock.judges, ballot.keysHex, kept]);
+
+  // The two demo judges score by themselves, one after the other, while the visitor is still thinking.
+  const asked = useRef(new Set<number>());
+  const next = demo && phase === "scoring" ? ballot.cast.findIndex((c, i) => !c && i !== VISITOR) : -1;
+  useEffect(() => {
+    if (next < 0 || asked.current.has(next)) return;
+    asked.current.add(next);
+    askDemoJudgeToScore(lock.id, next).then(reload, reload);
+  }, [next, lock.id, reload]);
+
+  const usd = formatUsdCents(lock.promisedCents);
+  return (
+    <div className="stack-lg">
+      <BackLink to="/lock">Locked prizes</BackLink>
+      <section className="lock-top">
+        <div className="stack">
+          <p className="muted">{lock.name}</p>
+          <h1 className="big">
+            {phase === "paid" ? `${usd} paid to the highest totals` : phase === "returned" ? "Nobody was paid, so it went back" : phase === "ready" ? "Every score is in, and nobody can read one" : `${usd} waits for a judging in secret`}
+          </h1>
+          <p className="lead">
+            {phase === "paid"
+              ? "The contract added the sealed sheets up without opening any. The totals are public. How each judge scored is not."
+              : phase === "returned"
+                ? `The judges had until ${formatUtcDate(lock.decideBy)}.`
+                : `${pluralize(lock.judges.length, "judge")} score ${pluralize(ballot.entries.length, "entry", "entries")}. The contract adds the sealed sheets up without opening any, and pays the highest totals.`}
+          </p>
+          <Action lock={lock} ballot={ballot} phase={phase} mine={mine} demo={demo} sheets={sheets} onKept={() => setKept((n) => n + 1)} reload={reload} />
+        </div>
+        <div>{run ? <OpenPurse><RunSlip run={run} short /></OpenPurse> : <ShutPurse className="lock-art" />}</div>
+      </section>
+
+      {phase === "paid" ? <Result ballot={ballot} totals={totals} judges={lock.judges.length} run={run} demo={demo} /> : null}
+      <Judges lock={lock} ballot={ballot} seat={mine?.seat ?? null} sheets={sheets} />
+      {phase === "paid" ? null : <Entries ballot={ballot} demo={demo} />}
+      <Facts lock={lock} ballot={ballot} />
+    </div>
+  );
+}
+
+function Action({ lock, ballot, phase, mine, demo, sheets, onKept, reload }: { lock: Lock; ballot: Ballot; phase: ReturnType<typeof sealedPhase>; mine: Mine | null; demo: boolean; sheets: (string | null)[]; onKept: () => void; reload: () => void }) {
+  const [busy, setBusy] = useState<null | "count" | "back" | "cover">(null);
+  const [problem, setProblem] = useState<{ title: string; text: string } | null>(null);
+  const [refusedRun, setRefusedRun] = useState<string | null>(null);
+  const missing = missingJudges(ballot);
+  const names = missing.map((i) => lock.judges[i].name);
+  const fail = (title: string, e: unknown) => setProblem({ title: e instanceof LockApiError && e.sent ? "Not confirmed yet" : title, text: e instanceof LockApiError ? e.message : "Try again." });
+
+  async function run(what: "count" | "back" | "cover", work: () => Promise<unknown>, title: string) {
+    setProblem(null);
+    setBusy(what);
+    await work().catch((e: unknown) => fail(title, e));
+    setBusy(null);
+    reload();
+  }
+  const count = () =>
+    run("count", async () => {
+      setRefusedRun(null);
+      const r = await countSheets(lock.id);
+      if (r.paid) void returnRest(lock.id).then(reload, () => undefined);
+      else setRefusedRun(r.runId);
+    }, "Not paid");
+  const back = () => run("back", () => returnRest(lock.id), "Not sent back");
+
+  // Nothing to decide here, so a judge's device does it as soon as the page is open.
+  const mustCover = phase === "covering" && mine !== null && mine.secret !== null && ballot.cast[mine.seat] && !ballot.covered[mine.seat];
+  const cover = () => run("cover", () => deliverCover(lock.id, mine!.seat, coverFor(clasp.seat(lock.id, mine!.seat, ballot), mine!.secret!.secretHex, missing)), "Not sent");
+  const covering = useRef(false);
+  useEffect(() => {
+    if (!mustCover || covering.current) return;
+    covering.current = true;
+    void cover();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mustCover]);
+
+  const notices = (
+    <>
+      {refusedRun ? <Notice tone="warn" title="Refused, nobody paid">The price couldn't be trusted just now. The reason is on <Link to={receiptPath(refusedRun)}>record {refusedRun}</Link>. The money is still locked and the scores still count, so anyone can try again.</Notice> : null}
+      {problem ? <Notice tone="warn" title={problem.title}>{problem.text}</Notice> : null}
+    </>
+  );
+
+  if (lock.state.kind === "paid")
+    return (
+      <div className="stack">
+        <div className="row"><Link to={receiptPath(lock.state.runId)} className="btn primary">Open the receipt</Link><CopyButton text={absoluteAppUrl(`/lock/${lock.id}`)} label="Copy link to this page" small={false} /></div>
+        {lock.held > 0n ? <div><button type="button" className="btn" onClick={() => void back()} disabled={busy !== null}>{busy === "back" ? "Sending it back…" : `Send ${formatXlmRounded(lock.held)} XLM that wasn't needed back to the sponsor`}</button></div> : <p className="small muted">What wasn't needed went back to the sponsor.</p>}
+        {notices}
+      </div>
+    );
+  if (phase === "returned") return <Chip tone="muted">Returned to the sponsor</Chip>;
+  if (phase === "failed")
+    return (
+      <div className="stack">
+        <Notice tone="warn" title="The judging didn't finish in time">{ballot.cast.filter(Boolean).length < lock.needed ? `Fewer than ${lock.needed} judges scored, so nothing can be counted.` : "Nobody finished the count in the week after the deadline."} The money can go back to the sponsor, and nowhere else.</Notice>
+        <div><button type="button" className="btn primary" onClick={() => void back()} disabled={busy !== null}>{busy === "back" ? "Sending it back…" : "Send it back to the sponsor"}</button></div>
+        {notices}
+      </div>
+    );
+  if (phase === "ready")
+    return (
+      <div className="panel"><div className="panel-body stack" aria-live="polite">
+        <p><Chip tone="ok"><strong>{ballot.cast.filter(Boolean).length} of {lock.judges.length} sheets are in</strong></Chip></p>
+        <p>Anyone can start the count. There is nothing to choose: <strong>the contract adds the sheets up and pays.</strong></p>
+        <div><button type="button" className="btn primary" onClick={() => void count()} disabled={busy !== null}>{busy === "count" ? "Counting on testnet…" : "Count and pay"}</button></div>
+        {missing.length > 0 ? <p className="small muted">{listOf(names)} never scored and {names.length > 1 ? "don't" : "doesn't"} count.</p> : null}
+        {notices}
+      </div></div>
+    );
+  if (phase === "covering") {
+    const waitFor = ballot.cast.flatMap((c, i) => (c && !ballot.covered[i] ? [lock.judges[i].name] : []));
+    return (
+      <div className="panel"><div className="panel-body stack" aria-live="polite">
+        <p><Chip tone="accent"><strong>{listOf(names)} never scored</strong></Chip></p>
+        <p>The count can go on without them. Each judge who did score has to open this page once, on the device they scored with. It takes the missing judge out of their sealed sheet and says nothing about their scores.</p>
+        {busy === "cover" ? <p>Your device is doing it now…</p> : mustCover ? <div><button type="button" className="btn primary" onClick={() => void cover()}>Take {listOf(names)} out of my sheet</button></div> : null}
+        <p className="small muted">Still needed: {listOf(waitFor)}. Until {formatUtcDate(sealedFreeAfter(lock, ballot))}; after that the money can go back to the sponsor.</p>
+        <div><CopyButton text={absoluteAppUrl(`/lock/${lock.id}`)} label="Copy the link for the judges" small={false} /></div>
+        {notices}
+      </div></div>
+    );
+  }
+  if (mine && !ballot.cast[mine.seat])
+    return mine.secret && mine.credentialId !== undefined ? (
+      <ScoreForm lock={lock} ballot={ballot} mine={{ ...mine, secret: mine.secret }} demo={demo} onKept={onKept} reload={reload} />
+    ) : (
+      <Notice tone="warn" title="This isn't the device you made your code on">The secret that seals your scores is only there, in that browser. Open this page on it before {formatUtcDateTime(lock.decideBy)}. Without your sheet the others can still finish.</Notice>
+    );
+  return (
+    <div className="panel"><div className="panel-body stack" aria-live="polite">
+      {mine ? <YourSheet lock={lock} ballot={ballot} mine={mine} demo={demo} sheet={sheets[mine.seat]} /> : null}
+      <p><Chip tone="accent"><strong>{ballot.cast.filter(Boolean).length} of {lock.judges.length} sheets are in</strong></Chip></p>
+      <p>{demo ? `${listOf(names)} ${names.length > 1 ? "are" : "is"} scoring now…` : `Waiting for ${listOf(names)}, until ${formatUtcDateTime(lock.decideBy)}.`}</p>
+      {demo ? null : <div><CopyButton text={absoluteAppUrl(`/lock/${lock.id}`)} label="Copy the link for the judges" small={false} /></div>}
+      {notices}
+    </div></div>
+  );
+}
+
+const aboutOf = (demo: boolean, label: string) => (demo ? JURY_DEMO_ENTRIES.find((e) => e.label === label)?.about : undefined);
+
+function ScoreForm({ lock, ballot, mine, demo, onKept, reload }: { lock: Lock; ballot: Ballot; mine: Mine & { secret: BallotSecret }; demo: boolean; onKept: () => void; reload: () => void }) {
+  const kept = mine.secret.sheet;
+  const again = kept?.lockId === lock.id.toString() ? kept : null;
+  const [scores, setScores] = useState<(number | null)[]>(() => again?.scores ?? ballot.entries.map(() => null));
+  const [busy, setBusy] = useState<null | "sealing" | "device" | "sending">(null);
+  const [problem, setProblem] = useState<{ title: string; text: string } | null>(null);
+  const left = scores.filter((s) => s === null).length;
+
+  async function send() {
+    if (left > 0) return;
+    setProblem(null);
+    setBusy("sealing");
+    await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+    try {
+      const seat = clasp.seat(lock.id, mine.seat, ballot);
+      const sheet = again ? hexToBytes(again.sheetHex) : sealSheet(seat, mine.secret.secretHex, scores as number[]);
+      // Kept first. Whatever happens to it on the way, only this sheet is ever sent again.
+      if (!again) keepSheet(mine.secret.keysHex, { lockId: lock.id.toString(), sheetHex: bytesToHex(sheet), scores: scores as number[] });
+      onKept();
+      setBusy("device");
+      const approval = await approve(sheetChallenge(seat, sheet), mine.credentialId);
+      if (!(await isBy(lock.judges[mine.seat].keyHex, approval))) setProblem({ title: "Another passkey answered", text: "Choose the one you made for judging. Nothing was sent." });
+      else {
+        setBusy("sending");
+        await deliverSheet(lock.id, mine.seat, sheet, approval);
+      }
+    } catch (e) {
+      if (e instanceof LockApiError) setProblem({ title: e.sent ? "Not confirmed yet" : "Your sheet didn't arrive", text: e.message });
+      else setProblem({ title: "Not sent", text: "Your device didn't approve it, so nothing was sent. Your sealed sheet is kept here. Press the button again." });
+    }
+    setBusy(null);
+    reload();
+  }
+
+  return (
+    <div className="panel"><div className="panel-body stack">
+      <h2 className="h3">Your scores, {lock.judges[mine.seat].name === "You" ? "third judge" : lock.judges[mine.seat].name}</h2>
+      <ul className="plain-list score-list">
+        {ballot.entries.map((entry, e) => (
+          <li key={entry.label}>
+            <label htmlFor={`score-${e}`}><strong>{entry.label}</strong>{aboutOf(demo, entry.label) ? <span className="small muted block">{aboutOf(demo, entry.label)}</span> : null}</label>
+            <output htmlFor={`score-${e}`} className="score-figure">{scores[e] ?? "–"}<span className="small muted"> of {ballot.top}</span></output>
+            <input id={`score-${e}`} type="range" min={0} max={ballot.top} step={1} value={scores[e] ?? 0} disabled={busy !== null || again !== null} aria-valuetext={scores[e] === null ? "not scored yet" : `${scores[e]} of ${ballot.top}`}
+              onChange={(ev) => setScores((all) => all.map((s, i) => (i === e ? Number(ev.target.value) : s)))}
+              onPointerDown={() => setScores((all) => all.map((s, i) => (i === e ? (s ?? 0) : s)))}
+              onKeyDown={(ev) => { if (ev.key === "Enter" || ev.key === " " || ev.key === "Home") setScores((all) => all.map((s, i) => (i === e ? (s ?? 0) : s))); }} />
+          </li>
+        ))}
+      </ul>
+      <div className="row">
+        <button type="button" className="btn primary" onClick={() => void send()} disabled={busy !== null || left > 0}>{busy === "sealing" ? "Sealing on your device…" : busy === "device" ? "Your device is asking…" : busy === "sending" ? "The contract is checking the seal…" : again ? "Send my sealed scores again" : "Seal my scores"}</button>
+        {left > 0 ? <p className="small muted">{left === ballot.entries.length ? "Move each slider first." : `${pluralize(left, "entry", "entries")} still without a score.`}</p> : null}
+      </div>
+      <p className="small muted">They are sealed on this device before anything is sent. After that nobody can read or change them, you included.{again ? " These are the scores you sealed." : ""}</p>
+      {problem ? <Notice tone="warn" title={problem.title}>{problem.text}</Notice> : null}
+    </div></div>
+  );
+}
+
+/** What only this device knows, beside what everybody can see. */
+function YourSheet({ lock, ballot, mine, demo, sheet }: { lock: Lock; ballot: Ballot; mine: Mine; demo: boolean; sheet: string | null }) {
+  const own = mine.secret?.sheet?.lockId === lock.id.toString() ? mine.secret.sheet : null;
+  if (!sheet) return <p>Your sheet is in. Reading it back from the chain…</p>;
+  return (
+    <>
+      <h2 className="h3">Sealed. This is all anybody can see</h2>
+      <ul className="plain-list sealed-list">
+        {ballot.entries.map((entry, e) => (
+          <li key={entry.label}>
+            <span><strong>{entry.label}</strong>{own ? <span className="small muted block">You gave {own.scores[e]}. Only this device knows</span> : null}</span>
+            <span><SealedInk hex={sealOf(sheet, e)} label={`Your sealed score for ${entry.label}`} /><span className="mono small muted block">{sealOf(sheet, e).slice(0, 16)}…</span></span>
+          </li>
+        ))}
+      </ul>
+      {demo ? <p className="small muted">In this demo the other two judges are ours, so from the totals we could work your scores out. With judges who don't pool their sheets, nobody can.</p> : null}
+    </>
+  );
+}
+
+function Result({ ballot, totals, judges, run, demo }: { ballot: Ballot; totals: number[] | null; judges: number; run: Parameters<typeof ranking>[2]; demo: boolean }) {
+  const labels = ballot.entries.map((e) => e.label);
+  const most = ballot.cast.filter(Boolean).length * ballot.top;
+  return (
+    <section className="panel" aria-labelledby="result-h">
+      <div className="panel-head">
+        <h2 id="result-h">The result</h2>
+        <p className="muted">Each total is the sum of {ballot.cast.filter(Boolean).length === judges ? `all ${judges}` : ballot.cast.filter(Boolean).length} sealed scores, worked out by the contract. {demo ? "Two of the judges here are ours, so from the totals we could work out the third." : "It would take all the other judges together to work out how one of them scored."}</p>
+      </div>
+      {totals && run ? (
+        <div className="panel-body table-wrap">
+          <table className="cards-narrow" aria-label="The result">
+            <thead><tr><th scope="col">Entry</th><th scope="col" className="num">Prize</th><th scope="col" className="num">Total</th><th scope="col">Place</th></tr></thead>
+            <tbody>
+              {ranking(totals, labels, run).map((p) => (
+                <tr key={p.entry}>
+                  <td data-label="Entry" className="lead-cell">{labels[p.entry]}</td>
+                  <td data-label="Prize" className="num usd">{p.cents > 0n ? formatUsdCents(p.cents) : "no prize"}</td>
+                  <td data-label="Total" className="num">{p.total} of {most}</td>
+                  <td data-label="Place">{p.place}{p.shared ? ", shared" : ""}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : <p className="panel-body muted">Reading the totals from the contract…</p>}
+    </section>
+  );
+}
+
+function Judges({ lock, ballot, seat, sheets }: { lock: Lock; ballot: Ballot; seat: number | null; sheets: (string | null)[] }) {
+  const over = lock.state.kind !== "locked" || nowSeconds() > lock.decideBy;
+  return (
+    <section className="panel" aria-labelledby="judges-h">
+      <div className="panel-head"><h2 id="judges-h">The judges</h2><p className="muted">Named by the sponsor when the money was locked. {ballot.cast.every(Boolean) ? "All of them scored." : lock.needed < lock.judges.length ? `If somebody never scores, ${lock.needed} sheets are enough.` : "All of them have to score."}</p></div>
+      <ul className="panel-body plain-list lock-judges">
+        {lock.judges.map((j, i) => (
+          <li key={j.keyHex}>
+            <span><strong>{j.name}</strong>{i === seat && j.name !== "You" ? " (you)" : ""} <span className="small muted">mark <span className="mono">{keyMark({ keyHex: j.keyHex, keysHex: ballot.keysHex[i] })}</span></span></span>
+            {ballot.cast[i] ? (
+              <span className="row sealed-row">{sheets[i] ? <SealedInk hex={sealOf(sheets[i]!, 0)} label={`${j.name}'s first sealed score`} /> : null}<Chip tone="ok">Scored, sealed</Chip></span>
+            ) : <Chip tone="muted">{over ? "Never scored" : "Not scored yet"}</Chip>}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Entries({ ballot, demo }: { ballot: Ballot; demo: boolean }) {
+  const ordinal = ["First", "Second", "Third"];
+  return (
+    <section className="panel" aria-labelledby="entries-h">
+      <div className="panel-head"><h2 id="entries-h">Who can win</h2><p className="muted">Fixed when the money was locked, before anyone scored. {ballot.prizes.map((p, i) => `${ordinal[i] ?? `Place ${i + 1}`}: ${formatUsdCents(p)}`).join(". ")}. Equal totals share.</p></div>
+      <div className="panel-body table-wrap">
+        <table className="cards-narrow" aria-label="Entries">
+          <thead><tr><th scope="col">Entry</th><th scope="col">Where a prize would go</th></tr></thead>
+          <tbody>
+            {ballot.entries.map((e) => (
+              <tr key={e.label}>
+                <td data-label="Entry" className="lead-cell">{e.label}{aboutOf(demo, e.label) ? <span className="small muted block">{aboutOf(demo, e.label)}</span> : null}</td>
+                <td data-label="Where a prize would go">{e.destination.kind === "wallet" ? <AccountLink address={e.destination.address} /> : e.destination.kind === "muxed" ? <span className="mono nowrap">{shortAddress(encodeMuxedAddress(e.destination.address, e.destination.id))}</span> : null}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+function Facts({ lock, ballot }: { lock: Lock; ballot: Ballot }) {
+  return (
+    <section aria-labelledby="facts-h">
+      <h2 id="facts-h" className="h2">The lock</h2>
+      <dl className="columns gap-top">
+        <div><dt>Locked</dt><dd>{formatUtcDateTime(lock.lockedAt)} by <AccountLink address={lock.sponsor} /></dd></div>
+        <div><dt>In it now</dt><dd>{formatXlmRounded(lock.held)} XLM</dd></div>
+        {lock.state.kind === "locked" ? <div><dt>When the sponsor can take it back</dt><dd>After {formatUtcDateTime(sealedFreeAfter(lock, ballot))}, if nobody was paid.{sealedFreeAfter(lock, ballot) === lock.decideBy ? ` A week later once ${lock.needed} judges have scored.` : ""}</dd></div> : null}
+        <div><dt>Contract</dt><dd><ContractLink id={deployment.clasp.contractId} />. It has no admin.</dd></div>
+      </dl>
+      <p className="small muted gap-top">Test money on Stellar testnet. It proves that the money was there and that the winners are what the judges' scores add up to. It can't prove the judging was wise, that the judges didn't talk to each other, or who holds a passkey. The judge who scores last could work out what the others gave together. No outside audit.</p>
+    </section>
+  );
+}
