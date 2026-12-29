@@ -4,7 +4,7 @@ use crate::purse::{EntryDestination, EntryStatus};
 use p256::ecdsa::{signature::hazmat::PrehashSigner, Signature, SigningKey};
 use sha2::{Digest, Sha256};
 use soroban_sdk::{
-    testutils::{Address as _, Ledger},
+    testutils::{Address as _, EnvTestConfig, Ledger},
     Bytes, U256,
 };
 use std::{format, vec::Vec as List};
@@ -105,7 +105,9 @@ struct World {
 
 impl World {
     fn new() -> Self {
-        let env = Env::default();
+        Self::within(Env::default())
+    }
+    fn within(env: Env) -> Self {
         env.mock_all_auths();
         env.ledger().set_timestamp(NOW);
         let admin = Address::generate(&env);
@@ -650,5 +652,122 @@ fn ready_says_what_is_missing() {
         w.clasp.ready(&id, &winners).stroops,
         0,
         "no price Purse trusts"
+    );
+}
+
+fn next_rand(state: u64) -> u64 {
+    let mut x = state;
+    x ^= x << 13;
+    x ^= x >> 7;
+    x ^= x << 17;
+    x
+}
+
+/// Two locks, two rival lists, three judges and everybody's worst timing. Each action's result is
+/// compared with a plain model of the rules, and after each one every stroop is accounted for.
+#[test]
+fn the_rules_hold_after_any_order_of_actions() {
+    #[derive(Clone, Copy, PartialEq, Debug)]
+    enum End {
+        Open,
+        Paid(usize),
+        Back,
+    }
+    let (mut paid, mut returned, mut refused) = (0, 0, 0);
+    for seed in 1..=25u64 {
+        // No snapshot files: this makes thousands of calls.
+        let w = World::within(Env::new_with_config(EnvTestConfig {
+            capture_snapshot_at_drop: false,
+        }));
+        let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        let mut roll = |sides: u64| {
+            state = next_rand(state);
+            state % sides
+        };
+        let ids = [w.lock(), w.lock()];
+        let lists = [w.winners(), w.winners()];
+        let hash = |lock: usize, list: usize| w.clasp.list_hash(&ids[lock], &lists[list].0);
+        // The model: each judge's newest list and turn, each lock's money and how it ended.
+        let mut votes = [[None::<usize>; 3]; 2];
+        let mut turns = [[0u32; 3]; 2];
+        let mut held = [1_100 * XLM; 2];
+        let mut end = [End::Open; 2];
+        let mut dollars = [[0i128; 2]; 2];
+        w.strict();
+        for step in 0..45 {
+            let (l, list, judge) = (roll(2) as usize, roll(2) as usize, roll(3) as usize);
+            let agreed = |k: usize| votes[l].iter().filter(|v| **v == Some(k)).count() >= 2;
+            let now = w.env.ledger().timestamp();
+            let deadline = NOW + 7 * DAY + if agreed(0) || agreed(1) { 7 * DAY } else { 0 };
+            let what = format!("seed {seed}, step {step}, lock {l}, list {list}, judge {judge}");
+            match roll(10) {
+                0..=3 => {
+                    // Sometimes an old turn, sometimes another judge's passkey.
+                    let turn = (turns[l][judge] + 1).saturating_sub(roll(4).min(1) as u32 ^ 1);
+                    let hand = if roll(6) == 0 { (judge + 1) % 3 } else { judge };
+                    let h = hash(l, list);
+                    let c = w.clasp.challenge(&ids[l], &(judge as u32), &h, &turn);
+                    let a = w.judges[hand].approve(&w.env, &c);
+                    let done = w.clasp.try_sign(&ids[l], &(judge as u32), &h, &turn, &a);
+                    let newer = votes[l][judge].is_none() || turn > turns[l][judge];
+                    let right = end[l] == End::Open && hand == judge && newer;
+                    assert_eq!(done.is_ok(), right, "sign: {what}");
+                    if right {
+                        votes[l][judge] = Some(list);
+                        turns[l][judge] = turn;
+                    }
+                }
+                4..=6 => {
+                    let fresh = roll(4) != 0;
+                    if fresh {
+                        w.price(10_000_000_000_000);
+                    } else {
+                        w.reflector.set(&10_000_000_000_000, &(now - 2_000));
+                    }
+                    let done = w.clasp.try_open(&ids[l], &lists[list].0);
+                    let allowed = end[l] == End::Open && agreed(list);
+                    assert_eq!(done.is_ok(), allowed, "open: {what}");
+                    if allowed && fresh {
+                        assert!(matches!(done, Ok(Ok(Opened::Paid(_)))), "{what}");
+                        end[l] = End::Paid(list);
+                        held[l] -= 1_000 * XLM;
+                        dollars[list][0] += 700 * XLM;
+                        dollars[list][1] += 300 * XLM;
+                        paid += 1;
+                    } else if allowed {
+                        assert!(matches!(done, Ok(Ok(Opened::Refused(_)))), "{what}");
+                        refused += 1;
+                    }
+                }
+                7 | 8 => {
+                    let done = w.clasp.try_give_back(&ids[l]);
+                    let allowed = held[l] > 0 && (end[l] != End::Open || now > deadline);
+                    assert_eq!(done.is_ok(), allowed, "give back: {what}");
+                    if allowed {
+                        held[l] = 0;
+                        if end[l] == End::Open {
+                            end[l] = End::Back;
+                            returned += 1;
+                        }
+                    }
+                }
+                _ => w.later(roll(8) * DAY),
+            }
+            // One lock's money never covers another's, and only signed winners ever get any.
+            assert_eq!(w.held(), held[0] + held[1], "held: {what}");
+            let mut out = 0;
+            for (k, (_, a, b)) in lists.iter().enumerate() {
+                let got = [w.xlm.balance(a), w.xlm.balance(b)];
+                assert_eq!(got, dollars[k], "winners: {what}");
+                out += got[0] + got[1];
+            }
+            let everything = w.xlm.balance(&w.sponsor) + w.held() + out;
+            assert_eq!(everything, 100_000 * XLM, "every stroop: {what}");
+        }
+    }
+    // The walk really went everywhere.
+    assert!(
+        paid > 10 && returned > 5 && refused > 3,
+        "{paid} {returned} {refused}"
     );
 }

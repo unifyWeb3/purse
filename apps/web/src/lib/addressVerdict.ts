@@ -28,7 +28,7 @@ export function readAddressInput(raw: string): AddressInput {
   const text = cleanAddress(raw);
   if (text === "") return { kind: "empty" };
   if (looksLikeSecret(text)) return { kind: "secret" };
-  if (StrKey.isValidContract(text)) return { kind: "contract" };
+  if (StrKey.isValidContract(text) || StrKey.isValidMuxedContract(text)) return { kind: "contract" };
   const parsed = parseAddressInput(text);
   if (parsed.ok) return { kind: "account", address: text, destination: parsed.destination };
   return { kind: "invalid", length: text.length };
@@ -65,7 +65,7 @@ export function problemVerdict(input: Exclude<AddressInput, { kind: "account" }>
       return {
         tone: "bad",
         label: "Not a wallet",
-        answer: "That is a contract address (it starts with C). Purse doesn't pay to those: many contracts can't send money on.",
+        answer: "That is a contract address (it starts with C, or with W when it carries an ID). Purse doesn't pay to those: many contracts can't send money on.",
         next: "Ask the winner for the wallet address that starts with G, or send them a claim link.",
       };
     case "invalid":

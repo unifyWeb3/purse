@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Keypair } from "@stellar/stellar-sdk";
+import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { deployment } from "../deployment";
 import { LIST_TEMPLATE, MAX_WINNERS, SECRET_KEY, parseWinnerList, saveBlocker, winnerErrors, winnerWarnings, type WinnerInput } from "./winnerList";
 
@@ -208,6 +208,7 @@ describe("checking winners", () => {
     expect(address("")).toMatch(/Add an address/);
     expect(address(Keypair.random().secret())).toMatch(/secret key/);
     expect(address(deployment.xlmSac)).toMatch(/contract address/);
+    expect(address(StrKey.encodeMuxedContract(Buffer.alloc(40, 7)))).toMatch(/contract address/);
     expect(address(`${G.slice(0, -1)}${G.endsWith("A") ? "B" : "A"}`)).toMatch(/mistake/);
     expect(winnerErrors(winner({ mode: "claim", address: "" }))).toEqual({});
   });

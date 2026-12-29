@@ -14,7 +14,7 @@ export function JudgeCodeResult({ code, name, again }: { code: string; name: str
         <div className="row"><CopyButton text={code} label="Copy code" small={false} /></div>
         {parsed.ok ? <p>Your mark: <span className="mono">{keyMark(parsed.judge.keyHex)}</span>. Ask the organizer whether they see the same mark next to your name.</p> : null}
         <p>Send this code to the organizer. They add it to the lock, and you will be shown as &ldquo;{name}&rdquo; in public.</p>
-        <p className="muted">The passkey stays on this device and never leaves it, so use this same browser and device when it is time to sign. The code holds only the public half, so it is safe to send in a chat.</p>
+        <p className="muted">The passkey stays with you and isn't sent to us. Use this same browser and device when it is time to sign. The code holds only the public half, so it is safe to send in a chat.</p>
       </div>
     </section>
   );

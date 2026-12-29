@@ -203,7 +203,7 @@ export function winnerErrors(w: WinnerInput): WinnerIssues {
     if (!parsed.ok) {
       if (value === "") out.address = "Add an address, or choose a claim link";
       else if (value.search(SECRET_KEY) >= 0) out.address = "This is a secret key, not an address. Remove it and don't share it with anyone";
-      else if (/^C[A-Z2-7]{55}$/.test(value)) out.address = "This is a contract address. Ask for one that starts with G or M";
+      else if (/^(C[A-Z2-7]{55}|W[A-Z2-7]{68})$/.test(value)) out.address = "This is a contract address. Ask for one that starts with G or M";
       else if (/^[GM]/.test(value)) out.address = "This address has a mistake in it. Copy it again in full";
       else if (parseAddressInput(value.toUpperCase()).ok) out.address = "Stellar addresses are in capital letters. Copy it again as it was given";
       else out.address = parsed.error;

@@ -42,6 +42,13 @@ describe("what was pasted", () => {
   it("knows a contract address", () => {
     expect(readAddressInput(StrKey.encodeContract(Buffer.alloc(32, 7))).kind).toBe("contract");
   });
+  // Protocol 30, November 2026: a contract address with an ID. It was called "not a Stellar address".
+  it("knows a contract address with an ID, which starts with W", () => {
+    const w = StrKey.encodeMuxedContract(Buffer.alloc(40, 7));
+    expect(w[0]).toBe("W");
+    expect(readAddressInput(w).kind).toBe("contract");
+    expect(readAddressInput(`${w.slice(0, -1)}${w.endsWith("A") ? "B" : "A"}`).kind).toBe("invalid");
+  });
   it("calls anything else not an address, with its length", () => {
     expect(readAddressInput("GABC")).toEqual({ kind: "invalid", length: 4 });
     expect(readAddressInput("").kind).toBe("empty");

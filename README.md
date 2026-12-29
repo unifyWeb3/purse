@@ -61,7 +61,7 @@ sponsor and see the contract refuse, then press Pay. In a terminal: `npm run loc
 | Working product | The two minutes above, or `npm run demo` for the same in a terminal. [Run 1570](https://purse-lime.vercel.app/r/1570) was paid by someone outside the project |
 | Innovation | [`contracts/clasp`](contracts/clasp/src/lib.rs): prize money that opens only for the list enough judges signed with passkeys, checked in the contract ([lock 6](https://purse-lime.vercel.app/lock/6)). `evaluate_rate` and `pay_run` in [`lib.rs`](contracts/purse/src/lib.rs): the rate is read, enforced and recorded inside the payment, and so is a refusal ([run 1002](https://purse-lime.vercel.app/r/1002)). [`/rate`](https://purse-lime.vercel.app/rate) works out the rate of payments Purse didn't make |
 | Market fit | [Five programmes](#why-it-exists) whose own rules describe this job, and [who has tried it](#tested-by-people). [`/rate`](https://purse-lime.vercel.app/rate) is useful today, with real money, to anyone paid in XLM: no organizer has to adopt anything |
-| Code quality | `npm run check`. [`authorization.ts`](packages/client/src/authorization.ts): what a wallet may sign. [`settle.ts`](apps/web/src/lib/settle.ts): what happens when the network doesn't answer. `test_money_adds_up_after_any_sequence_of_actions`: every stroop counted after random actions |
+| Code quality | `npm run check`. [`authorization.ts`](packages/client/src/authorization.ts): what a wallet may sign. [`settle.ts`](apps/web/src/lib/settle.ts): what happens when the network doesn't answer. `test_money_adds_up_after_any_sequence_of_actions` and, for the lock, `the_rules_hold_after_any_order_of_actions`: every stroop counted after random actions |
 
 ## Why it exists
 
@@ -85,11 +85,12 @@ accept these two oracles first. This event's rules leave the choice of rate open
 
 ## What already exists
 
-Escrow, multisig, paying many people, claim links, receipts and price guards are not new. This is what we found, from each project's own
-pages, read on 28 December 2026:
+Prize escrow, multisig, paying many people, claim links, receipts and price guards are not new. This is what we found, from each project's own
+pages, read on 28 and 29 December 2026:
 
 | Tool | What it does | What Purse does instead |
 | --- | --- | --- |
+| [Boundless](https://github.com/boundlessfi/boundless-pool) | Runs whole hackathons, bounties and grants on Stellar. The prize pool is locked in USDC when an event is published, judges score, and [the organizer selects the winners](https://docs.boundlessfi.xyz/organizers/host-a-hackathon.md) | The closest to our lock, and it does far more around an event. Its contract [leaves judging to the platform and reads no prices](https://github.com/boundlessfi/boundless-pool/blob/testnet/docs/SPEC.md). Ours doesn't open for the organizer: it opens for the exact list enough judges signed, and turns dollars into XLM at a rate it reads itself |
 | [Guard Orbit](https://github.com/willdinata/guard-orbit) | An agent wallet in this same event. Its vault blocks a USDC payment when Reflector and RedStone are old or 2% apart, and logs every attempt in a file | The same kind of guard, used to work out the amounts: dollars become XLM at the midpoint, for up to 20 winners at once. The refusal and the rate are stored on-chain |
 | [Trustless Work](https://github.com/Trustless-Work/trustlesswork-smart-contract-stellar) | Escrow on Stellar: money is held until a client approves a milestone | Judges need no wallet, only a fingerprint. They sign the exact winners and amounts, any stranger can trigger the payment, and the dollars become XLM at a rate the contract reads |
 | [PayLine](https://github.com/Ritapossible/PayLine) | Also in this event. Turns USDC into naira for a bank account (its bank side is a sandbox), with a rate guard and an on-chain receipt that shows its rate next to the Central Bank of Nigeria's | Prizes in XLM, for a list of winners. The rate is read from two sources Purse doesn't run, and `/rate` checks payments made without Purse |
@@ -108,9 +109,11 @@ pages, read on 28 December 2026:
 
 </details>
 
+The [Stellar ecosystem list](https://github.com/lumenloop/stellar-ecosystem-db) also names GrantFox and Stallion, which pay bounties from escrow once work is approved.
+
 **So what is new is the chain of proof:** the prize money is locked before the judging, it can go only to the list the judges signed
-with passkeys, and the payment sets its own rate from two sources and says no when they are old or disagree. We found nothing that
-joins the judges' decision to the money like this. And the question it answers, which rate was used, can be put to any payment
+with passkeys, and the payment sets its own rate from two sources and says no when they are old or disagree. We found nothing else
+where the judges' own signatures are what the contract checks. And the question it answers, which rate was used, can be put to any payment
 on Stellar. Explorers show what was sent; we found none that says which rate a promise was paid at.
 
 ## How it works
@@ -226,6 +229,8 @@ Apart from the tests by people, these are our own runs. Runs below 1001 are on t
 26 December because it kept runs for only 7 days; their links and claims still work.
 
 ## Limits
+
+Who can do what, and what happens when a price source or this site fails, is in [SECURITY.md](SECURITY.md).
 
 - **A lock can't prove the judging was fair,** or who holds a judge's passkey: the sponsor names the judges. It pays G and M addresses, not claim
   links, up to 20 winners, and the whole promise or nothing. If XLM falls by more than the cushion, somebody has to add some first.

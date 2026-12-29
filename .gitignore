@@ -8,5 +8,5 @@ dist/
 ops/
 notes/
 evidence/
-contracts/purse/test_snapshots/
+contracts/*/test_snapshots/
 reports/
