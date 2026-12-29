@@ -3,6 +3,8 @@ import { Link, useLocation, useParams } from "react-router-dom";
 import type { Entry, Run } from "@purse/client";
 import { RunGate } from "../components/RunGate";
 import { BackLink, Chip, Notice, TxLink, useTitle } from "../components/ui";
+import { PageHead, type How } from "../components/PageHead";
+import { PageSkeleton } from "../components/Skeletons";
 import { useSetAddress } from "../hooks/useSetAddress";
 import { useWallet } from "../hooks/useWallet";
 import { addressText, judgeReply, parseReply, type AddressReply, type ReplyVerdict } from "../lib/addressReply";
@@ -13,11 +15,21 @@ import { receiptPath } from "../lib/explorer";
 import { formatUsdCents, formatUtcDeadline, shortAddress } from "../lib/format";
 import { checkDestination, type CheckResult } from "../lib/readiness";
 
+const TITLE = "A winner's address";
+
+const HOW: How = {
+  steps: [
+    { title: "The winner signed this reply", text: "With their claim link, before being paid." },
+    { title: "This site checks the address", text: "It blocks known exchange addresses and accounts that don't exist." },
+    { title: "You approve it, or not", text: "Your wallet signs the change. Nobody is paid by it." },
+  ],
+};
+
 function Refused({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="stack">
-      <h1 className="big">{title}</h1>
-      <p>{children}</p>
+    <div className="stack-lg">
+      <PageHead title={TITLE} line="This reply can't be used." />
+      <Notice tone="warn" title={title}>{children}</Notice>
     </div>
   );
 }
@@ -32,7 +44,7 @@ function whyNot(verdict: Exclude<ReplyVerdict, "ok">, run: Run, entry: Entry | u
     case "not-signed":
       return { title: "This reply can't be trusted", text: "It wasn't signed with this prize's claim link. It may have been altered, or meant for another prize, or you replaced the winner's link after they answered. Don't use the address in it. Send the winner their current claim link and ask for a new reply." };
     case "done":
-      return { title: "This address is already set", text: <>The prize goes to it when you pay. <Link to={`/run/${run.id}/check`}>Go to the address check</Link>.</> };
+      return { title: "This address is already set", text: <>The prize goes to it when you pay. <Link to={`/run/${run.id}/check`}>Check addresses</Link>.</> };
     case "has-address":
       return { title: "This prize already goes to another address", text: <>It no longer has a claim link, so a reply can't change it. If the winner wants a different address, <Link to={`/run/${run.id}/check`}>change it yourself</Link> after asking them.</> };
     case "too-late":
@@ -47,8 +59,8 @@ export function ReplyView({ run, index, reply, reload }: { run: Run; index: numb
   const verdict = judgeReply(run, index, reply);
   if (approved !== null && entry) {
     return (
-      <div className="stack">
-        <h1 className="big">Address changed</h1>
+      <div className="stack-lg">
+        <PageHead title={TITLE} line="The address is changed." />
         <Notice tone="ok" title={`${entry.label}'s prize now goes to ${shortAddress(reply.address)}`} action={<Link to={`/run/${run.id}/check`} className="btn primary">Go on to pay</Link>}>
           Their claim link no longer works. The change is on the network: <TxLink hash={approved} />
         </Notice>
@@ -89,10 +101,8 @@ function Approve({ run, entry, reply, onApproved }: { run: Run; entry: Entry; re
   const notOrganizer = !demo && wallet.address !== null && wallet.address !== run.organizer;
   return (
     <div className="stack-lg">
-      <div>
-        <h1 className="big">{entry.label} wants to be paid straight to a wallet</h1>
-        <p className="muted">{runName(run)}. This reply was signed with their claim link, so it comes from whoever holds that link.</p>
-      </div>
+      <PageHead title={TITLE} line={`${entry.label} wants to be paid straight to a wallet.`} how={HOW} />
+      <p className="muted">{runName(run)}. This reply was signed with their claim link, so it comes from whoever holds that link.</p>
       <section className="panel" aria-label="The change">
         <div className="panel-body stack">
           <dl className="facts">
@@ -122,7 +132,7 @@ function Approve({ run, entry, reply, onApproved }: { run: Run; entry: Entry; re
 }
 
 export default function ReplyPage() {
-  useTitle("A winner's address");
+  useTitle(TITLE);
   const { runId, entryIndex } = useParams();
   const { hash } = useLocation();
   // Read once: the page keeps its answer when the run is read again.
@@ -131,8 +141,8 @@ export default function ReplyPage() {
   if (index === null || !reply) return <Refused title="This reply link can't be read">{UNREADABLE}</Refused>;
   return (
     <div className="stack">
-      <BackLink to={`/run/${runId}/check`}>Address check</BackLink>
-      <RunGate param={runId}>{(run, reload) => <ReplyView run={run} index={index} reply={reply} reload={reload} />}</RunGate>
+      <BackLink to={`/run/${runId}/check`}>Check addresses</BackLink>
+      <RunGate param={runId} skeleton={<PageSkeleton title={TITLE} />}>{(run, reload) => <ReplyView run={run} index={index} reply={reply} reload={reload} />}</RunGate>
     </div>
   );
 }

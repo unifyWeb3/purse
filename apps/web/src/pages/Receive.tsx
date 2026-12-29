@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { AskForPrize } from "../components/AskForPrize";
-import { ShutPurse } from "../components/Purse";
+import { PageHead, type How } from "../components/PageHead";
 import { QrCode } from "../components/QrCode";
 import { Chip, CopyButton, Notice, Skeleton, TxLink, useTitle } from "../components/ui";
 import { useIncoming, type Incoming, type ReceivedPrize } from "../hooks/useIncoming";
@@ -14,29 +14,21 @@ import { formatUsdCents, formatUtcDateTime, formatXlm, formatXlmRounded, shortAd
 import { LOOK_BACK } from "../lib/incoming";
 import { matchRequests, sentRequests } from "../lib/request";
 
+const HOW: How = {
+  steps: [
+    { title: "The organizer lists you", text: "With your Stellar address, or with a claim link when you have none." },
+    { title: "They pay in one go", text: "Your dollars become XLM at the midpoint of two live prices. If the prices can't be trusted, nobody is paid." },
+    { title: "It's yours", text: "An address receives it at once. With a link, you claim into a new passkey account or your own wallet." },
+  ],
+  note: "The public receipt shows the amount and the rate.",
+};
+
 export default function ReceivePage() {
-  useTitle("Receive a prize");
+  useTitle("Receive");
   return (
-    <div className="stack-xl">
-      <section className="receive-hero">
-        <div className="stack">
-          <h1 className="big">Been sent a prize?</h1>
-          <p className="lead">Paste the claim link you were sent. You don't need a wallet, an account or any XLM.</p>
-          <OpenClaimLink />
-        </div>
-        <ShutPurse className="receive-art" />
-      </section>
-
-      <section aria-labelledby="how-h">
-        <h2 id="how-h" className="h2">How a winner gets paid</h2>
-        <ol className="steps three">
-          <li><h3>1. The organizer lists you</h3><p>With your Stellar address, or with a claim link when you have none. Nothing is paid yet.</p></li>
-          <li><h3>2. They pay in one go</h3><p>Your dollars become XLM at the midpoint of two live prices, read in the payment itself. If the prices can't be trusted, nobody is paid.</p></li>
-          <li><h3>3. It's yours</h3><p>An address receives it at once. With a link, you claim into a new passkey account or your own wallet. The public receipt shows the amount and the rate.</p></li>
-        </ol>
-      </section>
-
-      <MyWallet />
+    <div className="stack-lg">
+      <PageHead title="Receive" line="Open a prize link, or watch your address." how={HOW} />
+      <Winner />
     </div>
   );
 }
@@ -52,24 +44,29 @@ function OpenClaimLink() {
   }
   return (
     <form
-      className="stack"
+      className="panel"
+      aria-labelledby="open-h"
       onSubmit={(e) => {
         e.preventDefault();
         open(value);
       }}
     >
+      <div className="panel-body stack">
+        <h2 id="open-h">Open a prize link</h2>
+        <p>You don't need a wallet, an account or any XLM.</p>
       <div className="field">
         <label htmlFor="claim-link">Your claim link</label>
         <input id="claim-link" type="text" inputMode="url" autoComplete="off" spellCheck={false} placeholder="https://purse-lime.vercel.app/c/1234/0#S…" value={value} aria-invalid={problem ? true : undefined} aria-describedby="claim-link-help" onChange={(e) => { setValue(e.target.value); setProblem(null); }} />
         <span id="claim-link-help" className={problem ? "err" : "hint"} role={problem ? "alert" : undefined}>{problem ?? "Whoever has this link can claim the prize, so keep it to yourself. Purse doesn't store it."}</span>
       </div>
-      <button type="submit" className="btn primary">Open my prize</button>
+        <button type="submit" className="btn primary">Open my prize</button>
+      </div>
     </form>
   );
 }
 
-/** Prizes paid straight to a wallet, read from the network, and requests for more. */
-function MyWallet() {
+/** A claim link first, then the prizes paid straight to a wallet, read from the network, and requests for more. */
+function Winner() {
   const wallet = useWallet();
   const { hash } = useLocation();
   const inLink = parseAddressInput(decodeURIComponent(hash.slice(1)));
@@ -89,13 +86,15 @@ function MyWallet() {
   }
 
   return (
-    <section aria-labelledby="mine-h" className="receive-grid">
-      <div className="panel">
+    <div className="receive-grid">
+      <div className="stack-lg">
+      <OpenClaimLink />
+      <section className="panel" aria-labelledby="mine-h">
         <div className="panel-body stack">
-          <h2 id="mine-h" className="h2">Paid to your own wallet</h2>
+          <h2 id="mine-h">Paid to your own wallet</h2>
           {address === null ? (
             <form className="stack" onSubmit={(e) => { e.preventDefault(); show(typed); }}>
-              <p>See the prizes an address has received, and watch new ones arrive. Anyone can look: it's all public.</p>
+              <p>Watch an address for prizes. Anyone can look: it's all public.</p>
               <div className="field">
                 <label htmlFor="my-address">Your Stellar address</label>
                 <input id="my-address" type="text" className="mono" autoComplete="off" spellCheck={false} placeholder="G… or M…" value={typed} aria-invalid={problem ? true : undefined} aria-describedby="my-address-help" onChange={(e) => { setTyped(e.target.value); setProblem(null); }} />
@@ -111,15 +110,16 @@ function MyWallet() {
             <Received address={address} incoming={incoming} requests={requests} look={look} onOther={() => { setAddress(null); setTyped(""); window.history.replaceState(window.history.state, "", window.location.pathname); }} />
           )}
         </div>
+      </section>
       </div>
-      <div className="panel">
+      <section className="panel" aria-labelledby="ask-h">
         <div className="panel-body stack">
-          <h2 className="h2">Ask for a prize</h2>
+          <h2 id="ask-h">Ask for a prize</h2>
           <p>Won something with a dollar amount? Send the organizer a link that fills in their list for you.</p>
           <AskForPrize address={address ?? ""} onMade={(to) => { setRequests(sentRequests()); show(to); look(); }} />
         </div>
-      </div>
-    </section>
+      </section>
+    </div>
   );
 }
 
@@ -151,8 +151,8 @@ function Received({ address, incoming, requests, look, onOther }: { address: str
         <div className="row">
           <span className="mono own-address" title={address}>{shortAddress(address)}</span>
           <CopyButton text={address} label="Copy address" />
-          <button type="button" className="btn small" aria-expanded={qr} onClick={() => setQr((q) => !q)}>{qr ? "Hide QR code" : "QR code"}</button>
-          <button type="button" className="btn link small other-address" onClick={onOther}>Another address</button>
+          <button type="button" className="btn" aria-expanded={qr} onClick={() => setQr((q) => !q)}>{qr ? "Hide QR code" : "QR code"}</button>
+          <button type="button" className="btn link other-address" onClick={onOther}>Another address</button>
         </div>
         {qr ? <QrCode text={address} label={`QR code of ${address}`} /> : null}
       </div>
@@ -179,7 +179,7 @@ function Received({ address, incoming, requests, look, onOther }: { address: str
         ) : incoming.state === "error" ? (
           <Notice tone="warn" title="Stellar testnet didn't answer" action={<button type="button" className="btn" onClick={look}>Try again</button>}>This says nothing about what was paid.</Notice>
         ) : prizes.length === 0 ? (
-          <p className="muted">None yet among this address's last {LOOK_BACK} payments. This list looks again every few seconds. To be paid, send the organizer your address or a request link.</p>
+          <p className="muted">None yet among this address's last {LOOK_BACK} payments. Prizes show here: send the organizer your address or a request link.</p>
         ) : (
           <>
             {/* One payment can hold several prizes for the same address, so the place in the list is part of the key. */}

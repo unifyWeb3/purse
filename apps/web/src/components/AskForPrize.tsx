@@ -39,7 +39,7 @@ export function AskForPrize({ address, onMade }: { address: string; onMade: (add
             <div className="stack grow">
               <textarea readOnly rows={4} value={made.link} aria-label="Request link" onFocus={(e) => e.target.select()} />
               <div className="row">
-                <CopyButton text={made.link} label="Copy request link" small={false} />
+                <CopyButton text={made.link} label="Copy request link" />
                 <button type="button" className="btn link" onClick={() => { setMade(null); setLeft(new Set()); }}>Make another</button>
                 <button type="button" className="btn link" onClick={() => { forgetRequest(made.at); setMade(null); onMade(request.address.trim()); }}>Delete it</button>
               </div>

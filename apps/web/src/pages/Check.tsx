@@ -6,7 +6,8 @@ import { RunGate } from "../components/RunGate";
 import { AddressSkeleton } from "../components/Skeletons";
 import { MemoAttribution } from "../components/Memo";
 import { FixAddress } from "../components/FixAddress";
-import { BackLink, Chip, DestinationText, Notice, RunSteps, TxLink, useTitle } from "../components/ui";
+import { Chip, DestinationText, Notice, RunSteps, TxLink, useTitle } from "../components/ui";
+import { PageHead, type How } from "../components/PageHead";
 import { useChecks } from "../hooks/useChecks";
 import { claimLinkFor } from "../lib/claimLinks";
 import { isReady, type CheckResult } from "../lib/readiness";
@@ -22,6 +23,16 @@ function resultChip(r: CheckResult | undefined) {
   return <Chip tone="warn">Could not check</Chip>;
 }
 
+const HOW: How = {
+  steps: [
+    { title: "Each address is looked up", text: "On testnet, and in a list of exchange addresses." },
+    { title: "Fix what is blocked", text: "Or pay the others first and fix it later." },
+    { title: "Save the claim links", text: "A winner without a wallet gets one." },
+    { title: "Continue to payment", text: "Nothing is paid before you sign there." },
+  ],
+  note: "This site checks the addresses, not the contract.",
+};
+
 const cents = (entries: Entry[]) => entries.reduce((sum, e) => sum + e.usdCents, 0n);
 
 export function readySummary(run: Run, results: Record<number, CheckResult>) {
@@ -36,7 +47,7 @@ export function readySummary(run: Run, results: Record<number, CheckResult>) {
 
 /** `saving`: the run is on its way to the network. It can be read and checked, but not fixed or paid yet. */
 export function CheckView({ run, reload, saving }: { run: Run; reload: () => void; saving?: "now" | "slow" }) {
-  useTitle(saving ? "Demo payout" : `Address check, run ${run.id}`);
+  useTitle(saving ? "Demo payout" : `Check addresses, run ${run.id}`);
   const { results, recheck, running } = useChecks(run);
   const state = paymentState(run);
   const origin = runOrigin(run);
@@ -48,17 +59,12 @@ export function CheckView({ run, reload, saving }: { run: Run; reload: () => voi
 
   return (
     <div className="stack-lg">
-      <div className="row between">
-        <BackLink to="/">Front page</BackLink>
-        <span className="muted small">{saving ? "Demo run on testnet" : origin.label}</span>
-      </div>
-      <div className="stack">
-        <RunSteps current={2} />
-        <div>
-          <h1 className="big">Check the addresses</h1>
-          <p className="muted">{runName(run)}. {pluralize(run.entries.length, "winner")}, {formatUsdCents(run.totalUsdCents)}. Nothing is paid on this page.</p>
-        </div>
-      </div>
+      <PageHead
+        title={saving ? "Demo payout" : "Check addresses"}
+        line={`${runName(run)}. ${saving ? "Demo run on testnet" : origin.label}. ${pluralize(run.entries.length, "winner")}, ${formatUsdCents(run.totalUsdCents)}. Nothing is paid on this page.`}
+        how={HOW}
+      />
+      <RunSteps current={2} />
 
       {state === "full" ? (
         <Notice tone="accent" title="Nobody on this run is waiting to be paid" action={<Link to={`/r/${id}`} className="btn">Open receipt</Link>}>
@@ -91,7 +97,10 @@ export function CheckView({ run, reload, saving }: { run: Run; reload: () => voi
               )}
             </div>
             {saving ? (
-              <Chip tone="muted" busy>{saving === "slow" ? "Still saving. The network is slower than usual" : "Saving this run on Stellar, a few seconds"}</Chip>
+              <span className="row">
+                <span id="saving-note"><Chip tone="muted" busy>{saving === "slow" ? "Still saving. The network is slower than usual" : "Saving this run on Stellar, a few seconds"}</Chip></span>
+                <button type="button" className="btn primary" disabled aria-describedby="saving-note">Continue to payment</button>
+              </span>
             ) : sum.ready.length > 0 && sum.checking.length === 0 ? (
               <span className="row">
                 <Link to={`/run/${id}/fund`} className="small">Add funds first</Link>
@@ -107,7 +116,7 @@ export function CheckView({ run, reload, saving }: { run: Run; reload: () => voi
       <section className="panel" aria-labelledby="chk-h">
         <div className="panel-head row between">
           <h2 id="chk-h">Winners</h2>
-          <button type="button" className="btn small" onClick={() => recheck()} disabled={running || sum.pending.length === 0}>{running ? "Checking…" : "Check again"}</button>
+          <button type="button" className="btn" onClick={() => recheck()} disabled={running || sum.pending.length === 0}>{running ? "Checking…" : "Check again"}</button>
         </div>
         <div className="table-wrap">
           <table aria-label="Address check results" className="cards-narrow">
@@ -151,7 +160,6 @@ export function CheckView({ run, reload, saving }: { run: Run; reload: () => voi
           </div>
         </section>
       ) : null}
-
     </div>
   );
 }

@@ -101,7 +101,7 @@ main:focus, [tabindex="-1"]:focus { outline: none; }
 .text-face { font-family: var(--font) !important; font-weight: 700 !important; } /* for names with letters Bodoni Moda lacks */
 .big + .muted, .big + p { margin-top: var(--s2); }
 .h2 { font-family: var(--display); font-weight: 600; font-size: 28px; line-height: 34px; letter-spacing: -0.01em; }
-.h3 { font-size: 18px; line-height: 26px; }
+.h3 { font-size: 18px; line-height: 26px; font-weight: 600; }
 .lead { font-size: 18px; line-height: 26px; }
 .muted { color: var(--muted); }
 .small { font-size: 14px; line-height: 20px; }
@@ -195,7 +195,7 @@ tfoot th, tfoot td { border-bottom: 3px double var(--ink); border-top: 1px solid
 .notice > div { flex: 1; min-width: 0; }
 .notice.ok { background: var(--ok-pale); } .notice.warn { background: var(--prize-pale); } .notice.bad { background: var(--bad-pale); }
 .notice strong { display: block; }
-.stack-lg > .notice.accent { background: var(--sheet); border: var(--border); }
+.stack-lg > .notice.accent { background: var(--sheet); border: var(--border); border-radius: var(--card); padding: var(--s5); }
 
 /* Figures side by side */
 .figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--s4) var(--s5); }
@@ -209,7 +209,7 @@ dialog { width: min(440px, calc(100vw - 32px)); padding: 0; border: none; border
 dialog::backdrop { background: #1b1d18a6; }
 .dialog-body { padding: var(--s5); }
 .wallet-list { display: grid; gap: var(--s2); margin: var(--s4) 0 var(--s2); }
-.wallet-list .btn { width: 100%; justify-content: space-between; min-height: 52px; }
+.wallet-list .btn { width: 100%; justify-content: space-between; }
 
 .skel { background: #dde4dc; border-radius: var(--radius); height: 16px; animation: pulse 1.4s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.5; } }
@@ -237,13 +237,13 @@ fieldset.plain legend { padding: 0; margin-bottom: 4px; }
 .import { background: var(--wash); border-radius: var(--radius); padding: var(--s5); }
 .import .table-wrap { background: var(--sheet); border: var(--border); border-radius: var(--radius); }
 
-/* The organizer's four steps. The number says where; the words stay readable at any width. */
+/* The organizer's four steps, under the page head. The number says where; the words stay readable at any width. */
 .run-steps { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); font-size: 14px; line-height: 24px; color: var(--muted); }
 .run-steps li { display: inline-flex; align-items: center; gap: var(--s2); }
-.run-steps .n { width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--field); display: inline-flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
-.run-steps .now { color: var(--ink); font-weight: 700; }
-.run-steps .now .n { background: var(--prize); border-color: var(--ink); }
-.run-steps .done .n { background: var(--ink); border-color: var(--ink); color: #fff; }
+.run-steps .n { width: 24px; height: 24px; border-radius: 50%; border: var(--border); display: inline-flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
+.run-steps .now { color: var(--ink); font-weight: 600; }
+.run-steps .now .n { background: var(--prize-pale); border-color: var(--prize); }
+.run-steps .done .n { border-color: var(--field); }
 
 details > summary { cursor: pointer; font-weight: 600; min-height: 32px; display: inline-flex; align-items: center; gap: var(--s2); list-style: none; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 details > summary::-webkit-details-marker { display: none; }
@@ -277,7 +277,7 @@ details > summary + * { margin-top: var(--s3); }
 @keyframes rise { from { transform: translateY(120px); } }
 
 /* The paper for the altered copy. The lines in the shape of the word shift when something is wrong. */
-.proof { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); background: var(--sheet); border: var(--border); border-radius: var(--radius); overflow: hidden; }
+.proof { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); overflow: hidden; }
 .proof-paper { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--s5); padding: var(--s6) var(--s5) var(--s5); background: #f6f9f4; border-right: var(--border); }
 .proof-paper > :not(.paper-print) { position: relative; }
 .proof-text { padding: var(--s6); }
@@ -329,13 +329,11 @@ details > summary + * { margin-top: var(--s3); }
 .wide { width: 100%; }
 
 /* Proof: each cheat with its honest twin, what happened, and who stops it. */
-.cheats { display: grid; gap: var(--s4); }
-.cheat { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--s4) var(--s6); }
-.cheat-result { background: var(--wash); border-radius: var(--radius); padding: var(--s4); min-height: 172px; }
-.cheat-result.idle { min-height: 0; align-self: start; }
-.outcome { display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 2px var(--s3); }
-.cheat-why { grid-column: 1 / -1; border-top: var(--border); padding-top: var(--s3); display: grid; gap: 4px; }
-.panel ul:not(.plain-list) { padding-left: var(--s5); display: grid; gap: var(--s2); }
+.cheat + .cheat { border-top: var(--border); }
+.cheat-result { background: var(--wash); border-radius: var(--radius); padding: var(--s4); }
+.outcome { display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: var(--s1) var(--s3); }
+details.block > summary + * { margin-top: var(--s3); }
+.panel ul:not(.plain-list), details ul:not(.plain-list) { padding-left: var(--s5); display: grid; gap: var(--s2); }
 .tx-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: var(--s5); }
 
 /* Winner's side: choices, facts before a signature, money in. */
@@ -362,10 +360,7 @@ details > summary + * { margin-top: var(--s3); }
 .money-list .in { white-space: nowrap; }
 .proof-line { margin-top: var(--s4); }
 .money-list > li.arrive { animation: settle 240ms var(--ease) both; }
-.receive-hero { display: grid; grid-template-columns: minmax(0, 1fr) 460px; gap: var(--s6); align-items: center; }
-.receive-art { width: 600px; height: 400px; margin: -56px 0 -56px -92px; max-width: none; }
 .receive-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s5); align-items: start; }
-.steps.three { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: var(--s5); }
 
 .footer { padding: var(--s5) 0; color: var(--muted); font-size: 14px; line-height: 20px; }
 .footer .wrap { display: flex; gap: var(--s2) var(--s5); flex-wrap: wrap; align-items: center; }
@@ -381,12 +376,7 @@ details > summary + * { margin-top: var(--s3); }
   .refuse-art { margin: -24px 0 0 -108px; }
 }
 @media (max-width: 860px) {
-  .cheat { grid-template-columns: minmax(0, 1fr); }
-  .cheat-result { min-height: 0; }
-  .receive-hero, .receive-grid { grid-template-columns: minmax(0, 1fr); }
-  .receive-art { display: none; }
-  .steps.three { grid-template-columns: minmax(0, 1fr); }
-  .steps.three > li + li { background: none; border-top: 1px dashed var(--ink); }
+  .receive-grid { grid-template-columns: minmax(0, 1fr); }
   .proof { grid-template-columns: minmax(0, 1fr); }
   .proof-paper { border-right: none; border-bottom: var(--border); }
 }
@@ -403,6 +393,7 @@ details > summary + * { margin-top: var(--s3); }
   .own-address { order: -2; flex: 1 0 55%; }
   .other-address { order: -1; }
   .outcome { grid-template-columns: minmax(0, 1fr); }
+  .cheat .grow { flex-basis: 100%; }
   .wrap { padding: 0 var(--s4); }
   main { padding-top: var(--s5); }
   .landing > * + * { margin-top: var(--s8); }
@@ -489,7 +480,7 @@ details > summary:active { color: var(--green); }
 }
 @media (max-width: 350px) { .nav-proof { display: none !important; } }
 
-/* ---- Pay winners: the list on the left, a summary that stays in view on the right ---- */
+/* ---- Pay winners and Add funds: the work on the left, one summary that stays in view on the right ---- */
 .pay-grid > * + * { margin-top: var(--s6); }
 .pay-total { font: 500 40px/44px var(--display); letter-spacing: -0.02em; overflow-wrap: anywhere; }
 .pay-total + .hint, .pay-total + .muted { margin-top: 4px; }
@@ -510,7 +501,7 @@ details > summary:active { color: var(--green); }
 .paybar-reason { overflow-wrap: anywhere; }
 .pay-page { padding-bottom: var(--s8); }
 html:has(.pay-page) { scroll-padding-bottom: 128px; }
-@media (min-width: 1000px) {
+@media (min-width: 1200px) {
   .pay-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: var(--s6); align-items: start; }
   .pay-grid > * + * { margin-top: 0; }
   .pay-aside { position: sticky; top: 24px; align-self: start; max-height: calc(100vh - 48px); overflow-y: auto; }
@@ -519,6 +510,8 @@ html:has(.pay-page) { scroll-padding-bottom: 128px; }
   .pay-main .builder-row { grid-template-columns: minmax(0, 1fr) 150px 92px; }
   .pay-main .builder-row > fieldset { grid-column: 1 / -1; grid-row: 2; }
   .pay-main .builder-row > .remove { grid-column: 3; grid-row: 1; }
+  .sum-first > .pay-aside { grid-column: 2; grid-row: 1; }
+  .sum-first > .pay-main { grid-column: 1; grid-row: 1; }
   .pay-page { padding-bottom: 0; }
   html:has(.pay-page) { scroll-padding-bottom: 0; }
 }
@@ -528,21 +521,18 @@ html:has(.pay-page) { scroll-padding-bottom: 128px; }
 .skel-line > .skel { flex: none; max-width: 100%; }
 .skel-head { height: 37px; display: flex; align-items: center; border-bottom: 1px solid var(--ink); }
 .skel-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); min-height: 49px; padding: var(--s3) 0; border-bottom: var(--border); }
-.skel-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s4); }
+.skel-figures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); }
 /* On phones the real rows are cards, much taller than table rows. */
-.skel-figures.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-@media (max-width: 600px) { .skel-figures { grid-template-columns: minmax(0, 1fr); } .skel-figures.two { grid-template-columns: repeat(2, minmax(0, 1fr)); } .skel-row { min-height: 150px; } .skel-table.tall .skel-row { min-height: 270px; } .skel-table.tall .skel-head { display: none; } .skel-phone-pad { display: block; height: 150px; } }
+@media (max-width: 600px) { .skel-row { min-height: 150px; } .skel-table.tall .skel-row { min-height: 270px; } .skel-table.tall .skel-head { display: none; } .skel-phone-pad { display: block; height: 150px; } }
 @media (min-width: 601px) { .skel-table.tall .skel-row { min-height: 96px; } .skel-phone-pad { display: none; } }
 /* The total row under the table: on a phone it is part of the cards. */
 .skel-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); min-height: 59px; border-top: 1px solid var(--ink); }
 @media (max-width: 600px) { .skel-foot { display: none; } }
 
-/* ---- Address check ---- */
-.address-page > div > p { max-width: 60ch; }
-.address-page { max-width: 760px; }
+/* ---- Address check and Check a rate: a form and its answer are read in one narrow column ---- */
+.narrow { max-width: 760px; }
 .list-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s2) var(--s4); }
 .list-top > .import { flex: 1 1 100%; }
-.answer { min-height: 200px; }
 .answer-panel .panel-body > .lead { font-weight: 600; }
 
 /* ---- Locked prizes ---- */

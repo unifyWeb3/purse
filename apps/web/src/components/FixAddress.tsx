@@ -33,16 +33,13 @@ export function FixAddress({ run, entry, onFixed }: { run: Run; entry: Entry; on
 
   if (!open) {
     return (
-      <button type="button" className="btn small" onClick={() => setOpen(true)}>
-        Fix address
-      </button>
+      <button type="button" className="btn" onClick={() => setOpen(true)}>Fix address</button>
     );
   }
 
   return (
     <form
       className="stack"
-      style={{ marginTop: 8 }}
       onSubmit={(ev) => {
         ev.preventDefault();
         void submit();
@@ -73,14 +70,14 @@ export function FixAddress({ run, entry, onFixed }: { run: Run; entry: Entry; on
       </p>
       {isDemo && deployment.sampleWinners?.walletC && value === "" ? (
         <div>
-          <button type="button" className="btn small" onClick={() => setValue(deployment.sampleWinners?.walletC ?? "")}>
+          <button type="button" className="btn" onClick={() => setValue(deployment.sampleWinners?.walletC ?? "")}>
             Use a sample wallet
           </button>
         </div>
       ) : null}
       {error ? <span className="err" role="alert">{error}</span> : null}
       <div className="row">
-        <button type="submit" className="btn small" disabled={busy !== null || value.trim() === ""}>
+        <button type="submit" className="btn" disabled={busy !== null || value.trim() === ""}>
           {busy === "checking" ? "Checking address…" : busy === "submitting" ? "Waiting for confirmation…" : "Check and save address"}
         </button>
         <button

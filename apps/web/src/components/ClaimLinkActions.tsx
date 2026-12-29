@@ -23,7 +23,7 @@ export function ClaimLinkActions({ run, entry, primary }: { run: Run; entry: Ent
       {isDemoRun(run) ? (
         <button
           type="button"
-          className={primary === "claim" ? "btn small primary" : "btn small"}
+          className={primary === "claim" ? "btn primary" : "btn"}
           onClick={() => {
             const url = new URL(link);
             navigate(url.pathname + url.hash);

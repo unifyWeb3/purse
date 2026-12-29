@@ -39,7 +39,7 @@ export function ChooseAddress({ run, entry, secret }: { run: Run; entry: Entry; 
           <p>It asks them to pay your prize straight to <span className="mono">{shortAddress(reply.address)}</span>. Send it the way they sent you your claim link. It holds the address and proof that it came from you, not your claim link.</p>
           <textarea readOnly rows={4} value={reply.link} aria-label="Reply link" onFocus={(e) => e.target.select()} />
           <div className="row">
-            <CopyButton text={reply.link} label="Copy reply link" small={false} />
+            <CopyButton text={reply.link} label="Copy reply link" />
             <button type="button" className="btn link" onClick={() => setReply(null)}>Use another address</button>
           </div>
           <p>Nothing changes until they approve it. After that this claim link stops working, and the prize is paid to your address. If they pay you before that, come back here and claim it.</p>

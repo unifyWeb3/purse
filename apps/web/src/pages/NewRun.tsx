@@ -4,9 +4,9 @@ import { Keypair } from "@stellar/stellar-sdk";
 import type { NewEntry } from "@purse/client";
 import { claimPubkeyHexForSecret } from "../lib/claim";
 import { buildClaimLink, rememberClaimLink } from "../lib/claimLinks";
-import { BackLink, Notice, RunSteps, Settle, useTitle } from "../components/ui";
+import { Notice, RunSteps, Settle, useTitle } from "../components/ui";
+import { PageHead, type How } from "../components/PageHead";
 import { PayBar, useBarWanted } from "../components/PayBar";
-import { YourRuns } from "../components/YourRuns";
 import { primaryAction, saveDisabledReason } from "../lib/saveState";
 import { NotLive } from "../components/Layout";
 import { useWallet } from "../hooks/useWallet";
@@ -30,6 +30,16 @@ import { GetTestXlm } from "../components/GetTestXlm";
 import { recordRunTx } from "../lib/txstore";
 
 type Row = WinnerRowValue;
+
+const HOW: How = {
+  steps: [
+    { title: "List the winners", text: "Type them, or add them from a spreadsheet." },
+    { title: "Save the run", text: "Your wallet signs it, and nobody is paid yet." },
+    { title: "Check the addresses", text: "This site blocks known exchange addresses and accounts that don't exist." },
+    { title: "Pay", text: "Dollars become XLM at the price when you pay." },
+  ],
+  note: "Set your wallet to Testnet. Tested with Varial (formerly Freighter) and Albedo. Hana and Rabet are offered too.",
+};
 
 let nextKey = 1;
 const blank = (): Row => ({ key: nextKey++, label: "", usd: "", mode: "address", address: "", days: 7 });
@@ -235,27 +245,20 @@ export default function NewRunPage() {
       <button type="button" className={action === "connect" ? "btn primary" : "btn"} onClick={() => void wallet.connect()} disabled={wallet.busy}>{wallet.busy ? "Connecting…" : "Connect wallet"}</button>
     );
     const saveButton = (
-      <button type="button" className={action === "save" ? "btn primary" : "btn"} onClick={() => void save()} disabled={reason !== null} aria-describedby="save-reason">{saving ? "Saving…" : "Save run"}</button>
+      <button type="button" className={action === "save" ? "btn primary" : "btn"} onClick={() => void save()} disabled={reason !== null} aria-describedby="save-reason">{saving ? "Saving…" : total > 0n ? `Save ${pluralize(winnerCount, "winner")}` : "Save run"}</button>
     );
     // The bar has room for one button: the one to press next.
     if (where === "bar") return walletReady || importing ? saveButton : connect;
     return <>{walletReady ? null : connect}{saveButton}</>;
   }
 
-  if (!isDeploymentReady()) {
-    return <div className="stack"><BackLink to="/">Front page</BackLink><h1 className="big">Pay winners</h1><NotLive /></div>;
-  }
+  const head = <PageHead title="Pay winners" line="Type or paste the winners and their prizes in dollars. Saving pays nobody." how={HOW} />;
+  if (!isDeploymentReady()) return <div className="stack-lg">{head}<NotLive /></div>;
 
   return (
     <div className="stack-lg pay-page">
-      <BackLink to="/">Front page</BackLink>
-      <div className="stack">
-        <RunSteps current={1} />
-        <div>
-          <h1 className="big">Pay winners</h1>
-          <p className="muted">List the winners and their prizes in dollars. They are paid in XLM at the price when you pay. Saving pays nobody.</p>
-        </div>
-      </div>
+      {head}
+      <RunSteps current={1} />
 
       {savedEarlier !== null ? (
         <Notice tone="accent" title={`Run #${savedEarlier} was saved`} action={<Link to={`/run/${savedEarlier}/check`} className="btn">Open run #{savedEarlier.toString()}</Link>}>
@@ -278,7 +281,7 @@ export default function NewRunPage() {
             <div className="panel-body field">
               <label htmlFor="run-name">What are the prizes for?</label>
               <input id="run-name" type="text" value={name} maxLength={100} placeholder="Spring Hackathon prizes" aria-invalid={showAll && nameProblem ? true : undefined} aria-describedby="run-name-help" onChange={(e) => setName(e.target.value)} />
-              <span id="run-name-help" className={showAll && nameProblem ? "err" : "hint"}>{showAll && nameProblem ? nameProblem : "Winners see this name when they claim, and it is on the public receipt."}</span>
+              <span id="run-name-help" className={showAll && nameProblem ? "err" : "hint"}>{showAll && nameProblem ? nameProblem : "Winners see this name when they claim."}</span>
             </div>
             <div className="panel-body rule stack">
               {prepared && importing ? <p>This list came with the link you opened. Check it like any other: nothing is added until you say so, and nothing is paid here.</p> : null}
@@ -336,9 +339,7 @@ export default function NewRunPage() {
                 </>
               )}
 
-              {wallet.address === null ? (
-                <p className="hint">Set your wallet to Testnet. Tested with Varial (formerly Freighter) and Albedo. Hana and Rabet are offered too.</p>
-              ) : funds?.state === "missing" ? (
+              {wallet.address === null ? null : funds?.state === "missing" ? (
                 <Notice tone="warn" title="This wallet isn't on testnet yet" action={<GetTestXlm address={wallet.address} onFunded={refreshFunds} />}>
                   It needs test XLM to save and pay a run. It's free, and it isn't real money.
                 </Notice>
@@ -375,9 +376,7 @@ export default function NewRunPage() {
         </aside>
       </div>
 
-      <YourRuns />
-
-      {/* Below 1000 px: the total and the next button stay in reach until the summary itself is on screen. */}
+      {/* Below 1200 px: the total and the next button stay in reach until the summary itself is on screen. */}
       <PayBar wanted={bar} total={formatUsdCents(total)} reason={reason}>{buttons("bar")}</PayBar>
     </div>
   );

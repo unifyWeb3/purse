@@ -64,7 +64,7 @@ export function WinnerRow({ number, row, errors, warnings, onChange, onLeave, on
           </div>
         )}
       </fieldset>
-      {onRemove ? <button type="button" className="btn small remove" aria-label={`Remove winner ${number}`} onClick={onRemove}>Remove</button> : null}
+      {onRemove ? <button type="button" className="btn remove" aria-label={`Remove winner ${number}`} onClick={onRemove}>Remove</button> : null}
     </div>
   );
 }

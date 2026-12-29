@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { BackLink, Chip, CopyButton, Notice, Skeleton, useTitle } from "../components/ui";
+import { Chip, CopyButton, Empty, Notice, Skeleton, useTitle } from "../components/ui";
+import { PageHead, type How } from "../components/PageHead";
 import { FieldMessage } from "../components/FieldMessage";
 import { RateScale } from "../components/RateScale";
 import { deployment } from "../deployment";
@@ -14,6 +15,15 @@ import { compare, findPayment, purseRecord, rateHash, readPaymentInput, readRate
 /** On the main network: Kraken moving 1.1 million of its own XLM into storage, by the names in StellarExpert's directory. */
 const KRAKEN = "1c8eaef4e54f3d34e0507032f7c96ba75beff7ebd3eb09fd1ad1f972960ae8f1";
 
+const HOW: How = {
+  steps: [
+    { title: "Paste a transaction", text: "A link or a hash, on the main network or testnet, whoever sent it. Nothing is signed or sent." },
+    { title: "Add the dollars you were promised", text: "Leave them out to see only what the payment was worth." },
+    { title: "Compare", text: "The market price is the average of real trades of XLM for USDC on Stellar's own exchange around that minute." },
+  ],
+  note: "A difference isn't proof of a mistake.",
+};
+
 type State =
   | { kind: "empty" }
   | { kind: "looking" }
@@ -21,7 +31,7 @@ type State =
   | { kind: "answer"; payment: FoundPayment; record: PurseRecord | null; market: MarketPrice | null; cents: bigint | null };
 
 export default function RatePage() {
-  useTitle("Which rate did you get?");
+  useTitle("Check a rate");
   const [tx, setTx] = useState("");
   const [usd, setUsd] = useState("");
   const [to, setTo] = useState("");
@@ -96,19 +106,16 @@ export default function RatePage() {
   const example = deployment.rateExample;
   const busy = state.kind === "looking";
   return (
-    <div className="stack-lg address-page">
-      <BackLink to="/">Front page</BackLink>
-      <div>
-        <h1 className="big">Which rate did you get?</h1>
-        <p className="muted">Paid a dollar prize in XLM? See the rate behind it, next to what XLM really traded for at that minute. It works for any payment on Stellar, with real money too, whoever sent it.</p>
-      </div>
+    <div className="stack-lg">
+      <PageHead title="Check a rate" line="See the rate behind any XLM payment, next to the market at that minute." how={HOW} />
+      <div className="stack-lg narrow">
 
       <form className="panel" onSubmit={submit} noValidate>
         <div className="panel-body stack">
           <div className="field">
             <label htmlFor="rate-tx">Transaction</label>
             <input id="rate-tx" ref={txField} type="text" className="mono" value={tx} placeholder="https://stellar.expert/explorer/public/tx/…" autoComplete="off" autoCapitalize="off" spellCheck={false} aria-invalid={txError ? true : undefined} aria-describedby="rate-tx-help" onChange={(e) => { setTxError(null); edit(setTx, e.target.value); }} />
-            {txError ? <FieldMessage id="rate-tx-help" error={txError} /> : <span id="rate-tx-help" className="hint">A link from your wallet or an explorer, or the transaction's hash. Main network or testnet. Nothing is signed or sent.</span>}
+            {txError ? <FieldMessage id="rate-tx-help" error={txError} /> : <span id="rate-tx-help" className="hint">A link from your wallet or an explorer, or the hash. Nothing is signed or sent.</span>}
           </div>
           <div className="field">
             <label htmlFor="rate-usd">Dollars you were promised</label>
@@ -126,9 +133,9 @@ export default function RatePage() {
         </div>
       </form>
 
-      <section aria-label="Answer" className="answer" role="status">
+      <section aria-label="Answer" role="status">
         {state.kind === "empty" ? (
-          <p className="muted">Nothing checked yet. The answer appears here.</p>
+          <Empty><p>The rate you got and the market's rate show here. Paste a transaction above.</p></Empty>
         ) : state.kind === "looking" ? (
           <div className="stack">
             <p>Looking up the payment, then every trade around that minute…</p>
@@ -153,6 +160,7 @@ export default function RatePage() {
           </div>
         )}
       </section>
+      </div>
     </div>
   );
 }

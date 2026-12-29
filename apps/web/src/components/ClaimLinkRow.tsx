@@ -85,7 +85,7 @@ export function ClaimLinkRow({ run, entry, onReplaced }: { run: Run; entry: Entr
         <span className="row">
           {link ? <CopyButton text={link} label="Copy claim link" /> : demo ? <LostDemoLink /> : null}
           {!demo && (!link || short) ? (
-            <button type="button" className="btn small" onClick={() => void replace()} disabled={busy}>{busy ? "Waiting for your wallet…" : "Make a new link"}</button>
+            <button type="button" className="btn" onClick={() => void replace()} disabled={busy}>{busy ? "Waiting for your wallet…" : "Make a new link"}</button>
           ) : null}
         </span>
       </div>
