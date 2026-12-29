@@ -2,11 +2,18 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
+import type { NewEntry } from "@purse/client";
 import type { Lock } from "@purse/client/clasp";
+import { StrKey } from "@stellar/stellar-sdk";
 import { WriteWinners } from "../components/WriteWinners";
+import { clasp } from "../hooks/useLock";
 import { encodeJudgeCode } from "../lib/judgeCode";
+import { agentRequest } from "../lib/lockList";
 import JudgeCodePage, { JudgeCodeResult } from "./JudgeCode";
+import { Action } from "./Lock";
+import LockIntroPage from "./LockIntro";
 import LockNewPage from "./LockNew";
+import ProofPage from "./Proof";
 
 const text = (node: ReactNode) =>
   renderToStaticMarkup(<MemoryRouter>{node}</MemoryRouter>)
@@ -76,5 +83,64 @@ describe("writing the winners of a lock", () => {
     expect(html).toMatch(/class="btn primary"[^>]*disabled=""/);
     expect(out).toContain("Paste your list first");
     expect(count(html, /class="btn primary"/g)).toBe(1);
+  });
+});
+
+const winners: NewEntry[] = [{ label: "Ada", usdCents: 50_000n, destination: { kind: "wallet", address: StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 1)) } }];
+const action = (of: Lock) => <Action lock={of} winners={winners} run={null} mine={null} demoWaits={false} reload={() => {}} />;
+
+describe("a lock the judges have signed", () => {
+  const listHex = clasp.listHash(1n, winners);
+  const signed: Lock = { ...lock, votes: [0, 1].map((judge) => ({ judge, listHex, turn: 1, at: 0 })) };
+
+  it("offers an AI agent in a closed part below the two buttons", () => {
+    const html = renderToStaticMarkup(<MemoryRouter>{action(signed)}</MemoryRouter>);
+    const out = text(action(signed));
+    expect(html).toMatch(/<details><summary>Or let an AI agent press Pay<\/summary>/);
+    expect(html.indexOf("<details>")).toBeGreaterThan(html.indexOf("for the sponsor, then pay"));
+    for (const s of ["can't change the winners or the amounts", "the contract refuses", "This page updates by itself when it has paid.", "Copy the request for your agent"]) expect(out).toContain(s);
+    expect(count(html, /class="btn primary"/g)).toBe(1);
+  });
+  it("doesn't offer it while signatures are missing", () => {
+    expect(text(action(lock))).not.toContain("AI agent");
+  });
+  it("writes a request with the endpoint, the tool and the whole link", () => {
+    const out = agentRequest("https://x.test/api/mcp", "https://x.test/lock/1#w=abc");
+    for (const s of ["https://x.test/api/mcp", "pay_lock", "https://x.test/lock/1#w=abc"]) expect(out).toContain(s);
+    expect(out).not.toMatch(/—/);
+  });
+});
+
+describe("a paid lock", () => {
+  const paid = (held: bigint): Lock => ({ ...lock, held, state: { kind: "paid", runId: 7n } });
+  it("can send what is left back to the sponsor, as the second button", () => {
+    const html = renderToStaticMarkup(<MemoryRouter>{action(paid(1n))}</MemoryRouter>);
+    expect(html).toMatch(/class="btn"[^>]*>Send it back to the sponsor</);
+    expect(html).toMatch(/class="btn primary"[^>]*>Open the receipt</);
+    expect(count(html, /class="btn primary"/g)).toBe(1);
+  });
+  it("has no such button when nothing is left", () => {
+    expect(text(action(paid(0n)))).not.toContain("Send it back");
+  });
+});
+
+describe("what nobody can do with a lock", () => {
+  it("has six entries in three columns, two of them on agents and on who sees the winners", () => {
+    const html = renderToStaticMarkup(<MemoryRouter><LockIntroPage /></MemoryRouter>);
+    const out = text(<LockIntroPage />);
+    expect(html).toContain('class="columns three gap-top"');
+    expect(count(html, /<dt>/g)).toBe(6);
+    for (const s of ["An AI agent can press Pay", "holds only a hash of the list", "after #", "Anyone with the judges' link can read them", "pressing Pay publishes the list"]) expect(out).toContain(s);
+    expect(out).not.toMatch(/—/);
+  });
+});
+
+describe("the tools on the proof page", () => {
+  it("lists all seven and says which one moves money", () => {
+    const out = text(<ProofPage />);
+    expect(out).toContain("check_address, get_live_rate, get_receipt, verify_receipt, prepare_run, check_lock, pay_lock");
+    expect(out).toContain("Six of the seven tools only read.");
+    expect(out).toContain("pay_lock moves money, but it can't choose where");
+    expect(out).not.toContain("can't sign or pay");
   });
 });

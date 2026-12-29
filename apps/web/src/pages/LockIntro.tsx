@@ -60,11 +60,13 @@ export default function LockIntroPage() {
 
       <section aria-labelledby="cant-h">
         <h2 id="cant-h" className="h2">What nobody can do, us included</h2>
-        <dl className="columns gap-top">
+        <dl className="columns three gap-top">
           <div><dt>Change the winners</dt><dd>The judges sign the exact names, amounts and addresses. Any other list stays unsigned, and the contract won't pay it.</dd></div>
           <div><dt>Take the money early</dt><dd>The sponsor gets it back only after the deadline, and only if nobody was paid.</dd></div>
           <div><dt>Stop the payment</dt><dd>Once enough judges have signed, anyone can press Pay. Nobody has to be asked.</dd></div>
           <div><dt>Promise what isn't there</dt><dd>The contract won't lock less XLM than the promised dollars are worth at that moment.</dd></div>
+          <div><dt>Let an AI agent decide</dt><dd>An AI agent can press Pay, but it decides nothing. The winners and amounts are the ones the judges signed.</dd></div>
+          <div><dt>See the winners early on-chain</dt><dd>Until the payment the contract holds only a hash of the list. The names travel in the part of the link after #, which isn't sent to a server when the page opens. Anyone with the judges' link can read them, and pressing Pay publishes the list.</dd></div>
         </dl>
       </section>
 

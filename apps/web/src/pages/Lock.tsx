@@ -17,7 +17,7 @@ import { approve, isBy, judgesOnThisDevice } from "../lib/judge";
 import { keyMark } from "../lib/judgeCode";
 import { askDemoJudge, deliverSignature, LockApiError, openLock, returnRest } from "../lib/lockApi";
 import { LOCK_DEMO_NAME } from "../lib/lockDemo";
-import { listInFragment, listTotal, lockPath } from "../lib/lockList";
+import { agentRequest, listInFragment, listTotal, lockPath } from "../lib/lockList";
 import { checkDestination, type CheckResult } from "../lib/readiness";
 import { encodeMuxedAddress } from "@purse/client";
 
@@ -93,7 +93,7 @@ function LockView({ lock, reload }: { lock: Lock; reload: () => void }) {
 
 type Busy = null | "device" | "signing" | "paying" | "cheating";
 
-function Action({ lock, winners, run, mine, demoWaits, reload }: { lock: Lock; winners: NewEntry[] | null; run: Run | null; mine: { seat: number; credentialId: string } | null; demoWaits: boolean; reload: () => void }) {
+export function Action({ lock, winners, run, mine, demoWaits, reload }: { lock: Lock; winners: NewEntry[] | null; run: Run | null; mine: { seat: number; credentialId: string } | null; demoWaits: boolean; reload: () => void }) {
   const [busy, setBusy] = useState<Busy>(null);
   const [problem, setProblem] = useState<{ title: string; text: string } | null>(null);
   const [cheat, setCheat] = useState<"idle" | "refused" | "paid">("idle");
@@ -105,6 +105,7 @@ function Action({ lock, winners, run, mine, demoWaits, reload }: { lock: Lock; w
         <Chip tone="ok"><strong>Paid{run?.receipts[0] ? ` on ${formatUtcDateTime(run.receipts[0].rate.observedAt)}` : ""}</strong></Chip>
         <div className="row"><Link to={receiptPath(lock.state.runId)} className="btn primary">Open the receipt</Link><CopyButton text={absoluteAppUrl(`/lock/${lock.id}`)} label="Copy link to this lock" small={false} /></div>
         <p className="small muted">{lock.held > 0n ? `${formatXlm(lock.held)} XLM wasn't needed. It can only go back to the sponsor.` : "What wasn't needed went back to the sponsor."}</p>
+        {lock.held > 0n ? <GiveBack lock={lock} reload={reload} /> : null}
       </div>
     );
   if (lock.state.kind === "returned") return <Chip tone="muted">Returned to the sponsor</Chip>;
@@ -181,6 +182,13 @@ function Action({ lock, winners, run, mine, demoWaits, reload }: { lock: Lock; w
             <button type="button" className="btn" onClick={() => void tryToCheat()} disabled={busy !== null}>{busy === "cheating" ? "Asking the contract…" : `Swap ${winners[0].label} for the sponsor, then pay`}</button>
           </div>
           {cheat === "refused" ? <Notice tone="ok" title="The contract refused. The purse stays shut">With {winners[0].label}'s {formatUsdCents(winners[0].usdCents)} going to the sponsor's own wallet it is another list, and no judge signed that one. This was a live simulation on testnet: nothing was sent.</Notice> : cheat === "paid" ? <Notice tone="bad" title="The contract would have paid it">That should never happen. Please tell us.</Notice> : null}
+          <details>
+            <summary>Or let an AI agent press Pay</summary>
+            <div className="stack">
+              <p>It can't change the winners or the amounts, because the judges signed them. Give it a changed list and the contract refuses. This page updates by itself when it has paid.</p>
+              <div><CopyButton text={() => agentRequest(absoluteAppUrl("/api/mcp"), absoluteAppUrl(lockPath(lock.id, winners)))} label="Copy the request for your agent" small={false} /></div>
+            </div>
+          </details>
         </>
       ) : mine && !iSigned ? (
         <>
@@ -220,7 +228,7 @@ function Judges({ lock, winners, seat }: { lock: Lock; winners: NewEntry[] | nul
   );
 }
 
-/** A lock nobody opened in time. Anyone can press this: the money can only go to the sponsor. */
+/** A lock nobody opened in time, or XLM a payment left over. Anyone can press this: the money can only go to the sponsor. */
 function GiveBack({ lock, reload }: { lock: Lock; reload: () => void }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
