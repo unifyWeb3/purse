@@ -6,12 +6,13 @@ For people who run hackathons, grants and bounties, and for the winners they pay
 
 ## Pages
 
+- [Home](https://purse-lime.vercel.app/app): the runs and locks made in this browser, what they wait for, and the live price
 - [Pay winners](https://purse-lime.vercel.app/new): list winners, check addresses, pay from your own wallet
 - [Lock prizes](https://purse-lime.vercel.app/lock): lock prize money before the judging. Judges score in secret, a contract adds the sealed scores up without opening any and pays the highest totals; or judges sign a list of winners. Includes a demo where the visitor is a judge
 - [Receive](https://purse-lime.vercel.app/receive): open a claim link, see prizes arrive, ask for one with a link
 - [Address check](https://purse-lime.vercel.app/address): can this address safely receive a prize?
 - [Proof](https://purse-lime.vercel.app/proof): seven ways to cheat Purse, four of them run live against the contracts, and every recorded transaction
-- [Which rate did you get?](https://purse-lime.vercel.app/rate): the rate behind any XLM payment on Stellar, main network or testnet, next to what XLM traded for at that minute
+- [Check a rate](https://purse-lime.vercel.app/rate): the rate behind any XLM payment on Stellar, main network or testnet, next to what XLM traded for at that minute
 - Receipts: https://purse-lime.vercel.app/r/{run number}, for example [run 1001](https://purse-lime.vercel.app/r/1001)
 
 ## Tools for software (MCP)

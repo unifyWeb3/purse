@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { matchPath, MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import app from "../App.tsx?raw";
+import { deployment } from "../deployment";
 import Landing from "./Landing";
 
 vi.mock("../hooks/data", () => {
@@ -40,7 +41,7 @@ describe("the front page", () => {
     expect(html).toContain('<section class="hero">');
   });
   it("sends people to the app, a seat, each proof and the outside receipt", () => {
-    for (const to of ["/app", "/lock", "/lock/107", "/rate", "/r/1001", "/r/1570"]) expect(links).toContain(to);
+    for (const to of ["/app", "/lock", `/lock/${deployment.clasp.juryExample?.lockId}`, "/rate", "/r/1001", "/r/1570"]) expect(links).toContain(to);
     expect(html.match(/btn primary/g)).toHaveLength(1);
   });
   it("links only to pages the app has", () => {

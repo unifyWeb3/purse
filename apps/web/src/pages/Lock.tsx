@@ -32,7 +32,7 @@ export default function LockPage() {
   if (load.state === "loading") return <div className="stack"><h1 className="page-title">Reading the lock…</h1><SkeletonRows rows={5} /></div>;
   if (load.state !== "ready")
     return <div className="stack"><h1 className="page-title">The lock couldn't be read</h1><Notice tone="warn" title="Stellar testnet didn't answer" action={<button type="button" className="btn primary" onClick={reload}>Try again</button>}>The money in it is safe either way.</Notice></div>;
-  if (!load.data) return <div className="stack"><h1 className="page-title">No such lock</h1><p>{id !== null && id < FIRST_LOCK_ID ? "Locks below 101 were made with the first version of the contract, which was replaced on 29 December 2026. Their receipts still work. " : "Check the link. "}Or <Link to="/lock">see how a lock works</Link>.</p></div>;
+  if (!load.data) return <div className="stack"><h1 className="page-title">No such lock</h1><p>{id !== null && id < FIRST_LOCK_ID ? `Locks below ${FIRST_LOCK_ID} were made with an earlier version of the contract, which was replaced on 29 December 2026. Their receipts still work. ` : "Check the link. "}Or <Link to="/lock">see how a lock works</Link>.</p></div>;
   return <EitherLock lock={load.data} reload={reload} />;
 }
 

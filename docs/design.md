@@ -9,6 +9,13 @@ Two rules stand above the others:
 
 IBM Carbon was the rulebook for tables, forms, density and status. Purse uses none of its packages or its look.
 
+## Two places
+
+- **The app** is where people act: Home, Pay winners, Lock prizes, Judge, Receive and the four checks. A sidebar from 1024 px, a menu sheet below that. It is plain: one typeface, white cards on a quiet page, one button that matters.
+- **Documents** are what people check: the receipt, the claim page, and every slip wherever it lies. They are printed like money and have no navigation, only a way back. The front page is printed too.
+- Every page of the app starts the same way: its name as the sidebar has it, one line, and "How it works" behind a button. An explanation goes there, or it goes away.
+- The plan, the measurements and the wireframes are in [design-audit.md](design-audit.md).
+
 ## The look: printed like money
 
 A proof is a printer's word: the first impression pulled from an engraved plate. Purse pays money and proves it, so it is drawn the way banknotes and cheques are, where the decoration is there to be checked.
@@ -19,7 +26,7 @@ A proof is a printer's word: the first impression pulled from an engraved plate.
 | **The paper** | Fine lines that hide a word, as on a cheque. "Try an altered copy" shifts the lines and the paper says VOID. That happens only there, and the text next to it says that nothing on the network changed |
 | **The sealed ink** | A sealed score, drawn as banks print the inside of an envelope: lines that hide what is under them (`components/SealedInk.tsx`). Every line comes from the 64 bytes the contract keeps, so the picture holds nothing that isn't on the chain. Only for scores that are sealed |
 | **The purse** | Says what the money does. Open with a receipt in it: a payment is on record. Shut: the contract refuses, or a prize still waits. On the claim page it opens when the prize is claimed. Never used as filler |
-| **The ribbon** | Engine-turned line work along the top of every page and every slip, in inks that run into each other |
+| **The ribbon** | Engine-turned line work along the top of every document and every slip, in inks that run into each other. Not in the app |
 | **The slip** | White paper with an ink outline, the ribbon and a double rule under the total. **Only for what the contract has recorded**: the receipt, the example on the front page, the prize on the claim page. Estimates and forms sit on plain panels |
 | **Ink** | Means act. There is one green-black button per screen, and one focus ring that reads on every ground |
 | **Gold** | A prize that waits for its winner, and the step you are on |
@@ -35,10 +42,13 @@ The colour stays in the artwork. Panels, tables, forms and buttons are plain, so
 | --- | --- | --- |
 | Colour | page `#eff2ec`, sheet `#ffffff`, ink `#10231d`, muted `#51605a`, gold `#e8b93c`, ok `#1a6f38`, warn `#8a4600`, bad `#a3151c` | Status colours appear only in marks and messages |
 | Inks | `#0b5f4e`, `#1f7f5c`, `#7f8a2c`, `#b98a16`, in that order | The seal and the ribbon, nothing else. Never red: a red seal is an altered copy |
-| Headlines | Bodoni Moda, 500 and 600. 20/26 on slips, 28/34, 40/44 page title and the front page's sections, 64/68 claim amount, 86/91 front page headline | Never below 20 px, never in tables. On phones 86 becomes 56, and 40 becomes 30 (28 for the front page's sections) |
+| Headlines on documents | Bodoni Moda, 500 and 600. 18/26 on a small slip, 22/28 on slips, 28/34, 40/44 titles, 64/68 claim amount, 86/91 front page headline | Never in the app, never in tables. On phones 86 becomes 56, and 40 becomes 28 |
+| Titles in the app | Public Sans. 28/34 the page, 22/28 a section, 18/26 a card, 40/44 in weight 300 for one sum of money on a card | The token `--display` is Public Sans inside `.app`, and Bodoni again inside a slip |
 | Text | Public Sans. 14/20 help, 16/24 text and tables, 18/26 section titles and key figures | Nothing below 14 |
-| Space | 4, 8, 12, 16, 24, 32, 48, 64, 112 px | 16 inside a panel, 32 between sections, 96 between parts of the front page (64 on phones) |
-| Radius | 6 px; 2 on slips | |
+| Space | 4, 8, 12, 16, 24, 32, 48, 64 px, and no others | 24 inside a card (16 on phones), 32 between sections, 16 between fields, 96 between parts of the front page (64 on phones) |
+| Corners | 12 px a card, 8 px a control, 2 px paper | |
+| Icons | Our own, 20 px, 1.5 px line (`components/icons.tsx`) | Always beside a word |
+| Buttons | 44 px high, everywhere | |
 
 Bodoni is a typeface for engraving: its thin strokes need size, so the small optical cut (13) is used at every size to keep them visible. Public Sans was chosen for a measurable reason: its digits all have the same width, so columns of amounts line up. Both are self-hosted, 27 and 20 KB, under the [OFL](../apps/web/src/fonts/OFL.txt). A run name with letters Bodoni Moda lacks, such as Ọjà or Łódź, is set in Public Sans whole.
 
@@ -71,9 +81,9 @@ If a payment would take more than 1% above the amount on screen, it isn't sent t
 
 ## Page grid
 
-- One column up to 1120 px. The claim page stops at 520 px.
+- In the app: a sidebar of 248 px and at most 1056 px beside it. A page where something is put together has a second column of 360 px from 1200 px on, with the total, the one button and why it is off. Documents: 1120 px, the claim page 520 px.
 - Below 760 px, form rows stack. Below 600 px, winner tables become cards with the name and the dollars on the first line: nobody scrolls sideways to see an amount or a status.
-- Pages start with a way back (except the front page, the receipt and the claim page), the four steps on the organizer's three pages, one `h1`, then one line saying what the page is for.
+- Pages start with one `h1`, one line saying what the page is for, and on the organizer's three pages the four steps.
 - What to do next sits at the top of the page, not under a long table.
 
 ## Tables
@@ -98,7 +108,7 @@ If a payment would take more than 1% above the amount on screen, it isn't sent t
 - One primary button per screen, for the step that moves the money or the task forward. It names the action and the amount: "Pay 3 winners, $100.00".
 - Everything else is secondary. Text links go somewhere; text buttons are for small side actions such as Cancel.
 - A disabled button always has a reason in words next to it.
-- On phones, everything that can be pressed is at least 44 px high, except a link inside a sentence.
+- Everything that can be pressed is at least 44 px high, except a link inside a sentence.
 
 ## Status
 
@@ -151,19 +161,20 @@ A whole run is never just "Paid" while a prize waits: it says "Paid, 1 waiting t
 | Screen | Its one job | Primary action |
 | --- | --- | --- |
 | Front page | Say what Purse does in four parts and under 330 words: the purse with a real receipt; three proofs as coupons on one sheet, each with a real piece of the product and one link; one prize seen from both sides (organizer and winner, the same figures, chosen with a tab list); what to know before using it | Open the app |
+| Home | Say where this browser's prizes stand: paid, waiting to be claimed, not paid yet, and the runs and locks behind the sums. What can't be read is named, never left out silently. On a first visit there are two tiles and nothing else | Pay winners; on a first visit Be a judge |
 | Pay winners | Turn a list of winners into a saved run. The list is on the left; a summary with the total stays in view on the right, and on phones as a bar at the bottom | Connect wallet, then Save run |
-| Locked prizes | Seat the visitor on a jury at once, then say how a sum can be public when the numbers aren't, what nobody can do, and what it can't prove | Take your seat |
-| A judging in secret | One slider for each entry, then one button. What was given disappears under the sealed ink, beside the judge's own numbers, which only their device has. The purse stays shut until the count; then totals, places and the receipt | Seal my scores, then Count and pay |
+| Lock prizes | Two ways in: a seat on our practice jury, or a lock of your own. Then what nobody can do, and what it can't prove | Take your seat |
+| A judging in secret | One slider for each entry, then one button. What was given disappears under the sealed ink, beside the judge's own numbers, which only their device has. Before sealing, a judge can check that another judge is real, because one who is keeps the scores secret. The purse stays shut until the count; then totals, places and the receipt | Seal my scores, then Count and pay |
 | A lock | Say how much waits, for whom, and what is missing. The purse stays shut until the contract has paid; then the receipt comes out of it. The list to sign is a plain table: it is recorded only when it is paid | Sign these winners, then Pay the winners |
-| Be a judge | Make a passkey and a code for the organizer | Make my judge code |
-| Lock prizes | Name the judges, the sum and the days, and show what leaves the wallet | Lock $X |
-| Which rate did you get? | Give the rate behind any XLM payment, next to the market at that minute, and never call a difference a mistake. No seal and no slip: nothing here is recorded by the contract | Check the rate |
+| Judge | Make a passkey and a code for the organizer | Make my judge code |
+| Lock prizes for your event | Name the judges, the sum and the days, and show what leaves the wallet | Lock $X |
+| Check a rate | Give the rate behind any XLM payment, next to the market at that minute, and never call a difference a mistake. No seal and no slip: nothing here is recorded by the contract | Check the rate |
 | Address check | Say whether one pasted address can receive a prize, without a wallet | Check address |
 | Pay (after the address check) | Winners on the left; on the right a summary that stays in view (dollars paid, XLM leaving the wallet, held for claim links, fee, rate) and the one button. Each row follows the real payment: checking, ready, paying (before the wallet signs), confirming (after), paid or held. One payment is one transaction, so its rows move together. The result says what was paid and what is still to pay, then what to do next | Pay N winners, $ |
 | Receipt | Prove who got what, and the rate behind it. The total paid comes first, in the large figure, with the XLM under it | none; Copy link, CSV, Print |
 | Claim | Get the prize to a winner, with a passkey or into a wallet they have. Before it is paid, let them name an address instead | Claim my prize, then Send with passkey |
 | Receive | The winner's own front door: open a claim link, watch an address for prizes, or ask an organizer with a link | Open my prize |
 | Add funds | What the organizer's wallet still needs for one run, for the organizer or a sponsor. It watches the balance and says when it is enough | Open in a wallet app, then Go on to pay |
-| Proof | Let anyone try to cheat. Every cheat runs beside its honest version, so a refusal means something, and each says whether the contract or only this site stops it | Try all five |
+| Proof | Let anyone try to cheat. Every cheat runs beside its honest version, so a refusal means something, and each says whether the contract or only this site stops it | Try all seven |
 
 The demo is not a separate design. It is the same four steps with a test organizer, so what a visitor learns there is what they use for their own list.
