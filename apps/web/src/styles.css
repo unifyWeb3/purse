@@ -146,6 +146,8 @@ p > .btn.link { display: inline; min-height: 0; line-height: inherit; }
 .chip { display: inline-flex; align-items: flex-start; gap: var(--s2); line-height: 24px; overflow-wrap: break-word; } /* a status never breaks inside a word, however narrow its column */
 .chip svg { flex: none; width: 16px; height: 16px; margin-top: 4px; }
 .chip.muted { color: var(--muted); }
+.pay-total .chip { line-height: inherit; }
+.pay-total .chip svg { margin-top: var(--s3); }
 .chip.busy svg { animation: turn 1.2s linear infinite; }
 .tag { border: 1px solid currentColor; border-radius: var(--radius); padding: 0 var(--s2); font-size: 14px; line-height: 22px; white-space: nowrap; }
 @keyframes turn { to { transform: rotate(360deg); } }
