@@ -57726,13 +57726,19 @@ var testnet_default = {
     what: "A test on purpose: an ordinary payment of a $30.00 prize on 28 December 2026 at the rate of two days earlier"
   },
   clasp: {
-    contractId: "CDUVFYORXWGH7YMVE54WYAJ4ED2QQWBVZXAKQIFHVKPFUCVFI5JNNOME",
-    wasmHash: "dabef80689a6e7ed1985a506f8e265067c80848dbbb2ec1b6a9db526fee56a7e",
-    firstLockId: 201,
-    deployedAt: "2026-12-29T17:53:57.483Z",
-    wasmUploadTxHash: "608b06358f807a7f90c4e33901b35de10fe39ddb9815b3cd1e5e9e14f0eccce1",
-    deployTxHash: "28e5c3184316279c48676c5781e0ddbc259e2150360a824074c30d8cda51f0a0",
+    contractId: "CBYRW24XOEFBSE2522OWEJZ25K6SGK5AB5G6LEXM6DIDEJRLWA7V35GU",
+    wasmHash: "3a6155e2abeb948931618e9903bef265fadbfe2a4397fcbd4388c431c3e7b659",
+    firstLockId: 301,
+    deployedAt: "2026-12-29T19:13:17.904Z",
+    wasmUploadTxHash: "9c55fae4dff873386b3967e75a61b04e40605a0f89b2b5e3353145f848f7731b",
+    deployTxHash: "23e531320b71a690dbfd9e59ebdaa04e4278a27f12049273e9f1d1cf33d48b3c",
     previous: [
+      {
+        contractId: "CDUVFYORXWGH7YMVE54WYAJ4ED2QQWBVZXAKQIFHVKPFUCVFI5JNNOME",
+        wasmHash: "dabef80689a6e7ed1985a506f8e265067c80848dbbb2ec1b6a9db526fee56a7e",
+        firstLockId: 201,
+        replacedAt: "2026-12-29T19:13:17.903Z"
+      },
       {
         contractId: "CBHYZXCJAOYD3EFPYYU4NB2QJGKNTUESO4AXQ34AOHSXJB6Y5PH32XX5",
         wasmHash: "cb8167147b00a48d8c18f352d4b4c2cfce55777fb8a11521aa6d10ec01a3d8bb",
@@ -57746,48 +57752,48 @@ var testnet_default = {
         replacedAt: "2026-12-29T12:22:14.572Z"
       }
     ],
-    example: {
-      lockId: 201,
-      runId: 1780,
-      txs: {
-        lock: "84771482c59dc248aef1a6e8db6fcd1d49328085905e679924503f5180c36bd0",
-        sign0: "2c3a9aef1543dcc5e6aaaaec9890c7b466fe324806b429823353e0af1469b461",
-        sign2: "61a4bb9ef017de08afe6a0265c8aab88650ead59115e485ffad4bb18959197f9",
-        open: "2d5562855c55dee797aac23daea6a2527992e6f839d911a89e010560f06c9876",
-        back: "2ff780d626604b20dd1974a11cb4577a3ad4bc03b5c2277901a2b26b005aafc6"
-      }
-    },
-    juryExample: {
-      lockId: 202,
-      runId: 1781,
-      txs: {
-        lock: "1b2de81632971766a97153567c53b8e78504cb3f37d115fc48f44ef7e0ad9ac6",
-        cast0: "01c653182b432b72b96f87ffc402cbe9eec3971a124f41abb2ab206b35aac650",
-        cast1: "37337fa34dbd2d8055c93c162c224f8f06ff9ffe00a7609aab4a7474eb0a1179",
-        cast2: "f725d979fedef0e247751b60eb13fd15745c02f3d1a341dac99e88e239419376",
-        count: "c79b2d6cb5c3f273d9a8ac99e6f84808d86b22015b75d8652c6388788a1d82ff",
-        back: "91110dd286894615c31e3a2d2d5dc7995cc17d9ffcb9b40a5ed45aa931e4f87b"
-      }
-    },
     awayExample: {
-      lockId: 203,
-      runId: 1782,
+      lockId: 301,
+      runId: 1810,
       txs: {
-        lock: "bdbf23fe9988eb5fe02c4ca17137a05dcad843cca90e02d9725c157626ff34e7",
-        cast0: "2bd5207074e1fc5404a53ba72e2c36f86dd5ba85b8cc2dd0f577c2a642aaf602",
-        cast1: "d6b8f88fae0d68eda8d47a2366ae122ccb54961cd7327a88c4f0d3c6f5a5f092",
-        cover0: "e8d128e343f36dfd725245c9e39fdf56df6a12ffe49e84947dd6faff1ca25672",
-        cover1: "07addecee21818305fc60153fa4e21c23cbdff0284c0af05374c1d25654236c2",
-        count: "f831e5071cb93419d156adc78171e648c3a07806a09c31d22afd3b49f2315899",
-        back: "2d1540b5b591c07872a2bf3943b5e51abcd015d37fffdbcc8d9ecc9188dab011"
+        lock: "8d2c4e63cccca731693c198721f2033cf3a1c4d064cc267597cbaaa0bfd46485",
+        cast0: "dbf4c226c7a97e9fbd86813c2b25ddc9be14fc2d34602edb98a08b6e7de70bbc",
+        cast1: "45a26bff4eca04325aafd09e01bbaef57a2c3f8cb4f468d1e1a1282e336f0970",
+        cover0: "4dccf1097392e05dc691b08c1e2da3f3505776b1947ea7387b43bbebf264471e",
+        cover1: "35bfc9f59e933a663b7760b4a67c0b85c8efbeaadf49c4dfb376e057d83cd050",
+        count: "e33e6ea9fa27dc14f5349be7b0c8af3eb55baefca2e6902948b321f095ddf053",
+        back: "bd00e6d69a658fc7fc19d0c72ded2db0f3e9ff7a65aeee5c4c0956f453196ba6"
       }
     },
     exhibit: {
-      lockId: 204,
+      lockId: 304,
       judge: 0,
-      secretHex: "9c5250e1a7ad38c93353f361fa88a687e795b5652c16bf854e3333990eade141",
+      secretHex: "b40275954a3389d9e9b9fd40dca19e9fbe933dae6f64ddd969201207dadaf30f",
       txs: {
-        lock: "18e1273b44ccf89a3bea30d30ee0d907808f07b6968039fd81b97409143b3afb"
+        lock: "b62d103ae5249932e7be13a8d3672021bedb5e80b993b4a6d08b2d24856f365e"
+      }
+    },
+    example: {
+      lockId: 305,
+      runId: 1811,
+      txs: {
+        lock: "7a36dd1a310ae7ab22b2be8e2c7e0673627cfd3b3f51374c3c3719729bb26ea8",
+        sign0: "a45690bec3c711984deb5c9c0a76036485aac0399be6311de1b42d92f5acc723",
+        sign2: "1cf4606669d86eaf26b24dcd2bd6d38338b9f3f1e5f95c08654f052bf22f7c9b",
+        open: "ce96d22dd5fa69ef0fa0378bf8aa3bd95dbe146fa8a480b941546f8c7d31916d",
+        back: "660ce3a3dfa7228cc346dcfbaa929dd3612cd8b652fd24e5ce034ff94d474e48"
+      }
+    },
+    juryExample: {
+      lockId: 306,
+      runId: 1812,
+      txs: {
+        lock: "de4fa439c89096244ce8b847efbb4e7f09ca855a5e171b8c1224af06ee000da6",
+        cast0: "ed5cb9e0aacdae56db3a5caea1ccec000bad350af9ee6523ce470aa94f8d5006",
+        cast1: "19094571e3cf4ccf1471373f4af4e3cd283559174b3cd7ff90abaf70850bda54",
+        cast2: "1e67f0eed7202a5a4a14829f36d7355c71985512c2f5b8e98a3ce6a7a6792484",
+        count: "40ce3d98c1962672caff903fa18886debe07fdd953f4f8e23fc8563d39e24a37",
+        back: "1b5a0969119497608f539a2e88a27632e2f21432ad750f2919d2e43c03ecb60d"
       }
     }
   }
@@ -58037,7 +58043,7 @@ var Client2 = class extends Client {
         "AAAAAQAAAAAAAAAAAAAABUp1ZGdlAAAAAAAAAgAAADZUaGUgcGFzc2tleSdzIHB1YmxpYyBrZXk6IGFuIHVuY29tcHJlc3NlZCBQLTI1NiBwb2ludC4AAAAAAANrZXkAAAAD7gAAAEEAAAAAAAAABG5hbWUAAAAQ",
         "AAAAAQAAAAAAAAAAAAAABVJlYWR5AAAAAAAACAAAAB1JcyB0aGlzIHRoZSBsaXN0IGBvcGVuYCBwYXlzPwAAAAAAAAZhZ3JlZWQAAAAAAAEAAAAvV2hhdCB0aGUgbGlzdCBwYXlzLCBhZ2FpbnN0IHRoZSBsb2NrJ3MgcHJvbWlzZS4AAAAABWNlbnRzAAAAAAAACwAAADxXaGVuIHRoZSBzcG9uc29yIG1heSB0YWtlIHRoZSBtb25leSBiYWNrIGlmIG5vYm9keSB3YXMgcGFpZC4AAAAKZnJlZV9hZnRlcgAAAAAABgAAAAAAAAAEaGVsZAAAAAsAAAAAAAAABGxpc3QAAAPuAAAAIAAAAAAAAAAGbmVlZGVkAAAAAAAEAAAAAAAAAAZzaWduZWQAAAAAAAQAAABLWExNIGl0IHRha2VzIGF0IHRoaXMgbW9tZW50J3MgcmF0ZTsgMCB3aGVuIFB1cnNlIHRydXN0cyBubyBwcmljZSByaWdodCBub3cuAAAAAAdzdHJvb3BzAAAAAAs=",
         "AAAAAgAAAAAAAAAAAAAABVN0YXRlAAAAAAAAAwAAAAAAAAAAAAAABkxvY2tlZAAAAAAAAQAAABdQYWlkIGJ5IHRoaXMgUHVyc2UgcnVuLgAAAAAEUGFpZAAAAAEAAAAGAAAAAAAAAAAAAAAIUmV0dXJuZWQ=",
-        "AAAAAQAAAB9XaGF0IHRoaXMgY29udHJhY3Qga2VlcHMgb2YgaXQuAAAAAAAAAAAGQmFsbG90AAAAAAAJAAAAMU9uZSBiaXQgZm9yIGVhY2gganVkZ2Ugd2hvIGhhcyBoYW5kZWQgaW4gYSBzaGVldC4AAAAAAAAEY2FzdAAAAAQAAABLT25lIGJpdCBmb3IgZWFjaCBqdWRnZSB3aG8gaGFzIHRha2VuIHRoZSBtaXNzaW5nIGp1ZGdlcyBvdXQgb2YgdGhlaXIgc2hlZXQuAAAAAAdjb3ZlcmVkAAAAAAQAAAAAAAAAB2VudHJpZXMAAAAD6gAAB9AAAAAHRW50cmFudAAAAAAkRWFjaCBqdWRnZSdzIGtleXMgZm9yIHRoZXNlIGVudHJpZXMuAAAABGtleXMAAAPqAAAADgAAAAAAAAAJa2V5c19oYXNoAAAAAAAD7gAAACAAAABHT25lIGJpdCBmb3IgZWFjaCBqdWRnZSB3aG8gc2NvcmVkLCBidXQgd2FzIGxlZnQgb3V0IGZvciBub3QgZG9pbmcgdGhhdC4AAAAACGxlZnRfb3V0AAAABAAAAE9XaGVuIHNvbWVib2R5IHdhcyBsYXN0IGxlZnQgb3V0LCBvciAwLiBUaGUgb3RoZXJzIHRoZW4gaGF2ZSB0byBjb3ZlciBvbmNlIG1vcmUuAAAAAAtsZWZ0X291dF9hdAAAAAAGAAAAAAAAAAZwcml6ZXMAAAAAA+oAAAALAAAAAAAAAAN0b3AAAAAABA==",
+        "AAAAAQAAAB9XaGF0IHRoaXMgY29udHJhY3Qga2VlcHMgb2YgaXQuAAAAAAAAAAAGQmFsbG90AAAAAAAHAAAAMU9uZSBiaXQgZm9yIGVhY2gganVkZ2Ugd2hvIGhhcyBoYW5kZWQgaW4gYSBzaGVldC4AAAAAAAAEY2FzdAAAAAQAAABLT25lIGJpdCBmb3IgZWFjaCBqdWRnZSB3aG8gaGFzIHRha2VuIHRoZSBtaXNzaW5nIGp1ZGdlcyBvdXQgb2YgdGhlaXIgc2hlZXQuAAAAAAdjb3ZlcmVkAAAAAAQAAAAAAAAAB2VudHJpZXMAAAAD6gAAB9AAAAAHRW50cmFudAAAAAAkRWFjaCBqdWRnZSdzIGtleXMgZm9yIHRoZXNlIGVudHJpZXMuAAAABGtleXMAAAPqAAAADgAAAAAAAAAJa2V5c19oYXNoAAAAAAAD7gAAACAAAAAAAAAABnByaXplcwAAAAAD6gAAAAsAAAAAAAAAA3RvcAAAAAAE",
         "AAAAAgAAAAAAAAAAAAAABk9wZW5lZAAAAAAAAgAAAAEAAAAAAAAABFBhaWQAAAABAAAABgAAAAEAAABYUHVyc2UgcmVmdXNlZCB0aGUgcHJpY2UsIGFuZCB0aGlzIHJ1biBzYXlzIHdoeS4gTm90aGluZyBtb3ZlZCwgYW5kIGFueW9uZSBjYW4gdHJ5IGFnYWluLgAAAAdSZWZ1c2VkAAAAAAEAAAAG",
         "AAAAAQAAAC9Tb21lYm9keSB3aG8gbWF5IHdpbiwga25vd24gYmVmb3JlIHRoZSBqdWRnaW5nLgAAAAAAAAAAB0VudHJhbnQAAAAAAgAAAFlBIHdhbGxldCwgb3IgYSBtdXhlZCBhZGRyZXNzLiBObyBjbGFpbSBsaW5rczogdGhlIGFkZHJlc3MgaXMgZml4ZWQgYmVmb3JlIGFueW9uZSBoYXMgd29uLgAAAAAAAAtkZXN0aW5hdGlvbgAAAAfQAAAAEEVudHJ5RGVzdGluYXRpb24AAAAAAAAABWxhYmVsAAAAAAAAEA==",
         "AAAABQAAAAAAAAAAAAAACUNhc3RFdmVudAAAAAAAAAEAAAAEY2FzdAAAAAMAAAAAAAAAAmlkAAAAAAAGAAAAAQAAAAAAAAAFanVkZ2UAAAAAAAAEAAAAAAAAAAAAAAAFc2hlZXQAAAAAAAPuAAAAIAAAAAAAAAAB",
@@ -58052,14 +58058,13 @@ var Client2 = class extends Client {
         "AAAAAAAAAKZQYXkgdGhlIHdpbm5lcnMgdGhlIGp1ZGdlcyBzaWduZWQuIEFueW9uZSBjYW4gY2FsbCBpdCwgc28gb25jZSBlbm91Z2gganVkZ2VzIGhhdmUgc2lnbmVkLApub2JvZHkgaGFzIHRvIGJlIGFza2VkLiBJdCBhbGwgaGFwcGVucyBpbiB0aGlzIHRyYW5zYWN0aW9uLCBvciBub3RoaW5nIGRvZXMuAAAAAAAEb3BlbgAAAAIAAAAAAAAAAmlkAAAAAAAGAAAAAAAAAAd3aW5uZXJzAAAAA+oAAAfQAAAACE5ld0VudHJ5AAAAAQAAB9AAAAAGT3BlbmVkAAA=",
         "AAAAAAAAARBSZWNvcmQgYSBqdWRnZSdzIHNpZ25hdHVyZS4gQW55b25lIGNhbiBkZWxpdmVyIGl0OiB0aGUgcGFzc2tleSBpcyB3aGF0IGNvdW50cy4gQSBqdWRnZSBjYW4Kc2lnbiBhbm90aGVyIGxpc3QgdW50aWwgdGhlIG1vbmV5IGhhcyBtb3ZlZCwgYW5kIG9ubHkgdGhlaXIgbmV3ZXN0IHNpZ25hdHVyZSBjb3VudHMuIE9uY2UKZW5vdWdoIG9mIHRoZW0gYWdyZWUsIG9ubHkgYXMgbWFueSBqdWRnZXMgYWdyZWVpbmcgb24gYW5vdGhlciBsaXN0IGNhbiBjaGFuZ2Ugd2hhdCBpcyBwYWlkLgAAAARzaWduAAAABQAAAAAAAAACaWQAAAAAAAYAAAAAAAAABWp1ZGdlAAAAAAAABAAAAAAAAAAEbGlzdAAAA+4AAAAgAAAAAAAAAAR0dXJuAAAABAAAAAAAAAAJYXNzZXJ0aW9uAAAAAAAH0AAAAAlBc3NlcnRpb24AAAAAAAAA",
         "AAAAAAAAAHJBZGQgdGhlIHNoZWV0cyB1cCBhbmQgcGF5IHRoZSBlbnRyaWVzIHdpdGggdGhlIGhpZ2hlc3QgdG90YWxzLiBBbnlvbmUgY2FuIGNhbGwgaXQsIGFuZCB0aGVyZQppcyBub3RoaW5nIHRvIGNob29zZS4AAAAAAAVjb3VudAAAAAAAAAEAAAAAAAAAAmlkAAAAAAAGAAAAAQAAB9AAAAAGT3BlbmVkAAA=",
-        "AAAAAAAAAQ9XaGVuIHRoZSB0aW1lIGlzIHVwIGFuZCBhIGp1ZGdlIG5ldmVyIHNjb3JlZCwgdGhlIG90aGVycyB0YWtlIHRoZSBtYXNrcyB0aGV5IHNoYXJlZCB3aXRoIHRoYXQKanVkZ2Ugb3V0IG9mIHRoZWlyIG93biBzaGVldHMsIGFuZCB0aGUgY291bnQgZ29lcyBvbiB3aXRob3V0IHRoZW0sIGFzIGxvbmcgYXMgYG5lZWRlZGAganVkZ2VzIGRvCnNvLiBUaGUgcHJvb2YgY2FuIG9ubHkgY29tZSBmcm9tIHRoZSBqdWRnZSdzIG93biBzZWNyZXQsIHNvIG5vIHBhc3NrZXkgaXMgYXNrZWQuAAAAAAVjb3ZlcgAAAAAAAAMAAAAAAAAAAmlkAAAAAAAGAAAAAAAAAAVqdWRnZQAAAAAAAAQAAAAAAAAABWNvdmVyAAAAAAAADgAAAAA=",
+        "AAAAAAAAAX1XaGVuIHRoZSB0aW1lIGlzIHVwIGFuZCBhIGp1ZGdlIG5ldmVyIHNjb3JlZCwgdGhlIG90aGVycyB0YWtlIHRoZSBtYXNrcyB0aGV5IHNoYXJlZCB3aXRoIHRoYXQKanVkZ2Ugb3V0IG9mIHRoZWlyIG93biBzaGVldHMsIGFuZCB0aGUgY291bnQgZ29lcyBvbiB3aXRob3V0IHRoZW0uIEFsbCBvZiB0aGVtIGhhdmUgdG8uIE5vYm9keQp3aG8gc2NvcmVkIGNhbiBiZSBsZWZ0IG91dDogdGhlIGp1ZGdlcyB3b3VsZCBoYXZlIHRvIHRha2UgdGhlaXIgbWFza3Mgb2ZmIHRoYXQgc2hlZXQgdG9vLCBhbmQKaXQgaXMgcHVibGljIGFscmVhZHkuIFRoZSBwcm9vZiBjYW4gb25seSBjb21lIGZyb20gdGhlIGp1ZGdlJ3Mgb3duIHNlY3JldCwgc28gbm8gcGFzc2tleSBpcyBhc2tlZC4AAAAAAAAFY292ZXIAAAAAAAADAAAAAAAAAAJpZAAAAAAABgAAAAAAAAAFanVkZ2UAAAAAAAAEAAAAAAAAAAVjb3ZlcgAAAAAAAA4AAAAA",
         "AAAAAAAAAD5FdmVyeXRoaW5nIGBvcGVuYCB3b3VsZCBhc2sgYWJvdXQgdGhpcyBsaXN0LCB3aXRob3V0IGRvaW5nIGl0LgAAAAAABXJlYWR5AAAAAAAAAgAAAAAAAAACaWQAAAAAAAYAAAAAAAAAB3dpbm5lcnMAAAAD6gAAB9AAAAAITmV3RW50cnkAAAABAAAH0AAAAAVSZWFkeQAAAA==",
         "AAAAAAAAAFJFYWNoIGVudHJ5J3MgdG90YWwsIG9uY2UgZXZlcnkgc2hlZXQgdGhhdCBjb3VudHMgaXMgaW4uIE5vIHNoZWV0IGlzIG9wZW5lZCBmb3IgaXQuAAAAAAAGdG90YWxzAAAAAAABAAAAAAAAAAJpZAAAAAAABgAAAAEAAAPqAAAABA==",
         "AAAAAAAAAAAAAAAIZ2V0X2xvY2sAAAABAAAAAAAAAAJpZAAAAAAABgAAAAEAAAPoAAAH0AAAAARMb2Nr",
         "AAAAAAAAAB1XaGF0IGEganVkZ2UncyBwYXNza2V5IHNpZ25zLgAAAAAAAAljaGFsbGVuZ2UAAAAAAAAEAAAAAAAAAAJpZAAAAAAABgAAAAAAAAAFanVkZ2UAAAAAAAAEAAAAAAAAAARsaXN0AAAD7gAAACAAAAAAAAAABHR1cm4AAAAEAAAAAQAAA+4AAAAg",
         "AAAAAAAAAFdBIGp1ZGdlJ3Mgc2VhbGVkIHNjb3JlcyBhcyB0aGV5IHdlcmUgaGFuZGVkIGluOiBvbmUgcG9pbnQgb2YgdGhlIGN1cnZlIGZvciBldmVyeSBlbnRyeS4AAAAACWdldF9zaGVldAAAAAAAAAIAAAAAAAAAAmlkAAAAAAAGAAAAAAAAAAVqdWRnZQAAAAAAAAQAAAABAAAD6AAAAA4=",
         "AAAAAAAAALJHaXZlIHRoZSBzcG9uc29yIHdoYXQgaXNuJ3Qgb3dlZCB0byBhIHdpbm5lcjogdGhlIHJlc3QgYWZ0ZXIgYSBwYXltZW50LCBvciBldmVyeXRoaW5nIHdoZW4gdGhlCmRlYWRsaW5lIHBhc3NlZCB3aXRob3V0IG9uZS4gQW55b25lIGNhbiBjYWxsIGl0LCBhbmQgaXQgY2FuIG9ubHkgZ28gdG8gdGhlIHNwb25zb3IuAAAAAAAJZ2l2ZV9iYWNrAAAAAAAAAQAAAAAAAAACaWQAAAAAAAYAAAABAAAACw==",
-        "AAAAAAAAASxBIGp1ZGdlIHdobyBzY29yZWQsIGJ1dCBkb2Vzbid0IGNvdmVyIGZvciB0aGUgb25lcyB3aG8gYXJlIG1pc3NpbmcsIGNhbid0IGhvbGQgdGhlIG90aGVycyB1cAplaXRoZXIgd2hpbGUgYG5lZWRlZGAgb3RoZXJzIGFyZSBsZWZ0LiBUd28gZGF5cyBhZnRlciB0aGUgZGVhZGxpbmUgYW55b25lIGNhbiBoYXZlIHRoZW0gbGVmdApvdXQsIGFuZCB0aGUgcmVzdCBjb3ZlciBvbmNlIG1vcmUuIE90aGVyd2lzZSB0d28ganVkZ2VzIHdvcmtpbmcgdG9nZXRoZXIgY291bGQgc2VuZCB0aGUgbW9uZXkgYmFjayB0byB0aGUgc3BvbnNvci4AAAAJbGVhdmVfb3V0AAAAAAAAAQAAAAAAAAACaWQAAAAAAAYAAAAA",
         "AAAAAAAAAIpXaGF0IGEgbGlzdCBvZiB3aW5uZXJzIGlzIGNhbGxlZCB3aGVuIGp1ZGdlcyBzaWduIGl0LiBJdCBuYW1lcyB0aGlzIGNvbnRyYWN0IGFuZCB0aGlzIGxvY2ssIHNvCmEgc2lnbmF0dXJlIGlzIHdvcnRoIG5vdGhpbmcgYW55d2hlcmUgZWxzZS4AAAAAAAlsaXN0X2hhc2gAAAAAAAACAAAAAAAAAAJpZAAAAAAABgAAAAAAAAAHd2lubmVycwAAAAPqAAAH0AAAAAhOZXdFbnRyeQAAAAEAAAPuAAAAIA==",
         "AAAAAAAAAExBIHByaXplIG5vYm9keSBjbGFpbWVkIGJlZm9yZSBpdHMgZGVhZGxpbmUgY29tZXMgYmFjayBoZXJlLCBmb3IgYGdpdmVfYmFja2AuAAAACXVuY2xhaW1lZAAAAAAAAAIAAAAAAAAAAmlkAAAAAAAGAAAAAAAAAAZ3aW5uZXIAAAAAAAQAAAAA",
         "AAAAAAAAAAAAAAAKZ2V0X2JhbGxvdAAAAAAAAQAAAAAAAAACaWQAAAAAAAYAAAABAAAD6AAAB9AAAAAGQmFsbG90AAA=",
@@ -58093,7 +58098,6 @@ var Client2 = class extends Client {
     challenge: this.txFromJSON,
     get_sheet: this.txFromJSON,
     give_back: this.txFromJSON,
-    leave_out: this.txFromJSON,
     list_hash: this.txFromJSON,
     unclaimed: this.txFromJSON,
     get_ballot: this.txFromJSON,
@@ -58745,9 +58749,8 @@ function freeAfter(lock) {
   return lock.agreedAt === null ? lock.decideBy : Math.max(lock.decideBy, lock.agreedAt) + 7 * 86400;
 }
 function sealedFreeAfter(lock, ballot) {
-  return ballot.cast.filter(Boolean).length >= lock.needed ? Math.max(lock.decideBy, ballot.leftOutAt ?? 0) + 7 * 86400 : lock.decideBy;
+  return lock.decideBy + (ballot.cast.filter(Boolean).length >= lock.needed ? 7 * 86400 : 0);
 }
-var leaveOutAfter = (lock, ballot) => Math.max(lock.decideBy, ballot.leftOutAt ?? 0) + 2 * 86400;
 var FIRST_LOCK_ID = BigInt(testnet_default.clasp.firstLockId);
 var MAX_FEE2 = 1000000000n;
 var INCLUSION_FEE = "1000000";
@@ -58883,9 +58886,7 @@ var ClaspClient = class {
       top: Number(raw.top),
       keysHex: raw.keys.map((k) => bytesToHex3(k)),
       cast: flags(raw.cast),
-      covered: flags(raw.covered),
-      leftOut: flags(raw.left_out ?? 0),
-      leftOutAt: Number(raw.left_out_at ?? 0) || null
+      covered: flags(raw.covered)
     };
   }
   seat(id, judge, b) {
@@ -58906,11 +58907,6 @@ var ClaspClient = class {
   }
   async cover(id, judge, cover) {
     const { txHash } = await this.submit(this.payer(), { fn: "cover" }, (gen) => gen.cover({ id, judge, cover: Buffer8.from(cover) }));
-    return { txHash };
-  }
-  /** Leave out the judges who scored but don't cover for a missing one. Anyone can, two days after the deadline. */
-  async leaveOut(id) {
-    const { txHash } = await this.submit(this.payer(), { fn: "leave_out" }, (gen) => gen.leave_out({ id }));
     return { txHash };
   }
   /** Each entry's total. The contract refuses while a sheet that counts is missing. */
@@ -59253,30 +59249,6 @@ function formatUtcDeadline(ts) {
 function shortAddress(value, head = 6, tail = 6) {
   if (value.length <= head + tail + 1) return value;
   return `${value.slice(0, head)}\u2026${value.slice(-tail)}`;
-}
-
-// src/lib/sealedView.ts
-function sealedPhase(lock, ballot, now) {
-  if (lock.state.kind !== "locked") return lock.state.kind;
-  const sheets = ballot.cast.filter(Boolean).length;
-  if (now > sealedFreeAfter(lock, ballot)) return "failed";
-  if (sheets === ballot.cast.length) return "ready";
-  if (now <= lock.decideBy) return "scoring";
-  if (sheets < lock.needed) return "failed";
-  return ballot.cast.every((c, i) => !c || ballot.covered[i]) ? "ready" : "covering";
-}
-var missingJudges = (ballot) => ballot.cast.flatMap((c, i) => c ? [] : [i]);
-var silentJudges = (ballot) => ballot.cast.flatMap((c, i) => c && !ballot.covered[i] ? [i] : []);
-var canLeaveOut = (lock, ballot, now) => now > leaveOutAfter(lock, ballot) && silentJudges(ballot).length > 0 && ballot.covered.filter(Boolean).length >= lock.needed;
-var addressOf = (d) => d.kind === "claim" ? "" : d.kind === "muxed" ? encodeMuxedAddress(d.address, d.id) : d.address;
-function ranking(totals, entries2, run) {
-  return totals.map((total, entry) => ({
-    entry,
-    total,
-    place: 1 + totals.filter((t) => t > total).length,
-    shared: totals.filter((t) => t === total).length > 1,
-    cents: run?.entries.find((e) => addressOf(e.destination) === addressOf(entries2[entry].destination))?.usdCents ?? 0n
-  })).sort((a, b) => a.place - b.place || a.entry - b.entry);
 }
 
 // src/lib/address.ts
@@ -60795,7 +60767,6 @@ function createLockOps(secret) {
     },
     cast: (p) => deliver((clasp) => clasp.cast(p)),
     cover: (id, judge, cover) => deliver((clasp) => clasp.cover(id, judge, cover)),
-    leaveOut: (id) => deliver((clasp) => clasp.leaveOut(id)),
     count: (id) => deliver((clasp) => clasp.count(id)),
     async start(visitorKeyHex) {
       const rate = await new PurseClient().getRate();
@@ -60887,14 +60858,13 @@ async function handleLock(request2, deps) {
       return json(200, { stroops: stroops2.toString(), txHash });
     }
     if (lock.state.kind !== "locked") return json(409, { error: "not_locked" });
-    if (body.action === "cast" || body.action === "cast_demo" || body.action === "cover" || body.action === "leave_out" || body.action === "count") {
+    if (body.action === "cast" || body.action === "cast_demo" || body.action === "cover" || body.action === "count") {
       const ballot = await ops.getBallot(id);
       if (!ballot) return json(400, { error: "bad_request" });
       if (body.action === "count") {
         const { paid, runId, txHash } = await ops.count(id);
         return json(200, { paid, runId: runId.toString(), txHash });
       }
-      if (body.action === "leave_out") return canLeaveOut(lock, ballot, Date.now() / 1e3) ? json(200, await ops.leaveOut(id)) : json(409, { error: "still_time" });
       const judge = wholeNumber(body.judge, ballot.cast.length - 1);
       if (judge === null) return json(400, { error: "bad_request" });
       if (body.action === "cast_demo") {
@@ -61217,6 +61187,29 @@ function verifyReceipt(run, usual, storedBytes) {
   return checks;
 }
 
+// src/lib/sealedView.ts
+function sealedPhase(lock, ballot, now) {
+  if (lock.state.kind !== "locked") return lock.state.kind;
+  const sheets = ballot.cast.filter(Boolean).length;
+  if (now > sealedFreeAfter(lock, ballot)) return "failed";
+  if (sheets === ballot.cast.length) return "ready";
+  if (now <= lock.decideBy) return "scoring";
+  if (sheets < lock.needed) return "failed";
+  return ballot.cast.every((c, i) => !c || ballot.covered[i]) ? "ready" : "covering";
+}
+var missingJudges = (ballot) => ballot.cast.flatMap((c, i) => c ? [] : [i]);
+var silentJudges = (ballot) => ballot.cast.flatMap((c, i) => c && !ballot.covered[i] ? [i] : []);
+var addressOf = (d) => d.kind === "claim" ? "" : d.kind === "muxed" ? encodeMuxedAddress(d.address, d.id) : d.address;
+function ranking(totals, entries2, run) {
+  return totals.map((total, entry) => ({
+    entry,
+    total,
+    place: 1 + totals.filter((t) => t > total).length,
+    shared: totals.filter((t) => t === total).length > 1,
+    cents: run?.entries.find((e) => addressOf(e.destination) === addressOf(entries2[entry].destination))?.usdCents ?? 0n
+  })).sort((a, b) => a.place - b.place || a.entry - b.entry);
+}
+
 // server/mcp.ts
 var MCP_RATE_LIMIT = { limit: 60, windowMs: 6e4 };
 var MODERN = "2026-07-28";
@@ -61280,7 +61273,7 @@ var namesOf = (lock, seats) => seats.map((i) => lock.judges[i].name).join(", ");
 function sealedWait(lock, ballot, phase) {
   const missing = missingJudges(ballot);
   if (phase === "scoring") return `${ballot.cast.length - missing.length} of ${ballot.cast.length} judges have scored. Still to score: ${namesOf(lock, missing)}, until ${iso(lock.decideBy)}.`;
-  if (phase === "covering") return `The time is up, and ${namesOf(lock, missing)} never scored. The others can finish without them: each has to open the lock's page once on their own device. Still needed: ${namesOf(lock, silentJudges(ballot))}. From ${iso(leaveOutAfter(lock, ballot))} on, anyone can have those left out too, on the lock's page.`;
+  if (phase === "covering") return `The time is up, and ${namesOf(lock, missing)} never scored. The others can finish without them: each has to open the lock's page once on their own device. Still needed: ${namesOf(lock, silentJudges(ballot))}. If one of them never does, nobody can be paid and the money goes back to the sponsor after ${iso(sealedFreeAfter(lock, ballot))}.`;
   return "The judging didn't finish in time, so the money can only go back to the sponsor.";
 }
 async function sealedStatus(lock, ballot, world) {
