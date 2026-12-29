@@ -38,6 +38,12 @@ export interface Lock {
   state: { kind: "locked" } | { kind: "paid"; runId: bigint } | { kind: "returned" };
 }
 
+/** When the sponsor may take unpaid money back: after the deadline, or a week later once enough judges agreed on a list. */
+export function freeAfter(lock: Pick<Lock, "decideBy" | "needed" | "votes">): number {
+  const agreed = lock.votes.some((v) => lock.votes.filter((o) => o.listHex === v.listHex).length >= lock.needed);
+  return lock.decideBy + (agreed ? 7 * 86_400 : 0);
+}
+
 /** What the contract says about paying a list now. */
 export interface Ready {
   listHex: string;

@@ -86,3 +86,14 @@ describe("a list that cannot be trusted gives null", () => {
     expect(listFromText(toBase64Url(Uint8Array.from([0xff, 0xfe, 0xfd])))).toBeNull();
   });
 });
+
+// A reviewer on 29 December: a very long or right-to-left label pushes the address out of a judge's sight.
+describe("a label that hides what a judge signs", () => {
+  const row = (label: string) => toBase64Url(new TextEncoder().encode(JSON.stringify([[label, "100", "GBS4CNWNIQ4T7NRRWPQ5HU7LJTVT2RINVZDHGUGAB6GLLNPV3QQKISZO"]])));
+  it.each([["right-to-left", "Ada\u202Eadrian"], ["a line break", "Ada\nBo"], ["an invisible mark", "Ada\u200B"], ["61 letters", "a".repeat(61)], ["only spaces", "   "]])("isn't read: %s", (_name, label) => {
+    expect(listFromText(row(label))).toBeNull();
+  });
+  it("leaves ordinary names alone", () => {
+    expect(listFromText(row("Sadé Ọlá, 日本"))).toHaveLength(1);
+  });
+});

@@ -15,6 +15,10 @@ export function listToText(winners: NewEntry[]): string {
   return toBase64Url(new TextEncoder().encode(JSON.stringify(rows)));
 }
 
+/** Text that hides or reorders what a judge reads: control characters, invisible marks, right-to-left switches. */
+const HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+const MAX_LABEL = 60;
+
 export function listFromText(text: string | null | undefined): NewEntry[] | null {
   if (!text || text.length > 8_000) return null;
   try {
@@ -22,7 +26,7 @@ export function listFromText(text: string | null | undefined): NewEntry[] | null
     if (!Array.isArray(rows) || rows.length === 0 || rows.length > 20) return null;
     return rows.map((row) => {
       const [label, cents, address] = row as [unknown, unknown, unknown];
-      if (typeof label !== "string" || label === "" || typeof cents !== "string" || !/^[1-9]\d{0,14}$/.test(cents) || typeof address !== "string") throw new Error("row");
+      if (typeof label !== "string" || label.trim() === "" || label.length > MAX_LABEL || HIDDEN.test(label) || typeof cents !== "string" || !/^[1-9]\d{0,14}$/.test(cents) || typeof address !== "string") throw new Error("row");
       if (StrKey.isValidEd25519PublicKey(address)) return { label, usdCents: BigInt(cents), destination: { kind: "wallet" as const, address } };
       const { base, id } = parseMuxedAddress(address);
       return { label, usdCents: BigInt(cents), destination: { kind: "muxed" as const, address: base, id } };

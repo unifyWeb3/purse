@@ -13,6 +13,7 @@ export class LockApiError extends Error {
 
 const SAY: Record<string, string> = {
   rate_limited: "Too many requests from here. Try again in a few minutes.",
+  demo_busy: "The demo is busy. Try again in a few minutes, or open a lock that was already paid.",
   demo_low_funds: "The demo sponsor is low on test XLM. You can still read a lock that was already paid.",
   demo_unavailable: "The demo isn't available right now.",
   contract_refused: "The contract refused it. Nothing was sent.",

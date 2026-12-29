@@ -55409,6 +55409,10 @@ var PurseClient = class {
 };
 
 // ../../packages/client/src/clasp.ts
+function freeAfter(lock) {
+  const agreed = lock.votes.some((v) => lock.votes.filter((o) => o.listHex === v.listHex).length >= lock.needed);
+  return lock.decideBy + (agreed ? 7 * 86400 : 0);
+}
 var MAX_FEE2 = 1000000000n;
 var INCLUSION_FEE = "1000000";
 var P256_ORDER = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;
@@ -55633,6 +55637,8 @@ async function fundWithTestXlm(address, faucet = {}) {
 var fromBase64Url = (text) => Uint8Array.from(Buffer.from(text.replace(/-/g, "+").replace(/_/g, "/"), "base64"));
 
 // src/lib/lockList.ts
+var HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+var MAX_LABEL = 60;
 function listFromText(text) {
   if (!text || text.length > 8e3) return null;
   try {
@@ -55640,7 +55646,7 @@ function listFromText(text) {
     if (!Array.isArray(rows) || rows.length === 0 || rows.length > 20) return null;
     return rows.map((row) => {
       const [label, cents, address] = row;
-      if (typeof label !== "string" || label === "" || typeof cents !== "string" || !/^[1-9]\d{0,14}$/.test(cents) || typeof address !== "string") throw new Error("row");
+      if (typeof label !== "string" || label.trim() === "" || label.length > MAX_LABEL || HIDDEN.test(label) || typeof cents !== "string" || !/^[1-9]\d{0,14}$/.test(cents) || typeof address !== "string") throw new Error("row");
       if (StrKey.isValidEd25519PublicKey(address)) return { label, usdCents: BigInt(cents), destination: { kind: "wallet", address } };
       const { base, id } = parseMuxedAddress(address);
       return { label, usdCents: BigInt(cents), destination: { kind: "muxed", address: base, id } };
@@ -55656,7 +55662,7 @@ var LOCK_DEMO_NAME = "Stellar Hacks: Full Orbit, jury demo";
 var LOCK_DEMO_CENTS = 10000n;
 var LOCK_DEMO_JUDGES = ["Ife (demo judge)", "Bayo (demo judge)", "You"];
 var VISITOR = 2;
-var LOCK_DEMO_DAYS = 7;
+var LOCK_DEMO_DAYS = 1;
 function lockDemoWinners() {
   const s = deployment2.sampleWinners;
   if (!s?.walletC) throw new Error("no sample winners");
@@ -56891,6 +56897,10 @@ function describeError(e) {
 
 // server/lock.ts
 var LOCK_RATE_LIMIT = { limit: 30, windowMs: 10 * 6e4 };
+var LOCK_START_LIMIT = { limit: 40, windowMs: 60 * 6e4 };
+var LOCK_DELIVERY_LIMIT = { limit: 240, windowMs: 60 * 6e4 };
+var starts = createRateLimiter(LOCK_START_LIMIT);
+var deliveries = createRateLimiter(LOCK_DELIVERY_LIMIT);
 var MAX_BODY = 24e3;
 var CUSHION_PERCENT = 110n;
 var json = (status, body, extra = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store", ...extra } });
@@ -57000,6 +57010,7 @@ async function handleLock(request2, deps) {
   try {
     if (body.action === "start") {
       if (typeof body.key !== "string" || !/^04[0-9a-f]{128}$/.test(body.key)) return json(400, { error: "bad_key" });
+      if (!starts.check("everyone").ok) return json(429, { error: "demo_busy" });
       if (!await ops.hasFunds()) return json(503, { error: "demo_low_funds" });
       const { id: id2, txHash } = await ops.start(body.key);
       return json(200, { id: id2.toString(), txHash });
@@ -57008,9 +57019,10 @@ async function handleLock(request2, deps) {
     if (id === null) return json(400, { error: "bad_request" });
     const lock = await ops.getLock(id);
     if (!lock) return json(404, { error: "lock_not_found" });
+    if (!deliveries.check("everyone").ok) return json(429, { error: "demo_busy" });
     if (body.action === "back") {
       if (lock.held === 0n) return json(409, { error: "nothing_left" });
-      if (lock.state.kind === "locked" && Date.now() / 1e3 <= lock.decideBy) return json(409, { error: "still_locked" });
+      if (lock.state.kind === "locked" && Date.now() / 1e3 <= freeAfter(lock)) return json(409, { error: "still_locked" });
       const { stroops, txHash } = await ops.giveBack(id);
       return json(200, { stroops: stroops.toString(), txHash });
     }
@@ -57029,6 +57041,7 @@ async function handleLock(request2, deps) {
       const signature = bytesOf(a.signature, 64, 64);
       const listHex = typeof body.list === "string" && /^[0-9a-f]{64}$/.test(body.list) ? body.list : null;
       if (judge === null || turn === null || !listHex || !authenticatorData || !clientData || !signature) return json(400, { error: "bad_request" });
+      if (lock.votes.some((v) => v.judge === judge && v.listHex === listHex)) return json(409, { error: "already_signed" });
       return json(200, await ops.sign({ id, judge, listHex, turn, assertion: { authenticatorData, clientData, signature } }));
     }
     if (body.action === "open") {

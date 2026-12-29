@@ -7,7 +7,8 @@ export const LOCK_DEMO_CENTS = 10_000n;
 export const LOCK_DEMO_JUDGES = ["Ife (demo judge)", "Bayo (demo judge)", "You"] as const;
 /** The visitor's seat. */
 export const VISITOR = 2;
-export const LOCK_DEMO_DAYS = 7;
+/** A demo nobody finishes gives its money back the next day. */
+export const LOCK_DEMO_DAYS = 1;
 
 export function lockDemoWinners(): NewEntry[] {
   const s = deployment.sampleWinners;

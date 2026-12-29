@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import type { NewEntry, Run } from "@purse/client";
-import type { Lock } from "@purse/client/clasp";
+import { freeAfter, type Lock } from "@purse/client/clasp";
 import { OpenPurse, ShutPurse } from "../components/Purse";
 import { RunSlip } from "../components/RunSlip";
 import { WriteWinners } from "../components/WriteWinners";
@@ -13,10 +13,11 @@ import { absoluteAppUrl } from "../lib/claimLinks";
 import { parseRunIdParam } from "../lib/client";
 import { receiptPath } from "../lib/explorer";
 import { formatUsdCents, formatUtcDate, formatUtcDateTime, formatXlm, formatXlmRounded, pluralize, quoteStroops, shortAddress } from "../lib/format";
-import { approve, isBy, judgesOnThisDevice } from "../lib/judge";
+import { approve, isBy, judgesOnThisDevice, markOf } from "../lib/judge";
 import { askDemoJudge, deliverSignature, LockApiError, openLock, returnRest } from "../lib/lockApi";
-import { LOCK_DEMO_NAME, lockDemoWinners } from "../lib/lockDemo";
+import { LOCK_DEMO_NAME } from "../lib/lockDemo";
 import { listInFragment, listTotal, lockPath } from "../lib/lockList";
+import { checkDestination, type CheckResult } from "../lib/readiness";
 import { encodeMuxedAddress } from "@purse/client";
 
 export default function LockPage() {
@@ -35,17 +36,20 @@ function LockView({ lock, reload }: { lock: Lock; reload: () => void }) {
   const { load } = useRun(paidRun);
   const run = paidRun !== null && load.state === "ready" ? load.data : null;
   const demo = lock.name === LOCK_DEMO_NAME;
+  const waiting = lock.state.kind === "locked";
   const [linked, setLinked] = useState(() => listInFragment(window.location.hash));
   const showList = (list: NewEntry[] | null) => {
     setLinked(list);
     window.history.replaceState(null, "", list ? lockPath(lock.id, list) : window.location.pathname);
   };
-  const winners = useMemo<NewEntry[] | null>(() => (run ? run.entries : linked ?? (demo ? lockDemoWinners() : null)), [run, linked, demo]);
+  const winners = useMemo<NewEntry[] | null>(() => (run ? run.entries : waiting ? linked : null), [run, linked, waiting]);
   const mine = useMemo(() => {
     const here = judgesOnThisDevice();
     const seat = lock.judges.findIndex((j) => here.some((k) => k.keyHex === j.keyHex));
     return seat < 0 ? null : { seat, credentialId: here.find((k) => k.keyHex === lock.judges[seat].keyHex)!.credentialId };
   }, [lock.judges]);
+
+  const late = waiting && Date.now() / 1000 > freeAfter(lock);
 
   // In our own demo one demo judge signs by itself, as soon as the page shows the list.
   const asked = useRef(false);
@@ -70,9 +74,10 @@ function LockView({ lock, reload }: { lock: Lock; reload: () => void }) {
               ? `It was locked on ${formatUtcDate(lock.lockedAt)}, before the judges decided, and went only where they signed.`
               : lock.state.kind === "returned"
                 ? `The judges had until ${formatUtcDate(lock.decideBy)}.`
-                : `It can go only to winners that ${lock.needed} of ${pluralize(lock.judges.length, "judge")} sign. Until ${formatUtcDate(lock.decideBy)}, not even the sponsor can take it back.`}
+                : `It can go only to winners that ${lock.needed} of ${pluralize(lock.judges.length, "judge")} sign. ${late ? "The deadline has passed, so it can now go back to the sponsor instead." : `Until ${formatUtcDate(freeAfter(lock))}, not even the sponsor can take it back.`}`}
           </p>
           <Action lock={lock} winners={winners} run={run} mine={mine} demoWaits={demoWaits} reload={reload} />
+          {late ? <GiveBack lock={lock} reload={reload} /> : null}
         </div>
         <div>{run ? <OpenPurse><RunSlip run={run} short /></OpenPurse> : <ShutPurse className="lock-art" />}</div>
       </section>
@@ -204,8 +209,8 @@ function Judges({ lock, winners, seat }: { lock: Lock; winners: NewEntry[] | nul
           const vote = lock.votes.find((v) => v.judge === i);
           return (
             <li key={j.keyHex}>
-              <span><strong>{j.name}</strong>{i === seat && j.name !== "You" ? " (you)" : ""}</span>
-              {vote ? <Chip tone={vote.listHex === listHex ? "ok" : "warn"}>{vote.listHex === listHex ? "Signed" : "Signed another list"}, {formatUtcDateTime(vote.at)}</Chip> : <Chip tone="muted">{lock.state.kind === "locked" ? "Not signed yet" : "Didn't sign"}</Chip>}
+              <span><strong>{j.name}</strong>{i === seat && j.name !== "You" ? " (you)" : ""} <span className="small muted">passkey <span className="mono">{markOf(j.keyHex)}</span></span></span>
+              {vote ? <Chip tone={listHex === null ? "muted" : vote.listHex === listHex ? "ok" : "warn"}>{listHex === null ? "Signed a list" : vote.listHex === listHex ? "Signed" : "Signed another list"}, {formatUtcDateTime(vote.at)}</Chip> : <Chip tone="muted">{lock.state.kind === "locked" ? "Not signed yet" : "Didn't sign"}</Chip>}
             </li>
           );
         })}
@@ -214,7 +219,44 @@ function Judges({ lock, winners, seat }: { lock: Lock; winners: NewEntry[] | nul
   );
 }
 
+/** A lock nobody opened in time. Anyone can press this: the money can only go to the sponsor. */
+function GiveBack({ lock, reload }: { lock: Lock; reload: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  async function send() {
+    setBusy(true);
+    setProblem(null);
+    await returnRest(lock.id).catch((e: unknown) => setProblem(e instanceof LockApiError ? e.message : "Try again."));
+    setBusy(false);
+    reload();
+  }
+  return (
+    <div className="stack">
+      <div><button type="button" className="btn" onClick={() => void send()} disabled={busy}>{busy ? "Sending it back…" : "Send it back to the sponsor"}</button></div>
+      {problem ? <p className="err" role="alert">{problem}</p> : null}
+    </div>
+  );
+}
+
+/** What a judge should know about an address before signing for it. */
+function useAddressChecks(winners: NewEntry[], on: boolean): (CheckResult | null)[] {
+  const [found, setFound] = useState<(CheckResult | null)[]>([]);
+  useEffect(() => {
+    if (!on) return;
+    let here = true;
+    void Promise.all(winners.map((w) => checkDestination({ destination: w.destination, label: w.label, deadline: 0 }))).then((r) => here && setFound(r));
+    return () => {
+      here = false;
+    };
+  }, [winners, on]);
+  return found;
+}
+
+const addressOf = (w: NewEntry) => (w.destination.kind === "muxed" ? encodeMuxedAddress(w.destination.address, w.destination.id) : w.destination.kind === "wallet" ? w.destination.address : "");
+
 function Winners({ winners, lock, paid, onOther }: { winners: NewEntry[]; lock: Lock; paid: boolean; onOther: (() => void) | null }) {
+  const checks = useAddressChecks(winners, !paid);
+  const twice = new Set(winners.map(addressOf).filter((a, i, all) => a !== "" && all.indexOf(a) !== i));
   return (
     <section className="panel" aria-labelledby="winners-h">
       <div className="panel-head">
@@ -229,7 +271,12 @@ function Winners({ winners, lock, paid, onOther }: { winners: NewEntry[]; lock: 
               <tr key={i}>
                 <td data-label="Winner" className="lead-cell">{w.label}</td>
                 <td data-label="USD" className="num usd">{formatUsdCents(w.usdCents)}</td>
-                <td data-label="Where it goes">{w.destination.kind === "wallet" ? <AccountLink address={w.destination.address} /> : w.destination.kind === "muxed" ? <span className="mono nowrap">{shortAddress(encodeMuxedAddress(w.destination.address, w.destination.id))}</span> : "claim link"}</td>
+                <td data-label="Where it goes">
+                  {/* A judge signs for the whole address, so before that nothing of it is left out. */}
+                  {w.destination.kind === "claim" ? "claim link" : paid ? (w.destination.kind === "wallet" ? <AccountLink address={w.destination.address} /> : <span className="mono nowrap">{shortAddress(addressOf(w))}</span>) : <span className="mono whole">{addressOf(w)}</span>}
+                  {!paid && twice.has(addressOf(w)) ? <span className="caution block small">Another winner has the same address</span> : null}
+                  {checks[i] && checks[i]!.status !== "ready" && checks[i]!.status !== "checking" ? <span className="err block small">{(checks[i] as { detail?: string }).detail ?? "This address may not be able to receive the prize"}</span> : null}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -251,7 +298,7 @@ function Facts({ lock }: { lock: Lock }) {
       <dl className="columns gap-top">
         <div><dt>Locked</dt><dd>{formatUtcDateTime(lock.lockedAt)} by <AccountLink address={lock.sponsor} /></dd></div>
         <div><dt>In it now</dt><dd>{formatXlmRounded(lock.held)} XLM{lock.state.kind === "locked" ? covers !== null ? `, ${covers}% of the promise at the rate right now` : "" : ""}</dd></div>
-        {lock.state.kind === "locked" ? <div><dt>When the sponsor can take it back</dt><dd>After {formatUtcDateTime(lock.decideBy)}, if nobody was paid. A week later if the judges have agreed by then.</dd></div> : null}
+        {lock.state.kind === "locked" ? <div><dt>When the sponsor can take it back</dt><dd>After {formatUtcDateTime(freeAfter(lock))}, if nobody was paid.{freeAfter(lock) === lock.decideBy ? " A week later if the judges have agreed by then." : ""}</dd></div> : null}
         <div><dt>Contract</dt><dd><ContractLink id={deployment.clasp.contractId} />. It has no admin.</dd></div>
       </dl>
       <p className="small muted gap-top">Test money on Stellar testnet. It proves the money was there, who signed and that only their list was paid. It can't prove the judging was fair, or who holds a passkey.</p>

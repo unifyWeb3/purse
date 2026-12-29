@@ -1,6 +1,6 @@
 import { createECDH, createHash, createPrivateKey, sign as ecdsa } from "node:crypto";
 import { Keypair, TransactionBuilder } from "@stellar/stellar-sdk";
-import { ClaspClient, rawSignature, type Assertion, type Lock } from "@purse/client/clasp";
+import { ClaspClient, freeAfter, rawSignature, type Assertion, type Lock } from "@purse/client/clasp";
 import { PurseClient, type NewEntry } from "@purse/client";
 import { deployment } from "../src/deployment";
 import { fundWithTestXlm } from "../src/lib/friendbot";
@@ -8,7 +8,7 @@ import { listFromText, listTotal } from "../src/lib/lockList";
 import { LOCK_DEMO_CENTS, LOCK_DEMO_DAYS, LOCK_DEMO_JUDGES, LOCK_DEMO_NAME, lockDemoWinners, VISITOR } from "../src/lib/lockDemo";
 import { quoteStroops } from "../src/lib/format";
 import { describeError, hasDemoFunds, inTurn } from "./demo";
-import { clientIp, type RateLimiter } from "./rateLimit";
+import { clientIp, createRateLimiter, type RateLimiter } from "./rateLimit";
 
 /**
  * /api/lock. Two jobs. It makes the demo lock and signs for its two demo judges. And for any lock it
@@ -16,6 +16,11 @@ import { clientIp, type RateLimiter } from "./rateLimit";
  * already signed, the money going back. We only pay the fee: the contract decides.
  */
 export const LOCK_RATE_LIMIT = { limit: 30, windowMs: 10 * 60_000 } as const;
+/** For everybody together: each demo lock ties up about 1,000 test XLM for a day, and each delivery costs a fee. */
+export const LOCK_START_LIMIT = { limit: 40, windowMs: 60 * 60_000 } as const;
+export const LOCK_DELIVERY_LIMIT = { limit: 240, windowMs: 60 * 60_000 } as const;
+const starts = createRateLimiter(LOCK_START_LIMIT);
+const deliveries = createRateLimiter(LOCK_DELIVERY_LIMIT);
 const MAX_BODY = 24_000;
 /** Room for the price to fall while the judges decide. What is left goes back to the sponsor. */
 const CUSHION_PERCENT = 110n;
@@ -151,6 +156,7 @@ export async function handleLock(request: Request, deps: { env: { DEMO_ORGANIZER
   try {
     if (body.action === "start") {
       if (typeof body.key !== "string" || !/^04[0-9a-f]{128}$/.test(body.key)) return json(400, { error: "bad_key" });
+      if (!starts.check("everyone").ok) return json(429, { error: "demo_busy" });
       if (!(await ops.hasFunds())) return json(503, { error: "demo_low_funds" });
       const { id, txHash } = await ops.start(body.key);
       return json(200, { id: id.toString(), txHash });
@@ -161,9 +167,10 @@ export async function handleLock(request: Request, deps: { env: { DEMO_ORGANIZER
     const lock = await ops.getLock(id);
     if (!lock) return json(404, { error: "lock_not_found" });
 
+    if (!deliveries.check("everyone").ok) return json(429, { error: "demo_busy" });
     if (body.action === "back") {
       if (lock.held === 0n) return json(409, { error: "nothing_left" });
-      if (lock.state.kind === "locked" && Date.now() / 1000 <= lock.decideBy) return json(409, { error: "still_locked" });
+      if (lock.state.kind === "locked" && Date.now() / 1000 <= freeAfter(lock)) return json(409, { error: "still_locked" });
       const { stroops, txHash } = await ops.giveBack(id);
       return json(200, { stroops: stroops.toString(), txHash });
     }
@@ -184,6 +191,8 @@ export async function handleLock(request: Request, deps: { env: { DEMO_ORGANIZER
       const signature = bytesOf(a.signature, 64, 64);
       const listHex = typeof body.list === "string" && /^[0-9a-f]{64}$/.test(body.list) ? body.list : null;
       if (judge === null || turn === null || !listHex || !authenticatorData || !clientData || !signature) return json(400, { error: "bad_request" });
+      // One signature per judge and list is enough, and the only one we pay for.
+      if (lock.votes.some((v) => v.judge === judge && v.listHex === listHex)) return json(409, { error: "already_signed" });
       return json(200, await ops.sign({ id, judge, listHex, turn, assertion: { authenticatorData, clientData, signature } }));
     }
     if (body.action === "open") {
