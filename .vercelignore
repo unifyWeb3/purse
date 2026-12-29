@@ -1,6 +1,6 @@
 .env*
 node_modules
-contracts/purse/target
+contracts/*/target
 ops
 notes
 evidence
