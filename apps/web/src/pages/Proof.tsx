@@ -81,10 +81,10 @@ export default function ProofPage() {
       <section aria-labelledby="own-h">
         <h2 id="own-h" className="h2">Check it with your own tools</h2>
         <div className="panel gap-top"><div className="panel-body stack">
-          <p>A script or an assistant can read rates and receipts, rerun the checks and prepare a list. These tools can't sign or pay: that takes the organizer's own key.</p>
+          <p>A script or an assistant can read rates, receipts and locks, rerun the checks and prepare a list. Six of the seven tools only read. pay_lock moves money, but it can't choose where: it pays locked prizes only to the winners the judges signed. No tool asks for a key, and a list you prepare is paid only when you sign it in your own wallet.</p>
           <dl className="facts">
             <div><dt>MCP endpoint</dt><dd className="mono">{absoluteAppUrl("/api/mcp")}</dd></div>
-            <div><dt>Tools</dt><dd>check_address, get_live_rate, get_receipt, verify_receipt, prepare_run</dd></div>
+            <div><dt>Tools</dt><dd>check_address, get_live_rate, get_receipt, verify_receipt, prepare_run, check_lock, pay_lock</dd></div>
           </dl>
           <p className="small muted">No key, no account. A request with a secret key or a claim link in it is refused. <a href="/llms.txt">Read the details</a>.</p>
         </div></div>

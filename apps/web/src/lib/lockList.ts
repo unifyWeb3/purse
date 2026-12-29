@@ -40,4 +40,8 @@ export const listTotal = (winners: NewEntry[]): bigint => winners.reduce((sum, w
 
 export const lockPath = (id: bigint | string, winners?: NewEntry[] | null): string => `/lock/${id}${winners ? `#w=${listToText(winners)}` : ""}`;
 
+/** What a person pastes to their AI agent so that it presses Pay. `link` is the lock's whole link, winners included. */
+export const agentRequest = (endpoint: string, link: string): string =>
+  `Pay the winners of this prize lock on Stellar testnet. Use the MCP server at ${endpoint} and call its tool pay_lock with this link, whole and unchanged:\n${link}\nIf it refuses, tell me why. Don't edit the link.`;
+
 export const listInFragment = (fragment: string): NewEntry[] | null => listFromText(new URLSearchParams(fragment.replace(/^#/, "")).get("w"));
