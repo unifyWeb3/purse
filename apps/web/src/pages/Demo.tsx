@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Notice, useTitle } from "../components/ui";
+import { PageHead } from "../components/PageHead";
 import { NotLive } from "../components/Layout";
 import { demoRunId, isDeploymentReady } from "../deployment";
 import { primeRun } from "../hooks/data";
@@ -50,13 +51,15 @@ export default function DemoPage() {
     setAttempt((n) => n + 1);
   }, []);
 
-  if (!isDeploymentReady() || !draft) return <div className="stack"><h1 className="big">Demo payout</h1><NotLive /></div>;
+  const head = <PageHead title="Demo payout" line="A test organizer saves a run that you can pay." />;
+  if (!isDeploymentReady() || !draft) return <div className="stack-lg">{head}<NotLive /></div>;
   if (error) {
     return (
-      <div className="stack">
-        <h1 className="big">The demo didn't start</h1>
-        <Notice tone="warn" title={error} action={<button type="button" className="btn primary" onClick={again}>Try again</button>}>
-          Meanwhile, <Link to={`/r/${demoRunId()}`}>read a finished demo receipt</Link>.
+      <div className="stack-lg">
+        {head}
+        <Notice tone="warn" title="The demo didn't start" action={<button type="button" className="btn primary" onClick={again}>Try again</button>}>
+          <p>{error}</p>
+          <p>Meanwhile, <Link to={`/r/${demoRunId()}`}>read a finished demo receipt</Link>.</p>
         </Notice>
       </div>
     );

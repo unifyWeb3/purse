@@ -4,6 +4,7 @@ import type { Run } from "@purse/client";
 import { useRun } from "../hooks/data";
 import { parseRunIdParam } from "../lib/client";
 import { NotLive } from "./Layout";
+import { PageHead } from "./PageHead";
 import { Notice, SkeletonRows } from "./ui";
 
 /** Loads a run by URL param and renders every non-success state. `skeleton` is drawn while it loads, in the shape of the page. */
@@ -16,10 +17,10 @@ export function RunGate({ param, children, skeleton }: { param: string | undefin
   if (load.state === "undeployed") return <NotLive />;
   if (load.state === "error") {
     return (
-      <div className="stack">
-        <h1 className="big">Run {runId.toString()} can't be shown right now</h1>
+      <div className="stack-lg">
+        <PageHead title={`Run ${runId} can't be shown right now`} line="The run is stored on the network and is unchanged." />
         <Notice tone="warn" title="Stellar testnet didn't answer" action={<button type="button" className="btn primary" onClick={reload}>Try again</button>}>
-          This says nothing about whether anyone was paid. The run is stored on the network and is unchanged.
+          This says nothing about whether anyone was paid.
         </Notice>
       </div>
     );
@@ -29,10 +30,5 @@ export function RunGate({ param, children, skeleton }: { param: string | undefin
 }
 
 export function NoRun() {
-  return (
-    <div className="stack">
-      <h1 className="big">No run with this number</h1>
-      <p className="muted">Check the link, or start from the <Link to="/">front page</Link>.</p>
-    </div>
-  );
+  return <PageHead title="No run with this number" line={<>Check the link, or go <Link to="/app">home</Link>.</>} />;
 }

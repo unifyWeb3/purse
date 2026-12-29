@@ -44,7 +44,7 @@ export function Notice({ tone, title, children, action }: { tone: "ok" | "warn" 
 }
 
 export function Skeleton({ width = "100%", height = 16, className }: { width?: number | string; height?: number; className?: string }) {
-  return <div className={className ? `skel ${className}` : "skel"} style={{ width, height }} aria-hidden="true" />;
+  return <span className={className ? `skel block ${className}` : "skel block"} style={{ width, height }} aria-hidden="true" />;
 }
 
 /**
@@ -99,7 +99,7 @@ export function AccountLink({ address }: { address: string }) {
   return url ? <a className="mono nowrap" href={url} target="_blank" rel="noreferrer noopener" title={address}>{shortAddress(address)}</a> : <span className="mono">{shortAddress(address)}</span>;
 }
 
-export function CopyButton({ text, label = "Copy link", small = true, primary = false }: { text: string | (() => string); label?: string; small?: boolean; primary?: boolean }) {
+export function CopyButton({ text, label = "Copy link", primary = false }: { text: string | (() => string); label?: string; small?: boolean; primary?: boolean }) {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
   async function copy() {
     try {
@@ -112,7 +112,7 @@ export function CopyButton({ text, label = "Copy link", small = true, primary = 
   }
   return (
     <span className="copy">
-      <button type="button" className={`btn${small ? " small" : ""}${primary ? " primary" : ""}`} onClick={copy}>
+      <button type="button" className={primary ? "btn primary" : "btn"} onClick={copy}>
         {label}
       </button>
       <span aria-live="polite" className={state === "copied" ? "copy-ok" : "err"}>
@@ -120,6 +120,11 @@ export function CopyButton({ text, label = "Copy link", small = true, primary = 
       </span>
     </span>
   );
+}
+
+/** Nothing to show yet: what will be here, and the one thing to do. */
+export function Empty({ children }: { children: ReactNode }) {
+  return <div className="panel"><div className="panel-body stack muted">{children}</div></div>;
 }
 
 export function BackLink({ to, children }: { to: string; children: ReactNode }) {

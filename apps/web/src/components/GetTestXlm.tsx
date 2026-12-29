@@ -8,7 +8,7 @@ export function GetTestXlm({ address, onFunded }: { address: string; onFunded: (
     <span className="row">
       <button
         type="button"
-        className="btn small"
+        className="btn"
         disabled={state === "busy"}
         onClick={() => {
           setState("busy");

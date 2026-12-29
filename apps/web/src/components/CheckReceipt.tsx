@@ -23,7 +23,7 @@ export function CheckReceipt({ run, title = "Check this receipt" }: { run: Run; 
   const firstWinner = run.entries.find((e) => e.index === first.entryIndex)?.label ?? "the first winner";
 
   return (
-    <section className="proof" aria-labelledby="verify-h">
+    <section className="proof panel" aria-labelledby="verify-h">
       <div className="proof-paper" aria-hidden="true">
         <SecurityPaper altered={altered} />
         <Seal key={String(altered)} run={shown} size={256} altered={altered} draw />

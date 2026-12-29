@@ -1,5 +1,7 @@
 import { useReducer, useState } from "react";
-import { BackLink, CopyButton, Notice, useTitle } from "../components/ui";
+import { Link } from "react-router-dom";
+import { PageHead } from "../components/PageHead";
+import { CopyButton, Notice, useTitle } from "../components/ui";
 import { canBeJudge, judgesOnThisDevice, makeJudgeKey, type DeviceJudge } from "../lib/judge";
 import { judgeNameProblem, judgePasskeyProblem, keyMark, MAX_JUDGE_NAME_BYTES, newJudgeCode, parseJudgeCode, passkeyChoice, type PasskeyChoice } from "../lib/judgeCode";
 
@@ -11,7 +13,7 @@ export function JudgeCodeResult({ code, name, again }: { code: string; name: str
       <div className="panel-body stack">
         <h2 id="code-h">Your judge code{again ? " (the passkey you made before)" : ""}</h2>
         <p className="mono code-box" tabIndex={0} aria-label={`Judge code for ${name}`}>{code}</p>
-        <div className="row"><CopyButton text={code} label="Copy code" small={false} primary /></div>
+        <div className="row"><CopyButton text={code} label="Copy my code" primary /></div>
         {parsed.ok ? <p>Your mark: <span className="mono">{keyMark({ keyHex: parsed.judge.keyHex, keysHex: parsed.judge.ballot?.keysHex })}</span>. Ask the organizer whether they see the same mark next to your name, and send it to another judge you know. With it they can check that your seat is really yours.</p> : null}
         {parsed.ok && parsed.judge.ballot ? <p className="muted small">If the judges sign a list, the lock&rsquo;s own page shows your passkey mark instead: <span className="mono">{keyMark({ keyHex: parsed.judge.keyHex })}</span>.</p> : null}
         <p>Send this code to the organizer. They add it to the lock, and you will be shown as &ldquo;{name}&rdquo; in public.</p>
@@ -23,7 +25,7 @@ export function JudgeCodeResult({ code, name, again }: { code: string; name: str
 }
 
 export default function JudgeCodePage() {
-  useTitle("Judge code");
+  useTitle("Judge");
   const [name, setName] = useState("");
   const [shown, setShown] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -62,11 +64,7 @@ export default function JudgeCodePage() {
 
   return (
     <div className="stack-lg">
-      <BackLink to="/">Front page</BackLink>
-      <div>
-        <h1 className="big">Be a judge</h1>
-        <p className="muted">An organizer is locking prize money until the judges have decided. You score the entries or approve the winners later with a passkey, which is your fingerprint, your face or your screen lock. Here you make that passkey and get a code for the organizer.</p>
-      </div>
+      <PageHead title="Judge" line="Make the code an organizer needs from you." how={HOW_IT_WORKS} />
 
       {!supported ? (
         <Notice tone="warn" title="This browser can't make a passkey">
@@ -94,7 +92,16 @@ export default function JudgeCodePage() {
         </div>
       </form>
 
-      {made ? <JudgeCodeResult {...made} /> : null}
+      {made ? <JudgeCodeResult {...made} /> : <p>Nobody asked you yet? <Link to="/lock">Take a seat on our practice jury</Link>. It takes about a minute.</p>}
     </div>
   );
 }
+
+const HOW_IT_WORKS = {
+  steps: [
+    { title: "You make a passkey here", text: "That is your fingerprint, your face or your screen lock. It stays with you." },
+    { title: "You send the code to the organizer", text: "It holds public keys and your name, nothing secret." },
+    { title: "They lock the prizes and send you a link", text: "Open it in this same browser. The secret that seals your scores is only here." },
+    { title: "You score, or approve the winners", text: "Your scores are sealed on this device before anything is sent." },
+  ],
+};

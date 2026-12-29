@@ -173,7 +173,7 @@ export function Receipt({ run, reload }: { run: Run; reload: () => void }) {
       </section>
 
       <div className="row no-print">
-        <CopyButton text={absoluteAppUrl(receiptPath(run.id))} label="Copy link to this receipt" small={false} />
+        <CopyButton text={absoluteAppUrl(receiptPath(run.id))} label="Copy link to this receipt" />
         <button type="button" className="btn" disabled={txs.source === "looking"} onClick={() => downloadText(`purse-receipt-${run.id}.csv`, receiptCsv(run, txs, deployment.network), "text/csv")}>
           {txs.source === "looking" ? "Looking up transactions…" : "Download as CSV"}
         </button>

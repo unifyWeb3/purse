@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode, type RefObject } from "react";
 import { Settle } from "./ui";
 
 /**
- * Below 1000 px the summary is far down the page. This is true while neither the summary nor the
+ * Below 1200 px the summary is far down the page. This is true while neither the summary nor the
  * footer (which the bar would cover) is on screen, so the bar shows only when it is needed.
  */
 export function useBarWanted(summary: RefObject<HTMLElement | null>): boolean {

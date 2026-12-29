@@ -69,6 +69,8 @@ html:has(dialog.menu[open]) { overflow: hidden; }
   .pay-main .builder-row { grid-template-columns: minmax(0, 1fr) 150px 92px; }
   .pay-main .builder-row > fieldset { grid-column: 1 / -1; grid-row: 2; }
   .pay-main .builder-row > .remove { grid-column: 3; grid-row: 1; }
+  .sum-first > .pay-aside { grid-column: 2; grid-row: 1; }
+  .sum-first > .pay-main { grid-column: 1; grid-row: 1; }
   .pay-page { padding-bottom: 0; }
   html:has(.pay-page) { scroll-padding-bottom: 0; }
 }

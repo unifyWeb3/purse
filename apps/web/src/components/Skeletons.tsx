@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { PageHead } from "./PageHead";
 import { BackLink, RunSteps, Skeleton } from "./ui";
 
 /**
@@ -10,9 +11,21 @@ import { BackLink, RunSteps, Skeleton } from "./ui";
 /** A line of text: the bar sits in a box as tall as the line it stands for. */
 function Line({ width = "100%", height = 24, bar = 14 }: { width?: number | string; height?: number; bar?: number }) {
   return (
-    <div className="skel-line" style={{ height }}>
+    <span className="skel-line" style={{ height }}>
       <Skeleton width={width} height={bar} />
-    </div>
+    </span>
+  );
+}
+
+/** A page of the app before its data arrives: the head it will have, and one card of rows. */
+export function PageSkeleton({ title }: { title: string }) {
+  return (
+    <Shell label={`Loading ${title}`}>
+      <PageHead title={title} line={<Line width="50%" />} />
+      <section className="panel" aria-hidden="true">
+        <div className="panel-body"><TableRows rows={4} /></div>
+      </section>
+    </Shell>
   );
 }
 
@@ -59,7 +72,7 @@ export function ReceiptSkeleton() {
           </div>
           <div className="skel seal" style={{ width: 120, height: 120, borderRadius: "50%" }} />
         </div>
-        <div className="skel-figures two" aria-hidden="true">
+        <div className="skel-figures" aria-hidden="true">
           <Skeleton height={57} />
           <Skeleton height={57} />
         </div>
@@ -78,18 +91,12 @@ export function ReceiptSkeleton() {
   );
 }
 
-/** The address check: way back, the steps, the result, the winners. */
+/** The address check: the head, the steps, the result, the winners. */
 export function AddressSkeleton() {
   return (
-    <Shell label="Loading the address check">
-      <div className="row between"><BackLink to="/">Front page</BackLink></div>
-      <div className="stack">
-        <RunSteps current={2} />
-        <div>
-          <h1 className="big">Check the addresses</h1>
-          <Line width="70%" />
-        </div>
-      </div>
+    <Shell label="Loading the addresses">
+      <PageHead title="Check addresses" line={<Line width="70%" />} />
+      <RunSteps current={2} />
       <section className="panel" aria-hidden="true">
         <div className="panel-body row between">
           <Line width="45%" />
@@ -103,33 +110,29 @@ export function AddressSkeleton() {
   );
 }
 
-/** The payment: way back, the steps, who gets paid, what leaves the wallet, the button. */
+/** The payment: way back, the head, the steps, who gets paid and, beside them, what leaves the wallet. */
 export function PaySkeleton() {
   return (
     <Shell label="Loading the payment">
-      <div className="row between"><BackLink to="/">Front page</BackLink></div>
-      <div className="stack">
-        <RunSteps current={3} />
-        <div>
-          <h1 className="big">Pay the winners</h1>
-          <Line width="40%" />
-        </div>
+      <BackLink to="/app">Home</BackLink>
+      <PageHead title="Pay winners" line={<Line width="40%" />} />
+      <RunSteps current={3} />
+      <div className="pay-grid" aria-hidden="true">
+        <section className="panel pay-main">
+          <div className="panel-head"><Skeleton width={120} height={22} /></div>
+          <div className="panel-body"><TableRows rows={3} /></div>
+        </section>
+        <aside className="pay-aside">
+          <div className="panel">
+            <div className="panel-body stack">
+              <Skeleton width={90} height={14} />
+              <Skeleton width={180} height={44} />
+              <Skeleton height={120} />
+              <Skeleton height={44} />
+            </div>
+          </div>
+        </aside>
       </div>
-      <section className="panel" aria-hidden="true">
-        <div className="panel-head"><Skeleton width={120} height={22} /></div>
-        <div className="panel-body"><TableRows rows={3} /></div>
-        <div className="panel-body stack rule">
-          <div className="skel-figures">
-            <Skeleton height={44} />
-            <Skeleton height={44} />
-            <Skeleton height={44} />
-          </div>
-          <div className="row between">
-            <Line width="30%" />
-            <Skeleton width={230} height={44} />
-          </div>
-        </div>
-      </section>
     </Shell>
   );
 }

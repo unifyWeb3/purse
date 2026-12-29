@@ -1,17 +1,18 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ShutPurse } from "../components/Purse";
+import { PageHead } from "../components/PageHead";
 import { useTitle } from "../components/ui";
 import { deployment } from "../deployment";
 import { makeBallotKeys } from "../lib/ballotSecrets";
 import { canBeJudge, makeJudgeKey } from "../lib/judge";
+import { rememberLock } from "../lib/localLocks";
 import { LockApiError, startJuryDemo } from "../lib/lockApi";
 
 type Step = "idle" | "passkey" | "locking";
 
-/** Prize money that is locked before the judging, and a seat on a jury nobody can look into. */
+/** Where a lock begins: a seat on our practice jury, or a lock of your own. */
 export default function LockIntroPage() {
-  useTitle("Judged in secret, paid in public");
+  useTitle("Lock prizes");
   const navigate = useNavigate();
   const [step, setStep] = useState<Step>("idle");
   const [problem, setProblem] = useState<string | null>(null);
@@ -35,7 +36,9 @@ export default function LockIntroPage() {
       return setStep("idle");
     }
     try {
-      navigate(`/lock/${await startJuryDemo(keyHex, ballot)}`);
+      const id = await startJuryDemo(keyHex, ballot);
+      rememberLock(id, "judge");
+      navigate(`/lock/${id}`);
     } catch (e) {
       setProblem(e instanceof LockApiError ? e.message : "The lock couldn't be made. Try again.");
       setStep("idle");
@@ -45,53 +48,56 @@ export default function LockIntroPage() {
   const able = canBeJudge();
   const example = deployment.clasp.juryExample?.lockId;
   return (
-    <div className="stack-xl">
-      <section className="lock-top">
-        <div className="stack">
-          <h1 className="big">Judged in secret, paid in public</h1>
-          <p className="lead">The prize money is locked first. Judges score on their own phones, and nobody sees who gave what. A contract adds the scores up and pays the winners.</p>
-          <div className="panel"><div className="panel-body stack">
-            <h2 className="h3">You are the third judge</h2>
+    <div className="stack-lg">
+      <PageHead title="Lock prizes" line="The money is locked before the judging. Judges score in secret, and the highest totals are paid." how={HOW_IT_WORKS} />
+
+      <div className="two-cards">
+        <section className="panel" aria-labelledby="try-h">
+          <div className="panel-body stack">
+            <h2 id="try-h">Be a judge for a minute</h2>
             <p>Score three projects for $100.00 of test prizes. Your scores are sealed on this device, with a real passkey, before anything is sent.</p>
             <div className="row">
               <button type="button" className="btn primary" onClick={() => void sit()} disabled={!able || step !== "idle"}>
                 {step === "passkey" ? "Your device is asking…" : step === "locking" ? "Locking $100.00 on testnet…" : "Take your seat"}
               </button>
-              {!able ? <p className="small">This browser can't make passkeys. Try a phone, or a current Chrome, Safari or Edge.</p> : null}
             </div>
+            {!able ? <p className="small">This browser can't make passkeys. Try a phone, or a current Chrome, Safari or Edge.</p> : null}
             {problem ? <p className="err" role="alert">{problem}</p> : null}
-            <p className="small muted">About a minute, and no wallet. The other two judges are ours.{example ? <> Or <Link to={`/lock/${example}`}>look at a finished one</Link>.</> : null}</p>
-          </div></div>
-        </div>
-        <ShutPurse className="lock-art" />
-      </section>
+            <p className="small muted">No wallet needed. The other two judges are ours.{example ? <> Or <Link to={`/lock/${example}`}>look at a finished judging</Link>.</> : null}</p>
+          </div>
+        </section>
+        <section className="panel" aria-labelledby="own-h">
+          <div className="panel-body stack">
+            <h2 id="own-h">For your own event</h2>
+            <p>Name the entries, the prizes and the judges, and lock the XLM from your wallet. Judges score in secret, or sign a list they agreed on elsewhere.</p>
+            <div className="row"><Link to="/lock/new" className="btn">Set up a lock</Link></div>
+            <p className="small muted">Asked to judge one? <Link to="/judge">Make your judge code</Link>.</p>
+          </div>
+        </section>
+      </div>
 
-      <section aria-labelledby="how-h">
-        <h2 id="how-h" className="h2">How can a sum be public when the numbers aren't?</h2>
-        <p className="gap-top measure">Each judge's device hides every score under a mask it shares with the other judges. One sheet alone means nothing. Add all of them up and the masks cancel, so only the total is left. No single key opens a sheet. All the other judges together could work one out, so one real judge beside you keeps your scores secret. And each sheet carries a proof that its scores are between 0 and 10, which the contract checks.</p>
-      </section>
-
-      <section aria-labelledby="cant-h">
-        <h2 id="cant-h" className="h2">What nobody can do</h2>
-        <dl className="columns three gap-top">
-          <div><dt>Read a judge's scores</dt><dd>It would take all the other judges together. A sponsor who made them all up would be that, so each judge can check that another one is real before sealing.</dd></div>
-          <div><dt>Choose the winners</dt><dd>The entries, their addresses and the prizes are fixed before the judging. After it the contract pays the highest totals.</dd></div>
-          <div><dt>Decide whether to pay</dt><dd>When the sheets are in, anyone can start the count, an AI agent too. It has nothing to decide. It waits only while a price can't be trusted or the lock holds too little XLM, and anyone can add some.</dd></div>
-          <div><dt>Block it by staying away</dt><dd>A judge who never scores doesn't count. The others finish without them, as long as enough of them do.</dd></div>
+      <section className="panel" aria-labelledby="cant-h">
+        <div className="panel-head"><h2 id="cant-h">What nobody can do</h2></div>
+        <dl className="panel-body facts-grid">
+          <div><dt>Read a judge's scores alone</dt><dd>It would take all the other judges together. Each judge can check that another one is real before sealing.</dd></div>
+          <div><dt>Choose the winners afterwards</dt><dd>Entries, addresses and prizes are fixed before the judging. The contract pays the highest totals.</dd></div>
+          <div><dt>Decide whether to pay</dt><dd>Anyone can start the count, an AI agent too. It waits only while a price can't be trusted or the lock holds too little XLM.</dd></div>
+          <div><dt>Block it by staying away</dt><dd>The others finish without a judge who never scores, as long as enough of them do.</dd></div>
           <div><dt>Take the money early</dt><dd>The sponsor gets it back only if the judging fails, and only after the deadline.</dd></div>
           <div><dt>Promise what isn't there</dt><dd>The contract won't lock less XLM than the promised dollars are worth at that moment.</dd></div>
         </dl>
-      </section>
-
-      <section aria-labelledby="own-h" className="stack">
-        <h2 id="own-h" className="h2">For your own event</h2>
-        <p className="measure">Judges can score in secret, or sign a list of winners they agreed on elsewhere. Both pay only from the lock.</p>
-        <div className="row">
-          <Link to="/lock/new" className="btn">Lock your prizes</Link>
-          <Link to="/judge" className="btn">I was asked to judge</Link>
-        </div>
-        <p className="small muted measure">What it can't prove: that the judging was wise, that the judges didn't talk to each other, or who holds a judge's passkey. The sponsor names the judges and the entries. A lock starts with 20% more XLM than it needs. If XLM falls further than that, nobody is paid until somebody adds some. We hold one key: it sets how old and how far apart the two prices may be. It can't move money, but set badly it could hold a payment up. No outside audit yet.</p>
+        <p className="panel-body rule small muted">What it can't prove: that the judging was wise, that the judges didn't talk to each other, or that they are real people. The sponsor names them. A lock starts with 20% more XLM than it needs. If XLM falls further than that, nobody is paid until somebody adds some. We hold one key: it sets how old and how far apart the two prices may be. It can't move money, but set badly it could hold a payment up. No outside audit yet.</p>
       </section>
     </div>
   );
 }
+
+const HOW_IT_WORKS = {
+  steps: [
+    { title: "The sponsor locks the prizes", text: "The entries, their addresses, the prizes and the judges are fixed at the same moment." },
+    { title: "Each judge seals their scores on their own device", text: "Every score is hidden under a mask shared with the other judges, and carries a proof that it is between 0 and 10. One sheet alone means nothing." },
+    { title: "The contract adds the sheets up", text: "The masks cancel, so only each entry's total is left. No sheet is opened. That is how a sum can be public when the numbers aren't." },
+    { title: "The highest totals are paid", text: "At a rate the contract reads itself, with a public receipt. What isn't needed goes back to the sponsor." },
+  ],
+  note: "No single key opens a sheet. All the other judges together could work one out, so one real judge beside you keeps your scores secret.",
+};

@@ -178,7 +178,7 @@ export function cheats(world: World = network): Cheat[] {
     {
       id: "eleven-points",
       title: "Give a friend 11 points out of 10",
-      how: "A judge's scores are sealed, so nobody can look whether they are fair. This judge seals an 11, with the best forged proof we know how to make.",
+      how: "A judge's scores are sealed and added up without opening any. This judge seals an 11, with the best forged proof we know how to make.",
       kind: "live simulation",
       enforcedBy: "contract",
       because: "Every sealed score comes with a proof that it is one of 0 to 10, and doesn't say which. In this forgery every equation of that proof is right. Only the hash that ties them together isn't, and nobody can choose that.",

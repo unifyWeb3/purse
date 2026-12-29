@@ -4,7 +4,9 @@ import type { Run } from "@purse/client";
 import { GetTestXlm } from "../components/GetTestXlm";
 import { QrCode } from "../components/QrCode";
 import { RunGate } from "../components/RunGate";
-import { AccountLink, BackLink, Chip, CopyButton, Notice, Settle, Skeleton, useTitle } from "../components/ui";
+import { AccountLink, BackLink, Chip, CopyButton, Empty, Notice, Settle, Skeleton, useTitle } from "../components/ui";
+import { PageHead, type How } from "../components/PageHead";
+import { PageSkeleton } from "../components/Skeletons";
 import { useRate } from "../hooks/data";
 import { useWalletFunds } from "../hooks/useWalletFunds";
 import { runName } from "../lib/entryView";
@@ -13,6 +15,14 @@ import { formatRate, formatUsdCents, formatXlmRounded, pluralize } from "../lib/
 import { canPay, fundingNeed, NOTHING_SEEN, payLink, PRICE_ROOM_PERCENT, shortfall, watchBalance, type Seen } from "../lib/funding";
 
 const WATCH_MS = 5_000;
+
+const HOW: How = {
+  steps: [
+    { title: "See what is needed", text: "The prizes at the live price, room in case it moves, and network fees." },
+    { title: "Send it", text: "Anyone can: with the pay link, the QR code or the address." },
+    { title: "Pay the winners", text: "This page sees the money land." },
+  ],
+};
 
 /** What the organizer's wallet needs before a run can be paid, and how someone else can send it. */
 export function Fund({ run }: { run: Run }) {
@@ -39,11 +49,15 @@ export function Fund({ run }: { run: Run }) {
   const reading = <span className="muted">reading…</span>;
   const unavailable = <span className="muted">unavailable</span>;
 
+  const waiting = run.entries.filter((e) => e.status === "pending").length;
   if (unpaidCents === 0n) {
     return (
-      <div className="stack">
-        <h1 className="big">Nothing left to fund</h1>
-        <p>Every winner in this run is paid. <Link to={receiptPath(run.id)}>Open the receipt</Link>.</p>
+      <div className="stack-lg">
+        <PageHead title="Add funds" line={`${runName(run)}. Nothing is left to fund.`} how={HOW} />
+        <Empty>
+          <p>Every winner in this run is paid.</p>
+          <div><Link to={receiptPath(run.id)} className="btn primary">Open the receipt</Link></div>
+        </Empty>
       </div>
     );
   }
@@ -52,57 +66,60 @@ export function Fund({ run }: { run: Run }) {
 
   return (
     <div className="stack-lg">
-      <div>
-        <h1 className="big">Add funds</h1>
-        <p className="muted">{runName(run)}. {pluralize(run.entries.filter((e) => e.status === "pending").length, "winner")} still to be paid, {formatUsdCents(unpaidCents)}.</p>
-      </div>
-      <div className="receive-grid">
-        <section className="panel" aria-labelledby="need-h">
-          <div className="panel-body stack">
-            <div>
-              <h2 id="need-h" className="muted small">{missing === 0n ? "The wallet has enough" : "Still needed"}</h2>
-              <div className="figure num" role="status">
-                {missing !== null ? <Settle value={xlm(missing)}>{missing === 0n ? <Chip tone="ok">Ready to pay</Chip> : xlm(missing)}</Settle> : rate.load.state === "loading" || funds?.state === "loading" ? <Skeleton width={220} height={44} /> : unavailable}
-              </div>
-            </div>
-            <dl className="facts">
-              <div><dt>Prizes</dt><dd className="num">{need ? <>{xlm(need.prizes)}<span className="block small muted">at ${formatRate(median!)} per XLM, live</span></> : rate.load.state === "loading" ? reading : unavailable}</dd></div>
-              <div><dt>Room</dt><dd className="num">{need ? xlm(need.room) : "…"}<span className="block small muted">{PRICE_ROOM_PERCENT.toString()}% in case the price moves, and 5 XLM for network fees. What isn't used stays in the wallet</span></dd></div>
-              <div><dt>Needed in all</dt><dd className="num">{need ? <strong>{xlm(need.total)}</strong> : "…"}</dd></div>
-              <div><dt>Wallet has</dt><dd className="num">{has !== null ? <Settle value={xlm(has)}>{xlm(has)}</Settle> : funds?.state === "unavailable" ? unavailable : reading}</dd></div>
-              {amount !== null && has !== null ? <div><dt>After this</dt><dd className="num">{xlm(has + amount)}</dd></div> : null}
-            </dl>
-            {rate.load.state === "ready" && rate.load.data.status === "refused" ? <Notice tone="warn" title="The prices are outside the limits right now">Nobody can be paid until both are fresh again, so the amount can't be worked out.</Notice> : null}
-            {arrived > 0n ? <Notice tone="ok" title={`${xlm(arrived)} arrived`}>This page saw it land. It keeps watching.</Notice> : null}
-            {missing === 0n ? <Link to={`/run/${run.id}/pay`} className="btn primary">Go on to pay</Link> : <p className="small muted">This page looks at the wallet every few seconds.</p>}
-          </div>
-        </section>
-
-        <section className="panel" aria-labelledby="send-h">
-          <div className="panel-body stack">
-            <h2 id="send-h" className="h2">Send XLM to the organizer</h2>
-            <p>The money goes to the organizer's own wallet, <AccountLink address={run.organizer} />. Purse doesn't hold it and can't return it, so send it only to someone you trust to pay these prizes.</p>
-            {link ? (
-              <div className="row start">
-                <QrCode text={link} label={`QR code: pay ${xlm(amount!)} to the organizer`} size={176} />
-                <div className="stack grow">
-                  <a className="btn primary" href={link}>Open in a wallet app</a>
-                  <p className="small muted">It asks you to send {xlm(amount!)}. For a wallet that opens Stellar pay links (SEP-7). Nothing happens if you don't have one: copy the address instead.</p>
+      <PageHead title="Add funds" line={`${runName(run)}. ${pluralize(waiting, "winner")} still to be paid, ${formatUsdCents(unpaidCents)}.`} how={HOW} />
+      {/* The summary comes first for a phone and a screen reader; on a wide screen it stands on the right. */}
+      <div className="pay-grid sum-first">
+        <aside className="pay-aside" aria-label="What the wallet needs">
+          <div className="panel pay-summary">
+            <div className="panel-body stack">
+              <div>
+                <p className="small muted">{missing === 0n ? "The wallet has enough" : "Still needed"}</p>
+                <div className="pay-total num" role="status">
+                  {missing !== null ? <Settle value={xlm(missing)}>{missing === 0n ? <Chip tone="ok">Ready to pay</Chip> : xlm(missing)}</Settle> : rate.load.state === "loading" || funds?.state === "loading" ? <Skeleton width={220} height={44} /> : <span className="muted">unavailable</span>}
                 </div>
               </div>
-            ) : null}
+              <dl className="summary-list">
+                <div><dt>Prizes</dt><dd className="num">{need ? xlm(need.prizes) : rate.load.state === "loading" ? reading : unavailable}</dd></div>
+                <div><dt>Room</dt><dd className="num">{need ? xlm(need.room) : "…"}</dd></div>
+                <div><dt>Needed in all</dt><dd className="num">{need ? xlm(need.total) : "…"}</dd></div>
+                <div><dt>Wallet has</dt><dd className="num">{has !== null ? <Settle value={xlm(has)}>{xlm(has)}</Settle> : funds?.state === "unavailable" ? unavailable : reading}</dd></div>
+                {amount !== null && has !== null ? <div><dt>After this</dt><dd className="num">{xlm(has + amount)}</dd></div> : null}
+              </dl>
+              <p className="hint">{need ? `Priced at $${formatRate(median!)} per XLM, live. ` : ""}Room is {PRICE_ROOM_PERCENT.toString()}% in case the price moves, and 5 XLM for network fees. What isn't used stays in the wallet.</p>
+              {rate.load.state === "ready" && rate.load.data.status === "refused" ? <Notice tone="warn" title="The prices are outside the limits right now">Nobody can be paid until both are fresh again, so the amount can't be worked out.</Notice> : null}
+              {arrived > 0n ? <Notice tone="ok" title={`${xlm(arrived)} arrived`}>This page saw it land. It keeps watching.</Notice> : null}
+              <div className="pay-actions">
+                {missing === 0n ? (
+                  <Link to={`/run/${run.id}/pay`} className="btn primary">Go on to pay</Link>
+                ) : link ? (
+                  <a className="btn primary" href={link}>Send {xlm(amount!)} from a wallet app</a>
+                ) : (
+                  <button type="button" className="btn primary" disabled aria-describedby="fund-reason">Go on to pay</button>
+                )}
+              </div>
+              <p id="fund-reason" className="hint">
+                {missing === 0n ? "Nothing is paid until you sign on the next page." : link ? "For a wallet that opens Stellar pay links (SEP-7). If nothing happens, copy the address instead." : funds?.state === "unavailable" || rate.load.state === "error" || (rate.load.state === "ready" && median === null) ? "The amount can't be worked out just now." : "Reading the balance and the price…"}{missing !== 0n ? " This page looks at the wallet every few seconds." : ""}
+              </p>
+            </div>
+          </div>
+        </aside>
+
+        <section className="panel pay-main" aria-labelledby="send-h">
+          <div className="panel-body stack">
+            <h2 id="send-h">Send XLM to the organizer</h2>
+            <p>The money goes to the organizer's own wallet, <AccountLink address={run.organizer} />. Purse doesn't hold it and can't return it, so send it only to someone you trust to pay these prizes.</p>
+            {link ? <QrCode text={link} label={`QR code: pay ${xlm(amount!)} to the organizer`} size={176} /> : null}
             <div className="field">
               <span className="lbl">Organizer's address, on Stellar testnet</span>
               <span className="mono">{run.organizer}</span>
             </div>
             <div className="row">
-              <CopyButton text={run.organizer} label="Copy address" small={false} />
-              {link ? <CopyButton text={link} label="Copy pay link" small={false} /> : null}
+              <CopyButton text={run.organizer} label="Copy address" />
+              {link ? <CopyButton text={link} label="Copy pay link" /> : null}
             </div>
             <div className="rule choose stack">
-              <p>On testnet the money is free:</p>
+              <p>On testnet the money is free. Each press adds about 10,000 test XLM to the organizer's wallet.</p>
               <GetTestXlm address={run.organizer} onFunded={refresh} />
-              <p className="small muted">Each press adds about 10,000 test XLM to the organizer's wallet.</p>
             </div>
           </div>
         </section>
@@ -115,8 +132,8 @@ export default function FundPage() {
   const { runId } = useParams();
   return (
     <div className="stack">
-      <BackLink to={`/run/${runId}/check`}>Address check</BackLink>
-      <RunGate param={runId}>{(run) => <Fund run={run} />}</RunGate>
+      <BackLink to={`/run/${runId}/check`}>Check addresses</BackLink>
+      <RunGate param={runId} skeleton={<PageSkeleton title="Add funds" />}>{(run) => <Fund run={run} />}</RunGate>
     </div>
   );
 }

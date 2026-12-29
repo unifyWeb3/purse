@@ -8,6 +8,7 @@ import { RateTable, RefusalPanel } from "../components/Oracle";
 import { RunSlip } from "../components/RunSlip";
 import { NotLive } from "../components/Layout";
 import { BackLink, Chip, CopyButton, DestinationText, Notice, RunSteps, Settle, Skeleton, TxLink, useTitle } from "../components/ui";
+import { PageHead, type How } from "../components/PageHead";
 import { ClaimLinkRow, CopyAllLinks } from "../components/ClaimLinkRow";
 import { canFundClaims, claimLinkFor } from "../lib/claimLinks";
 import { isDemoRun } from "../lib/demoRuns";
@@ -34,8 +35,17 @@ import { payBlocker, paySummary } from "../lib/paySummary";
 import { useWalletFunds } from "../hooks/useWalletFunds";
 import { readySummary } from "./Check";
 
+const HOW: How = {
+  steps: [
+    { title: "See who gets paid", text: "Only winners whose address passed the check." },
+    { title: "Two prices are read", text: "The contract takes the midpoint. If one is too old, or they are too far apart, nobody is paid." },
+    { title: "Sign once", text: `One payment holds at most ${MAX_WINNERS_PER_ROUND} winners, and no prize is paid twice.` },
+    { title: "Share the receipt", text: "It is public and needs no wallet." },
+  ],
+};
+
 export function PayView({ run, reload }: { run: Run; reload: () => void }) {
-  useTitle(`Pay run ${run.id}`);
+  useTitle(`Pay winners, run ${run.id}`);
   const state = paymentState(run);
   const done = state === "full";
   const id = run.id.toString();
@@ -301,16 +311,15 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
     const stillUnpaid = waiting.length > 0;
     return (
       <div className="stack-lg pay-page">
-        <div className="row between"><BackLink to={done ? "/" : `/run/${id}/check`}>{done ? "Front page" : "Address check"}</BackLink><span className="muted small">{origin.label}</span></div>
-        <div className="stack">
-          <RunSteps current={done ? 4 : 3} />
-          <div>
-            <h1 className="big" tabIndex={-1} ref={paidHeading}>{headline.title}</h1>
-            <p>
-              {done ? <>Every winner is paid{held.length > 0 ? " or can claim" : ""}.</> : <>{pluralize(waiting.length, "winner")} still to be paid.</>}
-              {lastPaidTx ? <> Payment confirmed: <TxLink hash={lastPaidTx} />.</> : null}
-            </p>
-          </div>
+        {done ? null : <BackLink to={`/run/${id}/check`}>Check addresses</BackLink>}
+        <PageHead title="Pay winners" line={`${runName(run)}. ${origin.label}.`} how={HOW} />
+        <RunSteps current={done ? 4 : 3} />
+        <div>
+          <h2 className="h2" tabIndex={-1} ref={paidHeading}>{headline.title}</h2>
+          <p>
+            {done ? <>Every winner is paid{held.length > 0 ? " or can claim" : ""}.</> : <>{pluralize(waiting.length, "winner")} still to be paid.</>}
+            {lastPaidTx ? <> Payment confirmed: <TxLink hash={lastPaidTx} />.</> : null}
+          </p>
         </div>
         {alreadyPaid ? <AlreadyPaid /> : null}
         <div className="pay-grid">
@@ -335,7 +344,7 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
                   <p className="muted">The public page with the rate, the transactions and the seal.</p>
                   <div className="row">
                     <Link to={`/r/${id}`} className={first ? "btn" : "btn primary"}>Open receipt</Link>
-                    <CopyButton text={() => `${window.location.origin}/r/${id}`} label="Copy receipt link" small={false} />
+                    <CopyButton text={() => `${window.location.origin}/r/${id}`} label="Copy receipt link" />
                   </div>
                 </li>
                 {stillUnpaid ? (
@@ -366,19 +375,14 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
 
   return (
     <div className="stack-lg pay-page">
-      <div className="row between"><BackLink to={`/run/${id}/check`}>Address check</BackLink><span className="muted small">{origin.label}</span></div>
-      <div className="stack">
-        <RunSteps current={3} />
-        <div>
-          <h1 className="big">Pay the winners</h1>
-          <p className="muted">{runName(run)}</p>
-        </div>
-      </div>
+      <BackLink to={`/run/${id}/check`}>Check addresses</BackLink>
+      <PageHead title="Pay winners" line={`${runName(run)}. ${origin.label}.`} how={HOW} />
+      <RunSteps current={3} />
 
       {alreadyPaid ? <AlreadyPaid /> : null}
       {state === "part" ? (
         <Notice tone="accent" title={`Part paid. ${pluralize(waiting.length, "winner")} still to be paid.`} action={<Link to={`/r/${id}`} className="btn">Open receipt</Link>}>
-          <strong>{headline.title}.</strong>{headline.rest ? <> {headline.rest}</> : null} A prize that was paid can't be paid again.
+          <strong>{headline.title}.</strong>{headline.rest ? <> {headline.rest}.</> : null} A prize that was paid can't be paid again.
         </Notice>
       ) : null}
 
@@ -421,7 +425,7 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
                   </dl>
                 </>
               ) : (
-                <p className="muted">{sum.checking.length > 0 ? "Checking the addresses first." : "Nobody is ready to be paid yet."}</p>
+                <p className="muted">{sum.checking.length > 0 ? "Checking the addresses first." : "The total shows here once a winner is ready to be paid."}</p>
               )}
 
               {notices}
@@ -454,14 +458,14 @@ function LiveRate({ rate, paying }: { rate: ReturnType<typeof useRate>; paying: 
   if (load.state === "loading") return <div role="status" aria-label="Reading the two prices"><Skeleton height={24} /></div>;
   if (load.state === "undeployed") return <NotLive />;
   if (load.state === "error") {
-    return <Notice tone="warn" title="Could not read the prices" action={<button type="button" className="btn small" onClick={rate.refresh} disabled={rate.reading}>{rate.reading ? "Reading…" : "Check prices again"}</button>}>You can't pay until both can be read.</Notice>;
+    return <Notice tone="warn" title="Could not read the prices" action={<button type="button" className="btn" onClick={rate.refresh} disabled={rate.reading}>{rate.reading ? "Reading…" : "Check prices again"}</button>}>You can't pay until both can be read.</Notice>;
   }
   if (load.data.status === "refused") return <RefusalPanel live refusal={load.data.refusal} onRetry={rate.refresh} retrying={rate.reading} />;
   const { proof } = load.data;
   return (
     <div>
       <p>
-        1 XLM is ${formatRate(proof.medianPrice)}, the midpoint of two live prices. The contract reads them again when you pay, and that rate decides the exact amounts.{" "}
+        1 XLM is ${formatRate(proof.medianPrice)} now. The contract reads both prices again when you pay, and that decides the exact amounts.{" "}
         <button type="button" className="btn link" onClick={rate.refresh} disabled={rate.reading || paying}>{rate.reading ? "Reading…" : "Check prices again"}</button>
       </p>
       <details>

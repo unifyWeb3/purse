@@ -252,9 +252,16 @@ describe("the proof page", () => {
     expect(new Set(linked)).toEqual(new Set(listed));
   });
 
+  it("keeps who stops each cheat in view, and the long story one press away", () => {
+    expect(html.match(/The contract stops it\./g)).toHaveLength(5);
+    expect(html.match(/This site stops it, not the contract\./g)).toHaveLength(2);
+    expect(html.match(/<summary>What happened/g)).toHaveLength(7);
+    expect(html).not.toContain("<details open");
+  });
+
   it("claims nothing before something was tried", () => {
-    expect(html.match(/Not tried yet\./g)).toHaveLength(7);
-    expect(html).not.toMatch(/Stopped|were stopped/);
+    expect(html.match(/>Run<span/g)).toHaveLength(7);
+    expect(html).not.toMatch(/>(Stopped|Not stopped|Done honestly)<|were stopped/);
   });
 });
 

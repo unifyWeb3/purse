@@ -39,7 +39,7 @@ export function LivePrices({ load, reading, onRefresh }: { load: Load<RateQuote>
       ) : null}
       <p className="small muted">
         Prices per XLM in US dollars, live from testnet.{quote?.status === "fresh" ? ` They are ${formatBps(quote.proof.divergenceBps)} apart.` : ""}{" "}
-        <button type="button" className="btn link small" onClick={onRefresh} disabled={reading}>{reading ? "Reading…" : "Read again"}</button>
+        <button type="button" className="btn link" onClick={onRefresh} disabled={reading}>{reading ? "Reading…" : "Read again"}</button>
       </p>
     </div>
   );

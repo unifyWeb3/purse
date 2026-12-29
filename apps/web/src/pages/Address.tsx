@@ -1,9 +1,19 @@
 import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type FormEvent } from "react";
-import { BackLink, Chip, Skeleton, useTitle } from "../components/ui";
+import { Chip, Empty, Skeleton, useTitle } from "../components/ui";
+import { PageHead, type How } from "../components/PageHead";
 import { MemoAttribution } from "../components/Memo";
 import { deployment } from "../deployment";
 import { accountVerdict, isCompleteAddress, looksLikeSecret, problemVerdict, readAddressInput, type Verdict } from "../lib/addressVerdict";
 import { checkDestination } from "../lib/readiness";
+
+const HOW: How = {
+  steps: [
+    { title: "Paste an address", text: "A wallet address starts with G. An M address carries an ID." },
+    { title: "Purse looks it up", text: "On testnet, and in a list of exchange addresses that need a memo." },
+    { title: "Read the answer", text: "It says what to do next." },
+  ],
+  note: "This site checks the address, not the contract.",
+};
 
 type State =
   | { kind: "empty" }
@@ -89,12 +99,9 @@ export default function AddressPage() {
   const sample = deployment.sampleWinners;
   const busy = state.kind === "checking";
   return (
-    <div className="stack-lg address-page">
-      <BackLink to="/">Front page</BackLink>
-      <div>
-        <h1 className="big">Can this address receive a prize?</h1>
-        <p className="muted">Paste a Stellar address to find out before you pay. It needs no wallet and sends nothing.</p>
-      </div>
+    <div className="stack-lg">
+      <PageHead title="Address check" line="See if an address can receive a prize before you pay it." how={HOW} />
+      <div className="stack-lg narrow">
 
       <form className="panel" onSubmit={submit} noValidate>
         <div className="panel-body stack">
@@ -114,7 +121,7 @@ export default function AddressPage() {
               onChange={(e) => change(e.target.value)}
               onPaste={paste}
             />
-            <span id="address-help" className="hint">A wallet address starts with G. An M address carries an ID. Checked on Stellar testnet.</span>
+            <span id="address-help" className="hint">Starts with G or M. Checked on Stellar testnet. Nothing is sent.</span>
           </div>
           <div className="row">
             <button type="submit" className="btn primary" disabled={busy}>{busy ? "Checking…" : "Check address"}</button>
@@ -127,9 +134,9 @@ export default function AddressPage() {
         </div>
       </form>
 
-      <section aria-label="Answer" className="answer" role="status">
+      <section aria-label="Answer" role="status">
         {state.kind === "empty" ? (
-          <p className="muted">Nothing checked yet. Paste an address above and the answer appears here, with what to do next.</p>
+          <Empty><p>The answer and what to do next show here. Paste an address above.</p></Empty>
         ) : state.kind === "checking" ? (
           <div className="stack">
             <p>Looking up this address on testnet…</p>
@@ -149,6 +156,7 @@ export default function AddressPage() {
       </section>
 
       <MemoAttribution />
+      </div>
     </div>
   );
 }

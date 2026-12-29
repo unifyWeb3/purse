@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ClaspClient } from "@purse/client/clasp";
-import { BackLink, Notice, Settle, TxLink, useTitle } from "../components/ui";
+import { Notice, Settle, TxLink, useTitle } from "../components/ui";
 import { GetTestXlm } from "../components/GetTestXlm";
 import { EntryListField } from "../components/EntryList";
 import { destinationKey, useAddressChecks } from "../components/WriteWinners";
+import { PageHead } from "../components/PageHead";
 import { NotLive } from "../components/Layout";
 import { isDeploymentReady } from "../deployment";
 import { useRate } from "../hooks/data";
@@ -16,16 +17,28 @@ import {
   DEFAULT_DAYS, LONGEST_DAYS, MAX_EVENT_NAME_BYTES, MAX_JUDGES, decideByFor, eventNameProblem, forgetLock, lockBlocker, lockEnd, lockProblem, lockStroops, neededSignatures, parseDays, pendingLock, readJudgeLines, rememberLock, sendUnlessPending,
   type JudgeLineProblem,
 } from "../lib/lockForm";
+import { rememberLock as rememberMyLock } from "../lib/localLocks";
 import type { SignedTx } from "../lib/pending";
 import { TOP_SCORE, fewestSheets, parseEntryList, parsePrizes, sealedBlocker, sealedLockProblem } from "../lib/sealedForm";
 import { settle } from "../lib/settle";
 import { createWalletSigner } from "../lib/wallet";
 
+/** Behind the button at the top. */
+const HOW_IT_WORKS = {
+  steps: [
+    { title: "Each judge sends you a code", text: <>They make it at <Link to="/judge">Judge</Link>. It holds public keys only, so a chat is fine.</> },
+    { title: "You lock the prizes", text: "Your wallet signs once. The amount is what the prizes are worth now, plus a 20% cushion." },
+    { title: "The judges decide", text: "They score every entry in secret and the highest totals win, or enough of them sign the same list of winners." },
+    { title: "Anyone presses pay", text: "What isn't needed comes back to your wallet. If the judges don't decide in time, all of it does." },
+  ],
+  note: "Tested with Varial (formerly Freighter) and Albedo, set to Testnet. Hana and Rabet are offered too.",
+};
+
 /** "secret": the judges seal scores and the contract adds them up. "list": they sign the winners. */
 type Mode = "secret" | "list";
 
 export default function LockNewPage({ initialMode = "secret" }: { initialMode?: Mode }) {
-  useTitle("Lock prizes before the judging");
+  useTitle("Lock prizes for your event");
   const navigate = useNavigate();
   const wallet = useWallet();
   const rate = useRate();
@@ -101,7 +114,10 @@ export default function LockNewPage({ initialMode = "secret" }: { initialMode?: 
     // Kept in storage, so that a reload doesn't offer to lock again either.
     if (outcome.kind === "maybe") return setMaybeLocked(tx.hash);
     forgetLock(tx.hash);
-    if (outcome.kind === "open") return navigate(`/lock/${outcome.id}`);
+    if (outcome.kind === "open") {
+      rememberMyLock(outcome.id, "sponsor");
+      return navigate(`/lock/${outcome.id}`);
+    }
     const next = pendingLock();
     if (next) return follow(next);
     setUnknown(false);
@@ -138,6 +154,7 @@ export default function LockNewPage({ initialMode = "secret" }: { initialMode?: 
           ? await client.lockSealed({ ...common, judges: judges.map((j) => ({ name: j.name, keyHex: j.keyHex, ...j.ballot! })), entries: entries.entries, prizes: prizes.prizes, top: TOP_SCORE })
           : await client.lock({ ...common, promisedCents: cents, judges: judges.map((j) => ({ name: j.name, keyHex: j.keyHex })) });
         forgetLock(sent.tx?.hash ?? "");
+        rememberMyLock(id, "sponsor");
         navigate(`/lock/${id}`);
       });
     } catch (e) {
@@ -155,7 +172,7 @@ export default function LockNewPage({ initialMode = "secret" }: { initialMode?: 
   }
 
   if (!isDeploymentReady()) {
-    return <div className="stack"><BackLink to="/">Front page</BackLink><h1 className="big">Lock prizes before the judging</h1><NotLive /></div>;
+    return <div className="stack"><PageHead title="Lock prizes for your event" line="Lock the money before the judging." /><NotLive /></div>;
   }
 
   const neededLabel = secret ? "Sheets needed" : "Signatures needed";
@@ -166,11 +183,7 @@ export default function LockNewPage({ initialMode = "secret" }: { initialMode?: 
 
   return (
     <div className="stack-lg pay-page">
-      <BackLink to="/">Front page</BackLink>
-      <div>
-        <h1 className="big">Lock prizes before the judging</h1>
-        <p className="muted">Put the prize money in a lock first. {secret ? "The judges score every entry in secret, and the highest totals are paid." : "It can only be paid to the winners that enough judges sign for, with their passkeys."} If they don't decide in time, the money goes back to your wallet.</p>
-      </div>
+      <PageHead title="Lock prizes for your event" line={secret ? "The judges score every entry in secret, and the highest totals are paid." : "Only winners that enough judges sign for can be paid."} how={HOW_IT_WORKS} />
 
       <div className="pay-grid">
         <fieldset className="plain stack-lg pay-main" disabled={working || unknown}>
@@ -220,7 +233,7 @@ export default function LockNewPage({ initialMode = "secret" }: { initialMode?: 
                   {judges.map((j) => (
                     <li key={j.keyHex} className="row between">
                       <span><strong>{j.name}</strong> <span className="muted small">mark <span className="mono">{keyMark({ keyHex: j.keyHex, keysHex: j.ballot?.keysHex })}</span></span>{secret && !j.ballot ? <span className="err block">Old code. Remove it and ask for a new one.</span> : null}</span>
-                      <button type="button" className="btn small" aria-label={`Remove ${j.name}`} onClick={() => removeJudge(j.keyHex)}>Remove</button>
+                      <button type="button" className="btn" aria-label={`Remove ${j.name}`} onClick={() => removeJudge(j.keyHex)}>Remove</button>
                     </li>
                   ))}
                 </ul>
@@ -276,9 +289,7 @@ export default function LockNewPage({ initialMode = "secret" }: { initialMode?: 
               </dl>
               <p>What isn't needed comes back to your wallet.</p>
 
-              {wallet.address === null ? (
-                <p className="hint">Set your wallet to Testnet. Tested with Varial (formerly Freighter) and Albedo. Hana and Rabet are offered too.</p>
-              ) : funds?.state === "missing" ? (
+              {funds?.state === "missing" && wallet.address !== null ? (
                 <Notice tone="warn" title="This wallet isn't on testnet yet" action={<GetTestXlm address={wallet.address} onFunded={refreshFunds} />}>
                   It needs test XLM to lock the prizes. It's free, and it isn't real money.
                 </Notice>

@@ -43,7 +43,7 @@ export function EntryListField({ text, list, checks, onChange, onRetry }: { text
           </table>
         </div>
       ) : null}
-      {checked.some((e) => e.result?.status === "error") ? <div className="row"><button type="button" className="btn small" onClick={onRetry}>Check the addresses again</button></div> : null}
+      {checked.some((e) => e.result?.status === "error") ? <div className="row"><button type="button" className="btn" onClick={onRetry}>Check the addresses again</button></div> : null}
     </>
   );
 }
