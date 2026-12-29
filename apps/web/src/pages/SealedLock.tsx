@@ -17,6 +17,7 @@ import { useRun } from "../hooks/data";
 import { clasp } from "../hooks/useLock";
 import { keepSheet, secretFor, type BallotSecret } from "../lib/ballotSecrets";
 import { absoluteAppUrl } from "../lib/claimLinks";
+import { focusTitleIfLost } from "../lib/focus";
 import { receiptPath } from "../lib/explorer";
 import { formatUsdCents, formatUtcDate, formatUtcDateTime, formatXlmRounded, pluralize, shortAddress } from "../lib/format";
 import { approve, isBy, judgesOnThisDevice } from "../lib/judge";
@@ -134,6 +135,7 @@ function Action({ lock, ballot, phase, mine, demo, sheets, onKept, reload }: { l
     setBusy(what);
     await work().catch((e: unknown) => fail(title, e));
     setBusy(null);
+    focusTitleIfLost();
     reload();
   }
   const count = () =>
@@ -169,7 +171,7 @@ function Action({ lock, ballot, phase, mine, demo, sheets, onKept, reload }: { l
     return (
       <div className="stack">
         <div className="row"><Link to={receiptPath(lock.state.runId)} className="btn primary">Open the receipt</Link><CopyButton text={absoluteAppUrl(`/lock/${lock.id}`)} label="Copy link to this page" /></div>
-        {lock.held > 0n ? <div><button type="button" className="btn" onClick={() => void back()} disabled={busy !== null}>{busy === "back" ? "Sending it back…" : `Send ${formatXlmRounded(lock.held)} XLM that wasn't needed back to the sponsor`}</button></div> : <p className="small muted">What wasn't needed went back to the sponsor.</p>}
+        {lock.held > 0n && demo ? <p className="small muted">What wasn't needed is on its way back to the sponsor.</p> : lock.held > 0n ? <div><button type="button" className="btn" onClick={() => void back()} disabled={busy !== null}>{busy === "back" ? "Sending it back…" : `Send ${formatXlmRounded(lock.held)} XLM that wasn't needed back to the sponsor`}</button></div> : <p className="small muted">What wasn't needed went back to the sponsor.</p>}
         {notices}
       </div>
     );
@@ -273,6 +275,7 @@ function ScoreForm({ lock, ballot, mine, demo, onKept, reload }: { lock: Lock; b
       else setProblem({ title: "Not sent", text: "Your device didn't approve it, so nothing was sent. Your sealed sheet is kept here. Press the button again." });
     }
     setBusy(null);
+    focusTitleIfLost();
     reload();
   }
 
@@ -287,7 +290,7 @@ function ScoreForm({ lock, ballot, mine, demo, onKept, reload }: { lock: Lock; b
             <input id={`score-${e}`} type="range" min={0} max={ballot.top} step={1} value={scores[e] ?? 0} disabled={busy !== null || again !== null} aria-valuetext={scores[e] === null ? "not scored yet" : `${scores[e]} of ${ballot.top}`}
               onChange={(ev) => setScores((all) => all.map((s, i) => (i === e ? Number(ev.target.value) : s)))}
               onPointerDown={() => setScores((all) => all.map((s, i) => (i === e ? (s ?? 0) : s)))}
-              onKeyDown={(ev) => { if (ev.key === "Enter" || ev.key === " " || ev.key === "Home") setScores((all) => all.map((s, i) => (i === e ? (s ?? 0) : s))); }} />
+              onKeyDown={(ev) => { if (["Enter", " ", "Home", "ArrowLeft", "ArrowDown"].includes(ev.key)) setScores((all) => all.map((s, i) => (i === e ? (s ?? 0) : s))); }} />
           </li>
         ))}
       </ul>

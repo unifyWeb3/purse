@@ -14,7 +14,7 @@ export function PageHead({ over, title, line, how, children }: { /** What this o
     <header className="page-head">
       <div className="page-head-text">
         {over ? <p className="small muted page-over">{over}</p> : null}
-        <h1 className="page-title">{title}</h1>
+        <h1 className="page-title" tabIndex={-1}>{title}</h1>
         <p className="muted">{line}</p>
       </div>
       {how || children ? <div className="page-head-actions">{children}{how ? <HowItWorks how={how} /> : null}</div> : null}

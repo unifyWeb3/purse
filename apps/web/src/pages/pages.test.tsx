@@ -87,7 +87,7 @@ describe("the claim page", () => {
     expect(claimed(G)).toMatch(/A prize from.*went to the wallet .*Was it you\? Then it's in that wallet\. If you never claimed it, someone else had this link.*View the receipt/);
     expect(claimed(C) + claimed(G)).not.toMatch(/Your prize|your wallet|the account is yours/);
     expect(claimed(G)).not.toMatch(/Send it on|passkey that claimed/);
-    expect(claimed(C)).toMatch(/Only the passkey that claimed it can open that account.*View the receipt.*It's mine: send it on/);
+    expect(claimed(C)).toMatch(/Only the passkey that claimed it can open that account.*View the receipt/);
   });
 
   it.each([
@@ -220,7 +220,16 @@ describe("a winner's reply, as the organizer sees it", () => {
   // Claim links are never stored, so a reload forgets the demo's. The page used to leave visitors there.
   it("offers a new demo when a reload forgot the claim link", () => {
     const demo = { ...makeRun([wallet(0), claim(1)], [{ price: TEN_CENTS, winners: [0, 1] }]), organizer: deployment.demoOrganizer! };
-    expect(text(<PayView run={demo} reload={noop} />)).toMatch(/A reload forgot this claim link.*Start a new demo/);
+    const g = globalThis as unknown as { window?: unknown };
+    const before = g.window;
+    g.window = { localStorage: { getItem: () => JSON.stringify({ [demo.id.toString()]: { create: "a".repeat(64) } }) } };
+    try {
+      expect(text(<PayView run={demo} reload={noop} />)).toMatch(/This tab no longer has the claim link.*Start a new demo/);
+    } finally {
+      g.window = before;
+    }
+    // Somebody who only looks at our demo never had a link, so nothing was forgotten.
+    expect(text(<PayView run={demo} reload={noop} />)).toMatch(/Only the winner's claim link opens this prize/);
   });
 
   it("says what was paid first, and sends the claim links first when some wait", () => {

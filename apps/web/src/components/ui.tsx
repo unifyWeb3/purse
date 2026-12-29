@@ -149,6 +149,12 @@ export function useTitle(title: string): void {
   }, [title]);
 }
 
+/** The same for a state inside a page, such as "not found". */
+export function TabTitle({ title }: { title: string }) {
+  useTitle(title);
+  return null;
+}
+
 const RUN_STEPS = ["List winners", "Check addresses", "Pay", "Share the receipt"];
 
 /** Where the organizer is in the one job the pages share. `current` counts from 1. */

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ClaspClient } from "@purse/client/clasp";
-import { Notice, Settle, TxLink, useTitle } from "../components/ui";
+import { CopyButton, Notice, Settle, TxLink, useTitle } from "../components/ui";
 import { GetTestXlm } from "../components/GetTestXlm";
 import { EntryListField } from "../components/EntryList";
 import { destinationKey, useAddressChecks } from "../components/WriteWinners";
@@ -11,6 +11,7 @@ import { isDeploymentReady } from "../deployment";
 import { useRate } from "../hooks/data";
 import { useWallet } from "../hooks/useWallet";
 import { useWalletFunds } from "../hooks/useWalletFunds";
+import { absoluteAppUrl } from "../lib/claimLinks";
 import { formatUsdCents, formatUtcDeadline, formatXlmRounded, parseUsdToCents, pluralize, shortAddress } from "../lib/format";
 import { keyMark, type JudgeIdentity } from "../lib/judgeCode";
 import {
@@ -226,7 +227,8 @@ export default function LockNewPage({ initialMode = "secret" }: { initialMode?: 
             )}
             <div className="panel-body rule stack">
               <h2>Judges</h2>
-              <p className="muted">Each judge makes a code at <Link to="/judge">/judge</Link> and sends it to you. Paste the codes here, one on each line.</p>
+              <p className="muted">Each judge makes a code on the <Link to="/judge">Judge</Link> page and sends it to you. Paste the codes here, one on each line.</p>
+              <div><CopyButton text={absoluteAppUrl("/judge")} label="Copy the link for the judges" /></div>
               <p>Check each mark with the judge in a call or in person. The judges can check each other's too, before they score.</p>
               {judges.length > 0 ? (
                 <ul className="plain stack" aria-label="Judges">

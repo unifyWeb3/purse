@@ -189,7 +189,6 @@ export function ClaimView({ run, entry, secret, reload }: { run: Run; entry: Ent
             ) : null}
             <div className="row">
               <Link to={receiptPath(run.id)} reloadDocument className={ownWallet || lost ? "btn primary" : "btn"}>View the receipt</Link>
-              {ownWallet || lost ? null : <a href="#send-to" className="btn">{who === "you" ? "Send it on" : "It's mine: send it on"}</a>}
             </div>
           </div>
         ) : entry.status === "pending" ? (

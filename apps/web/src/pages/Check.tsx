@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router-dom";
 import type { Entry, Run } from "@purse/client";
 import { RunGate } from "../components/RunGate";
 import { AddressSkeleton } from "../components/Skeletons";
+import { isDemoRun } from "../lib/demoRuns";
 import { MemoAttribution } from "../components/Memo";
 import { FixAddress } from "../components/FixAddress";
 import { Chip, DestinationText, Notice, RunSteps, TxLink, useTitle } from "../components/ui";
@@ -103,7 +104,7 @@ export function CheckView({ run, reload, saving }: { run: Run; reload: () => voi
               </span>
             ) : sum.ready.length > 0 && sum.checking.length === 0 ? (
               <span className="row">
-                <Link to={`/run/${id}/fund`} className="small">Add funds first</Link>
+                {isDemoRun(run) ? null : <Link to={`/run/${id}/fund`} className="small">Add funds first</Link>}
                 <Link to={`/run/${id}/pay`} className="btn primary">
                   Continue to payment, {formatUsdCents(sum.readyCents)}
                 </Link>

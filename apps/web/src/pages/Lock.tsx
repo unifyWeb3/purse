@@ -6,7 +6,7 @@ import { AddXlm } from "../components/AddXlm";
 import { OpenPurse, ShutPurse } from "../components/Purse";
 import { RunSlip } from "../components/RunSlip";
 import { WriteWinners } from "../components/WriteWinners";
-import { AccountLink, Chip, ContractLink, CopyButton, Notice, SkeletonRows, useTitle } from "../components/ui";
+import { AccountLink, Chip, ContractLink, CopyButton, Notice, SkeletonRows, TabTitle, useTitle } from "../components/ui";
 import { SIGNED } from "../components/lockHow";
 import { PageHead } from "../components/PageHead";
 import { deployment } from "../deployment";
@@ -29,19 +29,19 @@ import SealedLock from "./SealedLock";
 export default function LockPage() {
   const id = parseRunIdParam(useParams().id);
   const { load, reload } = useLock(id);
-  if (load.state === "loading") return <div className="stack"><h1 className="page-title">Reading the lock…</h1><SkeletonRows rows={5} /></div>;
+  if (load.state === "loading") return <div className="stack"><TabTitle title="Lock" /><h1 className="page-title">Reading the lock…</h1><SkeletonRows rows={5} /></div>;
   if (load.state !== "ready")
-    return <div className="stack"><h1 className="page-title">The lock couldn't be read</h1><Notice tone="warn" title="Stellar testnet didn't answer" action={<button type="button" className="btn primary" onClick={reload}>Try again</button>}>The money in it is safe either way.</Notice></div>;
-  if (!load.data) return <div className="stack"><h1 className="page-title">No such lock</h1><p>{id !== null && id < FIRST_LOCK_ID ? `Locks below ${FIRST_LOCK_ID} were made with an earlier version of the contract, which was replaced on 29 December 2026. Their receipts still work. ` : "Check the link. "}Or <Link to="/lock">see how a lock works</Link>.</p></div>;
+    return <div className="stack"><TabTitle title="The lock couldn't be read" /><h1 className="page-title">The lock couldn't be read</h1><Notice tone="warn" title="Stellar testnet didn't answer" action={<button type="button" className="btn primary" onClick={reload}>Try again</button>}>The money in it is safe either way.</Notice></div>;
+  if (!load.data) return <div className="stack"><TabTitle title="No such lock" /><h1 className="page-title">No such lock</h1><p>{id !== null && id < FIRST_LOCK_ID ? `Locks below ${FIRST_LOCK_ID} were made with an earlier version of the contract, which was replaced on 29 December 2026. Their receipts still work. ` : "Check the link. "}Or <Link to="/lock">see how a lock works</Link>.</p></div>;
   return <EitherLock lock={load.data} reload={reload} />;
 }
 
 /** Judges either sign a list, or score in secret. The contract knows which. */
 function EitherLock({ lock, reload }: { lock: Lock; reload: () => void }) {
   const { load, reload: readAgain } = useBallot(lock.id, lock);
-  if (load.state === "loading") return <div className="stack"><h1 className="page-title">Reading the lock…</h1><SkeletonRows rows={5} /></div>;
+  if (load.state === "loading") return <div className="stack"><TabTitle title="Lock" /><h1 className="page-title">Reading the lock…</h1><SkeletonRows rows={5} /></div>;
   if (load.state !== "ready")
-    return <div className="stack"><h1 className="page-title">The lock couldn't be read</h1><Notice tone="warn" title="Stellar testnet didn't answer" action={<button type="button" className="btn primary" onClick={readAgain}>Try again</button>}>The money in it is safe either way.</Notice></div>;
+    return <div className="stack"><TabTitle title="The lock couldn't be read" /><h1 className="page-title">The lock couldn't be read</h1><Notice tone="warn" title="Stellar testnet didn't answer" action={<button type="button" className="btn primary" onClick={readAgain}>Try again</button>}>The money in it is safe either way.</Notice></div>;
   return load.data ? <SealedLock lock={lock} ballot={load.data} reload={reload} /> : <LockView lock={lock} reload={reload} />;
 }
 

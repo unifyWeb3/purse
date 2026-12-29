@@ -317,8 +317,8 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
         <div>
           <h2 className="h2" tabIndex={-1} ref={paidHeading}>{headline.title}</h2>
           <p>
-            {done ? <>Every winner is paid{held.length > 0 ? " or can claim" : ""}.</> : <>{pluralize(waiting.length, "winner")} still to be paid.</>}
-            {lastPaidTx ? <> Payment confirmed: <TxLink hash={lastPaidTx} />.</> : null}
+            {done ? <>Every winner is paid{held.length > 0 ? " or can claim" : ""}. </> : null}
+            {lastPaidTx ? <>Payment confirmed: <TxLink hash={lastPaidTx} />.</> : null}
           </p>
         </div>
         {alreadyPaid ? <AlreadyPaid /> : null}
@@ -367,7 +367,7 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
           </div>
           <aside className="pay-aside" aria-label="The receipt so far"><RunSlip run={run} /></aside>
         </div>
-        {stillUnpaid ? tablePanel : null}
+        {stillUnpaid && sum.ready.length > 0 ? tablePanel : null}
         <p role="status" className="sr-only">{done ? "Every winner is paid." : "Payment confirmed."}{headline.rest ? ` ${headline.rest}` : ""}</p>
       </div>
     );
@@ -439,7 +439,7 @@ export function PayView({ run, reload }: { run: Run; reload: () => void }) {
         </aside>
       </div>
 
-      <PayBar wanted={barWanted} label="Paying now" total={formatUsdCents(summary.cents)} reason={reasonText}>{next("bar")}</PayBar>
+      <PayBar wanted={barWanted} label="Paying now" total={formatUsdCents(summary.cents)} reason={blocker || busy ? reasonText : sum.blocked.length > 0 ? `${sum.blocked.length} blocked: ${sum.blocked.map((e) => e.label).join(", ")}` : null}>{next("bar")}</PayBar>
     </div>
   );
 }

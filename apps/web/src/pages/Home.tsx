@@ -83,7 +83,7 @@ function Standing({ runIds, lockIds }: { runIds: string[]; lockIds: string[] }) 
   return (
     <>
       <div className="home-top">
-        <Prizes runIds={runIds} got={runs.got} again={runs.again} />
+        <Prizes runIds={runIds} got={runs.got} again={runs.again} locks={lockRows.length > 0} />
         <section className="panel home-rate" aria-labelledby="rate-h">
           <div className="panel-head"><h2 id="rate-h">XLM right now</h2></div>
           <div className="panel-body"><LivePrices load={rate.load} reading={rate.reading} onRefresh={rate.refresh} /></div>
@@ -93,7 +93,7 @@ function Standing({ runIds, lockIds }: { runIds: string[]; lockIds: string[] }) 
       {lockRows.length > 0 ? (
         <HomeTable
           title="Your locks"
-          note={lockIds.some((id) => locks.got[id] === "unread") ? <>Not every lock could be read. <button type="button" className="btn link small" onClick={locks.again}>Read again</button></> : null}
+          note={lockIds.some((id) => locks.got[id] === "unread") ? <>Not every lock could be read. <button type="button" className="btn link" onClick={locks.again}>Read again</button></> : null}
           what="Lock"
           dated="Locked"
           rows={lockRows}
@@ -103,7 +103,7 @@ function Standing({ runIds, lockIds }: { runIds: string[]; lockIds: string[] }) 
   );
 }
 
-function Prizes({ runIds, got, again }: { runIds: string[]; got: Record<string, Run | "unread">; again: () => void }) {
+function Prizes({ runIds, got, again, locks }: { runIds: string[]; got: Record<string, Run | "unread">; again: () => void; /** There are locks further down, so "nothing here" would be wrong. */ locks: boolean }) {
   const reading = runIds.some((id) => !got[id]);
   const read = runIds.map((id) => got[id]).filter((r): r is Run => !!r && r !== "unread");
   const unread = runIds.filter((id) => got[id] === "unread").length;
@@ -113,7 +113,7 @@ function Prizes({ runIds, got, again }: { runIds: string[]; got: Record<string, 
     <section className="panel home-prizes" aria-labelledby="prizes-h">
       <div className="panel-head">
         <h2 id="prizes-h">Your prizes</h2>
-        <p className="muted small">{runIds.length > 0 ? "From the runs saved in this browser." : "No runs are saved in this browser yet."}</p>
+        <p className="muted small">{runIds.length > 0 ? "From the runs saved in this browser." : locks ? "Nothing paid from a list yet. Your locks are below." : "No runs are saved in this browser yet."}</p>
       </div>
       <div className="panel-body stack-lg">
         {runIds.length > 0 ? (

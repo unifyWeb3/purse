@@ -58,7 +58,7 @@ export default function LockIntroPage() {
             <h2 id="try-h">Be a judge for a minute</h2>
             <p>Score three projects for $100.00 of test prizes. Your scores are sealed on this device, with a real passkey, before anything is sent.</p>
             <div className="row">
-              <button type="button" className="btn primary" onClick={() => void sit()} disabled={!able || step !== "idle"}>
+              <button type="button" className="btn primary" onClick={() => step === "idle" && void sit()} disabled={!able} aria-disabled={step !== "idle"}>
                 {step === "passkey" ? "Your device is asking…" : step === "locking" ? "Locking $100.00 on testnet…" : "Take your seat"}
               </button>
             </div>

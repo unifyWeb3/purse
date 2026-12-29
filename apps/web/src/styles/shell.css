@@ -1,11 +1,11 @@
 /* The frames around the pages: the app's sidebar, the menu sheet, the short headers and the footer. Rules in docs/design.md. */
 
-.topbar .wrap { display: flex; align-items: center; gap: var(--s4); min-height: 72px; }
-.brand { display: inline-flex; align-items: center; gap: var(--s2); min-height: 44px; font: 600 28px/34px var(--print); letter-spacing: -0.02em; text-decoration: none; }
+.topbar .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4); min-height: 72px; }
+.brand { display: inline-flex; align-items: center; gap: var(--s2); min-height: 44px; font: 600 1.75rem/2.125rem var(--print); letter-spacing: -0.02em; text-decoration: none; }
 .brand svg { flex: none; width: 32px; height: 32px; }
 .spacer { flex: 1; }
 
-.footer { padding: var(--s5) 0; color: var(--muted); font-size: 14px; line-height: 20px; }
+.footer { padding: var(--s5) 0; color: var(--muted); font-size: 0.875rem; line-height: 1.25rem; }
 .footer .wrap { display: flex; gap: var(--s2) var(--s5); flex-wrap: wrap; align-items: center; }
 
 /* ---- The front page's header ---- */
@@ -29,8 +29,8 @@
 /* A low window scrolls the list; the wallet, the network and the docs stay. The padding keeps focus rings whole. */
 .side-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: var(--s1); margin: calc(-1 * var(--s1)); }
 .side-group + .side-group { margin-top: var(--s3); }
-.side-title { padding: 0 var(--s3); margin-bottom: var(--s1); color: var(--muted); font-size: 14px; line-height: 20px; }
-.side-row { display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: 44px; padding: 0 var(--s3); border: 0; border-radius: var(--radius); background: none; color: var(--ink); font: 400 14px/20px var(--font); text-align: left; text-decoration: none; }
+.side-title { padding: 0 var(--s3); margin-bottom: var(--s1); color: var(--muted); font-size: 0.875rem; line-height: 1.25rem; }
+.side-row { display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: 44px; padding: 0 var(--s3); border: 0; border-radius: var(--radius); background: none; color: var(--ink); font: 400 0.875rem/1.25rem var(--font); text-align: left; text-decoration: none; }
 a.side-row, button.side-row { cursor: pointer; }
 a.side-row:hover, button.side-row:hover:not(:disabled) { background: var(--wash); text-decoration: none; }
 button.side-row:disabled { color: var(--muted); cursor: default; }
@@ -39,8 +39,8 @@ button.side-row:disabled { color: var(--muted); cursor: default; }
 .side-wallet { display: grid; min-width: 0; padding: var(--s1) 0; overflow-wrap: anywhere; }
 .side-error { padding: 0 var(--s3) var(--s2); }
 
-.appbar { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: var(--s3); min-height: 64px; padding: var(--s2) var(--s5); background: var(--sheet); border-bottom: var(--border); }
-.appbar-network { margin-left: auto; color: var(--muted); font-size: 14px; line-height: 20px; }
+.appbar { position: sticky; top: 0; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); min-height: 64px; padding: var(--s2) var(--s5); background: var(--sheet); border-bottom: var(--border); }
+.appbar-network { margin-left: auto; color: var(--muted); font-size: 0.875rem; line-height: 1.25rem; }
 html:has(.appbar) { scroll-padding-top: 64px; }
 
 dialog.menu { width: min(320px, calc(100vw - 48px)); height: 100dvh; max-height: 100dvh; margin: 0 0 0 auto; border-radius: 0; }
@@ -86,7 +86,7 @@ html:has(dialog.menu[open]) { overflow: hidden; }
   .footer a { display: inline-flex; align-items: center; min-height: 44px; }
 }
 @media (max-width: 380px) {
-  .topbar .brand, .appbar .brand { font-size: 22px; gap: var(--s1); }
+  .topbar .brand, .appbar .brand { font-size: 1.375rem; gap: var(--s1); }
   .topbar .brand svg, .appbar .brand svg { width: 24px; height: 24px; }
   .topbar .btn { padding: var(--s2) var(--s3); }
   .topbar .menu-button .icon, .document .topbar .back .icon { display: none; }

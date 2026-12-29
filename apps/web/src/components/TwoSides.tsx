@@ -12,8 +12,8 @@ import { Chip, Skeleton } from "./ui";
 
 type Side = "organizer" | "winner";
 const SIDES: { id: Side; label: string }[] = [
-  { id: "organizer", label: "Organizer" },
   { id: "winner", label: "Winner" },
+  { id: "organizer", label: "Organizer" },
 ];
 const DOES: Record<Side, string> = {
   organizer: "You sign once, and everyone is paid.",

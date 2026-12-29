@@ -45,7 +45,7 @@ export default function ProofPage() {
       <PageHead title="Proof" line="Seven ways to cheat Purse. Try them." how={HOW} />
 
       <div className="row">
-        <button type="button" className="btn primary" disabled={running} onClick={() => list.forEach((c) => void run(c))}>{running ? "Trying…" : "Try all seven"}</button>
+        <button type="button" className="btn primary" aria-disabled={running} onClick={() => !running && list.forEach((c) => void run(c))}>{running ? "Trying…" : "Try all seven"}</button>
         <p className="muted small">No wallet needed. Nothing here is signed or sent.</p>
         <p role="status">{done.length === list.length ? `${done.filter((v) => v.cheat.stopped).length} of ${list.length} were stopped.` : ""}</p>
       </div>
@@ -124,7 +124,7 @@ function Try({ number, cheat, state, onRun }: { number: number; cheat: Cheat; st
           <p>{cheat.how}</p>
           <p className="small muted"><strong>{cheat.enforcedBy === "contract" ? "The contract stops it." : "This site stops it, not the contract."}</strong> {kind}.</p>
         </div>
-        <button type="button" className="btn" disabled={state.step === "running"} onClick={onRun}>{state.step === "running" ? "Trying…" : state.step === "idle" ? "Run" : "Run again"}<span className="sr-only">: {cheat.title}</span></button>
+        <button type="button" className="btn" aria-disabled={state.step === "running"} onClick={() => state.step !== "running" && onRun()}>{state.step === "running" ? "Trying…" : state.step === "idle" ? "Run" : "Run again"}<span className="sr-only">: {cheat.title}</span></button>
       </div>
       <div className={state.step === "idle" ? "sr-only" : "stack cheat-result"} role="status">
         {state.step === "done" ? (
