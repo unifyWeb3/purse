@@ -6,7 +6,9 @@ import CheckPage from "./pages/Check";
 import ClaimPage from "./pages/Claim";
 import DemoPage from "./pages/Demo";
 import FundPage from "./pages/Fund";
+import JudgeCodePage from "./pages/JudgeCode";
 import Landing from "./pages/Landing";
+import LockNewPage from "./pages/LockNew";
 import NewRunPage from "./pages/NewRun";
 import PayPage from "./pages/Pay";
 import ProofPage from "./pages/Proof";
@@ -38,6 +40,8 @@ export default function App() {
         <Route path="/" element={<Landing />} />
         <Route path="/demo" element={<DemoPage />} />
         <Route path="/new" element={<NewRunPage />} />
+        <Route path="/judge" element={<JudgeCodePage />} />
+        <Route path="/lock/new" element={<LockNewPage />} />
         <Route path="/address" element={<AddressPage />} />
         <Route path="/r/:runId" element={<ReceiptPage />} />
         <Route path="/run/:runId/check" element={<CheckPage />} />
