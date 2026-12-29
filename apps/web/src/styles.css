@@ -537,6 +537,14 @@ html:has(.pay-page) { scroll-padding-bottom: 128px; }
 .answer { min-height: 200px; }
 .answer-panel .panel-body > .lead { font-weight: 600; }
 
+/* ---- Locked prizes ---- */
+.lock-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 480px); gap: var(--s6) var(--s7); align-items: start; }
+.lock-art { width: 100%; height: auto; }
+.lock-top .purse-open { --w: 480px; margin: 0 auto; }
+.lock-judges > li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--s4); padding: var(--s3) 0; border-top: 1px solid var(--line); }
+.lock-judges > li:first-child { border-top: none; }
+@media (max-width: 900px) { .lock-top { grid-template-columns: minmax(0, 1fr); } .lock-top .lock-art { max-width: 300px; margin: 0 auto; } }
+
 /* ---- Which rate did you get? ---- */
 .short-input { max-width: 200px; }
 .tight td, .tight th { font-size: 14px; line-height: 20px; padding: 6px 3px; }

@@ -1,5 +1,6 @@
 import { encodeMuxedAddress, parseMuxedAddress, type NewEntry } from "@purse/client";
 import { StrKey } from "@stellar/stellar-sdk";
+import { fromBase64Url, toBase64Url } from "./base64url";
 
 /**
  * The winners a lock should pay, in a link. The contract knows a list only by its hash until it pays
@@ -11,13 +12,13 @@ export function listToText(winners: NewEntry[]): string {
     if (w.destination.kind === "claim") throw new Error("a locked list pays addresses only");
     return [w.label, w.usdCents.toString(), w.destination.kind === "muxed" ? encodeMuxedAddress(w.destination.address, w.destination.id) : w.destination.address];
   });
-  return Buffer.from(JSON.stringify(rows), "utf8").toString("base64url");
+  return toBase64Url(new TextEncoder().encode(JSON.stringify(rows)));
 }
 
 export function listFromText(text: string | null | undefined): NewEntry[] | null {
   if (!text || text.length > 8_000) return null;
   try {
-    const rows = JSON.parse(Buffer.from(text, "base64url").toString("utf8")) as unknown;
+    const rows = JSON.parse(new TextDecoder().decode(fromBase64Url(text))) as unknown;
     if (!Array.isArray(rows) || rows.length === 0 || rows.length > 20) return null;
     return rows.map((row) => {
       const [label, cents, address] = row as [unknown, unknown, unknown];

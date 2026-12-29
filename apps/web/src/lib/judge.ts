@@ -1,5 +1,6 @@
 import { bytesToHex, hexToBytes } from "@purse/client/encoding";
 import { rawSignature, type Assertion } from "@purse/client/clasp";
+import { fromBase64Url } from "./base64url";
 
 /**
  * A judge's passkey. The private half never leaves their device; what is kept here is public: the
@@ -54,7 +55,7 @@ export async function approve(challenge: Uint8Array, credentialId?: string): Pro
     publicKey: {
       challenge: Uint8Array.from(challenge),
       userVerification: "required",
-      allowCredentials: credentialId ? [{ type: "public-key", id: Uint8Array.from(Buffer.from(credentialId, "base64url")) }] : [],
+      allowCredentials: credentialId ? [{ type: "public-key", id: Uint8Array.from(fromBase64Url(credentialId)) }] : [],
       timeout: TIMEOUT_MS,
     },
   })) as PublicKeyCredential | null;
