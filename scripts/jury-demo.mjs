@@ -3,6 +3,8 @@
 // contract adds the sheets up without opening any, and the highest totals are paid. Testnet only, no key needed.
 //   npm run jury-demo              three judges, three entries
 //   npm run jury-demo -- --away    the third judge never scores, so the others count without them (takes 3 minutes)
+//   npm run jury-demo -- --exhibit makes the practice lock of the site: the first judge's secret is written down for
+//                                  everybody, so that anyone can try to forge a sheet without giving a real one away
 //   npm run jury-demo -- --record  keeps this one as the recorded example in deployments/testnet.json
 // JUDGES and ENTRIES change the size.
 import assert from "node:assert/strict";
@@ -45,13 +47,21 @@ const promise = prizes.reduce((a, b) => a + b, 0n);
 const rate = await purse.getRate();
 assert.equal(rate.status, "fresh", "Purse trusts no price right now");
 const stroops = (((promise * 10n ** 19n) / rate.proof.medianPrice) * 11n) / 10n;
-const decideBy = Math.floor(Date.now() / 1000) + (away ? 150 : 7 * 86_400);
+const exhibit = process.argv.includes("--exhibit");
+const decideBy = Math.floor(Date.now() / 1000) + (away ? 150 : exhibit ? 149 * 86_400 : 7 * 86_400);
 
 const { id, txHash } = await clasp.lockSealed({ sponsor: sponsor.publicKey(), name: "A sealed judging, an example", judges, needed: 2, decideBy, stroops, entries, prizes, top: 10 });
 txs.lock = txHash;
 step(1, `Lock ${id}: ${formatXlm(stroops)} XLM for $${promise / 100n} of prizes. ${size} entries, ${seats} judges and the split are fixed now`, txHash);
 const ballot = await clasp.getBallot(id);
 assert.deepEqual(ballot.entries.map((e) => e.label), entries.map((e) => e.label));
+
+if (exhibit) {
+  deployment.clasp.exhibit = { lockId: Number(id), judge: 0, secretHex: judges[0].secret, txs };
+  writeDeployment(deployment);
+  console.log("Written to deployments/testnet.json as the practice lock.");
+  process.exit(0);
+}
 
 const scores = judges.map((_, j) => entries.map((_, e) => [[9, 6, 7], [8, 9, 4], [10, 7, 6]][j]?.[e] ?? (j * 3 + e * 5) % 11));
 const here = judges.map((_, j) => j).filter((j) => !(away && j === 2));

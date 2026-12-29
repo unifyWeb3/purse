@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, it } from "node:test";
 import { bn254 } from "@noble/curves/bn254";
-import { areProven, ballotKeys, coverFor, nameOf, newBallotSecret, packKeys, sealSheet, sheetLength, unpackKeys, type Seat } from "../src/ballot";
+import { areProven, ballotKeys, coverFor, forgedSheet, nameOf, newBallotSecret, packKeys, sealSheet, sheetLength, unpackKeys, type Seat } from "../src/ballot";
 import { bytesToHex, hexToBytes } from "../src/encoding";
 import { nativeToScVal, xdr } from "@stellar/stellar-sdk";
 
@@ -26,7 +26,7 @@ function room(judges: number, entries: number, top = 10) {
 }
 
 /** The contract's own checks, written again one equation at a time. The contract itself is asked in scripts/jury-demo.mjs. */
-function holds(s: Seat, sheet: Uint8Array): boolean {
+function holds(s: Seat, sheet: Uint8Array, askTheHash = true): boolean {
   const each = sheetLength(1, s.top);
   const scBytes = (b: Uint8Array) => nativeToScVal(Buffer.from(b), { type: "bytes" });
   const u32 = (n: number) => nativeToScVal(n, { type: "u32" });
@@ -48,7 +48,7 @@ function holds(s: Seat, sheet: Uint8Array): boolean {
     }
     const h = sha(context, Uint8Array.of(0, 0, 0, e), part.subarray(0, numbers));
     h[0] = 0;
-    if (challenges % N !== big(h)) return false;
+    if (askTheHash && challenges % N !== big(h)) return false;
   }
   return true;
 }
@@ -77,6 +77,14 @@ describe("a sealed sheet", () => {
   it("takes whole scores from 0 to the highest, one for every entry", () => {
     const { secrets, seat } = room(3, 2);
     for (const bad of [[11, 0], [-1, 0], [1.5, 0], [NaN, 0], [3], [1, 2, 3]]) assert.throws(() => sealSheet(seat(0), secrets[0], bad), /whole score from 0 to 10/);
+  });
+
+  it("can't be forged for eleven out of ten: every equation holds, and the hash doesn't", () => {
+    const { secrets, seat } = room(3, 1);
+    const sheet = forgedSheet(seat(0), secrets[0], [11]);
+    assert.equal(sheet.length, sheetLength(1, 10));
+    assert.ok(!holds(seat(0), sheet));
+    assert.ok(holds(seat(0), sheet, false), "a worse forgery than it could be");
   });
 
   // In the first version the made-up challenges were smaller than the real one, so anybody could read every score.

@@ -201,11 +201,22 @@ function own(s: Seat, secretHex: string, keys: Point[][]): bigint[] {
  */
 export function sealSheet(s: Seat, secretHex: string, scores: number[]): Uint8Array {
   if (scores.length !== s.entries || !scores.every((n) => Number.isInteger(n) && n >= 0 && n <= s.top)) throw new Error(`give every entry a whole score from 0 to ${s.top}`);
+  return seal(s, secretHex, scores);
+}
+
+/**
+ * The best forgery we know, for showing that it fails: a score above the highest, in which every
+ * branch is made up. Each equation holds. Only the hash gives it away.
+ */
+export const forgedSheet = (s: Seat, secretHex: string, scores: number[]): Uint8Array => seal(s, secretHex, scores);
+
+function seal(s: Seat, secretHex: string, scores: number[]): Uint8Array {
   const keys = s.keysHex.map(pointsOf);
   const x = own(s, secretHex, keys);
   const context = contextOf("purse_sheet_v1", s);
   const parts: Uint8Array[] = [];
   scores.forEach((score, e) => {
+    const forged = score > s.top;
     const y = mask(keys, s.judge, e);
     // The others could only do this together, and then they'd know the score anyway.
     if (y.equals(Points.ZERO)) throw new Error("the other judges' keys cancel each other, so this score wouldn't be sealed");
@@ -217,7 +228,7 @@ export function sealSheet(s: Seat, secretHex: string, scores: number[]): Uint8Ar
     for (let k = 0; k <= s.top; k++) points.push(times(G, t[k]), times(y, t[k]).add(times(G, mod(c[k] * BigInt(k - score)))));
     const sealed = pointBytes(points);
     const others = c.reduce((sum, n, k) => (k === score ? sum : sum + n), 0n);
-    c[score] = mod(challenge(sha256(join([context, u32(e), ...sealed]))) - others);
+    if (!forged) c[score] = mod(challenge(sha256(join([context, u32(e), ...sealed]))) - others);
     parts.push(...sealed, ...c.flatMap((n, k) => [numberBytes(n), numberBytes(mod(t[k] + n * x[e]))]));
   });
   return join(parts);

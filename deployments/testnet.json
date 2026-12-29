@@ -209,6 +209,14 @@
         "firstLockId": 1,
         "replacedAt": "2026-12-29T12:22:14.572Z"
       }
-    ]
+    ],
+    "exhibit": {
+      "lockId": 104,
+      "judge": 0,
+      "secretHex": "fd3989b9eed967c1bcc73cdb6e4f26337447daf3263e145d67be8f66d08e5a13",
+      "txs": {
+        "lock": "c6bf3dd1afe30fee8041ce088a26a41bcde81bb423ff5fdc151425de7c2c2f61"
+      }
+    }
   }
 }

@@ -48,6 +48,11 @@ export function freeAfter(lock: Pick<Lock, "decideBy" | "agreedAt">): number {
   return lock.agreedAt === null ? lock.decideBy : Math.max(lock.decideBy, lock.agreedAt) + 7 * 86_400;
 }
 
+/** The same for a judging in secret: a week more once enough sheets are in to be counted. */
+export function sealedFreeAfter(lock: Pick<Lock, "decideBy" | "needed">, ballot: Pick<Ballot, "cast">): number {
+  return lock.decideBy + (ballot.cast.filter(Boolean).length >= lock.needed ? 7 * 86_400 : 0);
+}
+
 /** Locks are numbered from here. Lower numbers were on the first version of the contract, see `clasp.previous` in the deployment file. */
 export const FIRST_LOCK_ID = BigInt(deploymentJson.clasp.firstLockId);
 

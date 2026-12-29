@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ClaspClient, type Lock } from "@purse/client/clasp";
+import { ClaspClient, type Ballot, type Lock } from "@purse/client/clasp";
 import type { Load } from "./data";
 import { useNewest } from "./useNewest";
 
@@ -34,4 +34,25 @@ export function useLock(id: bigint | null): { load: Load<Lock | null>; reload: (
   }, [settled, id]);
 
   return { load, reload };
+}
+
+/** The sealed judging of a lock, or null when its judges sign a list instead. Read again whenever the lock is. */
+export function useBallot(id: bigint, lock: Lock): { load: Load<Ballot | null>; reload: () => void } {
+  const [load, setLoad] = useState<Load<Ballot | null>>({ state: "loading" });
+  const [tick, setTick] = useState(0);
+  const newest = useNewest();
+  const plain = load.state === "ready" && load.data === null;
+  useEffect(() => {
+    if (plain) return;
+    let here = true;
+    const isNewest = newest();
+    clasp.getBallot(id).then(
+      (ballot) => here && isNewest() && setLoad({ state: "ready", data: ballot }),
+      () => here && setLoad((l) => (l.state === "ready" ? l : { state: "error" })),
+    );
+    return () => {
+      here = false;
+    };
+  }, [id, lock, tick, newest, plain]);
+  return { load, reload: useCallback(() => setTick((t) => t + 1), []) };
 }
