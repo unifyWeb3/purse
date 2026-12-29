@@ -128,7 +128,7 @@ impl World {
                 1u64,
             ),
         );
-        let clasp = env.register(Clasp, (purse.clone(), sac.clone()));
+        let clasp = env.register(Clasp, (purse.clone(), sac.clone(), 101u64));
         let world = Self {
             clasp: ClaspClient::new(&env, &clasp),
             purse: ::purse::PurseClient::new(&env, &purse),
@@ -304,6 +304,57 @@ fn a_judge_can_change_their_mind_and_the_old_signature_stays_dead() {
     assert_eq!(w.clasp.open(&id, &second), Opened::Paid(1));
 }
 
+// A judge of this entry, 29 December: after two of three agree, either of them signs another list. The
+// lock no longer opened, and a sponsor who controls that judge could take the money back at once.
+#[test]
+fn one_judge_cant_undo_an_agreement() {
+    let w = World::new();
+    let id = w.lock();
+    let (winners, a, _) = w.winners();
+    let (others, _, _) = w.winners();
+    let (list, other) = (
+        w.clasp.list_hash(&id, &winners),
+        w.clasp.list_hash(&id, &others),
+    );
+    w.sign(id, 0, &list, 1);
+    w.sign(id, 1, &list, 1);
+    w.sign(id, 1, &other, 2);
+    let r = w.clasp.ready(&id, &winners);
+    assert_eq!(
+        (r.signed, r.agreed, r.free_after),
+        (1, true, NOW + 14 * DAY)
+    );
+    w.later(7 * DAY + 1);
+    w.price(10_000_000_000_000);
+    assert!(w.clasp.try_give_back(&id).is_err());
+    assert!(w.clasp.try_open(&id, &others).is_err());
+    assert_eq!(w.clasp.open(&id, &winners), Opened::Paid(1));
+    assert_eq!(w.xlm.balance(&a), 700 * XLM);
+}
+
+#[test]
+fn as_many_judges_can_correct_a_list_without_starting_the_clock_again() {
+    let w = World::new();
+    let id = w.lock();
+    let (wrong, _, _) = w.winners();
+    let (right, a, _) = w.winners();
+    let (one, two) = (
+        w.clasp.list_hash(&id, &wrong),
+        w.clasp.list_hash(&id, &right),
+    );
+    w.sign(id, 0, &one, 1);
+    w.sign(id, 1, &one, 1);
+    w.later(8 * DAY);
+    w.price(10_000_000_000_000);
+    w.sign(id, 1, &two, 2);
+    assert!(w.clasp.ready(&id, &wrong).agreed, "one judge isn't enough");
+    w.sign(id, 2, &two, 1);
+    assert!(w.clasp.try_open(&id, &wrong).is_err());
+    assert_eq!(w.clasp.ready(&id, &right).free_after, NOW + 14 * DAY);
+    w.clasp.open(&id, &right);
+    assert_eq!(w.xlm.balance(&a), 700 * XLM);
+}
+
 #[test]
 fn a_signature_is_worth_nothing_anywhere_else() {
     let w = World::new();
@@ -333,7 +384,7 @@ fn a_signature_is_worth_nothing_anywhere_else() {
     let twin = ClaspClient::new(
         &w.env,
         &w.env
-            .register(Clasp, (w.purse.address.clone(), w.xlm.address.clone())),
+            .register(Clasp, (w.purse.address.clone(), w.xlm.address.clone(), 101u64)),
     );
     twin.lock(
         &w.sponsor,
@@ -429,6 +480,10 @@ fn judges_who_are_late_can_still_open_it_until_the_money_is_gone() {
     w.price(10_000_000_000_000);
     w.sign(id, 0, &list, 1);
     w.sign(id, 1, &list, 1);
+    // Their winners get a whole week too, counted from the late agreement.
+    w.later(7 * DAY);
+    assert!(w.clasp.try_give_back(&id).is_err());
+    w.price(10_000_000_000_000);
     w.clasp.open(&id, &winners);
     assert_eq!(w.xlm.balance(&a), 700 * XLM);
 }
@@ -693,12 +748,15 @@ fn the_rules_hold_after_any_order_of_actions() {
         let mut held = [1_100 * XLM; 2];
         let mut end = [End::Open; 2];
         let mut dollars = [[0i128; 2]; 2];
+        let mut agreed = [None::<(usize, u64)>; 2];
         w.strict();
         for step in 0..45 {
             let (l, list, judge) = (roll(2) as usize, roll(2) as usize, roll(3) as usize);
-            let agreed = |k: usize| votes[l].iter().filter(|v| **v == Some(k)).count() >= 2;
             let now = w.env.ledger().timestamp();
-            let deadline = NOW + 7 * DAY + if agreed(0) || agreed(1) { 7 * DAY } else { 0 };
+            let deadline = match agreed[l] {
+                Some((_, since)) => since.max(NOW + 7 * DAY) + 7 * DAY,
+                None => NOW + 7 * DAY,
+            };
             let what = format!("seed {seed}, step {step}, lock {l}, list {list}, judge {judge}");
             match roll(10) {
                 0..=3 => {
@@ -715,6 +773,10 @@ fn the_rules_hold_after_any_order_of_actions() {
                     if right {
                         votes[l][judge] = Some(list);
                         turns[l][judge] = turn;
+                        if votes[l].iter().filter(|v| **v == Some(list)).count() >= 2 {
+                            let since = agreed[l].map_or(now, |(_, since)| since);
+                            agreed[l] = Some((list, since));
+                        }
                     }
                 }
                 4..=6 => {
@@ -725,7 +787,7 @@ fn the_rules_hold_after_any_order_of_actions() {
                         w.reflector.set(&10_000_000_000_000, &(now - 2_000));
                     }
                     let done = w.clasp.try_open(&ids[l], &lists[list].0);
-                    let allowed = end[l] == End::Open && agreed(list);
+                    let allowed = end[l] == End::Open && agreed[l].is_some_and(|(k, _)| k == list);
                     assert_eq!(done.is_ok(), allowed, "open: {what}");
                     if allowed && fresh {
                         assert!(matches!(done, Ok(Ok(Opened::Paid(_)))), "{what}");

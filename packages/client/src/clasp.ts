@@ -35,20 +35,28 @@ export interface Lock {
   lockedAt: number;
   decideBy: number;
   votes: Vote[];
+  /** The list enough judges agreed on, the only one the lock pays. It stands until as many agree on another. */
+  agreedHex: string | null;
+  /** When the judges first agreed. */
+  agreedAt: number | null;
   state: { kind: "locked" } | { kind: "paid"; runId: bigint } | { kind: "returned" };
 }
 
-/** When the sponsor may take unpaid money back: after the deadline, or a week later once enough judges agreed on a list. */
-export function freeAfter(lock: Pick<Lock, "decideBy" | "needed" | "votes">): number {
-  const agreed = lock.votes.some((v) => lock.votes.filter((o) => o.listHex === v.listHex).length >= lock.needed);
-  return lock.decideBy + (agreed ? 7 * 86_400 : 0);
+/** When the sponsor may take unpaid money back: after the deadline. Once the judges have agreed, the winners get a week more, from the deadline or a later agreement. */
+export function freeAfter(lock: Pick<Lock, "decideBy" | "agreedAt">): number {
+  return lock.agreedAt === null ? lock.decideBy : Math.max(lock.decideBy, lock.agreedAt) + 7 * 86_400;
 }
+
+/** Locks are numbered from here. Lower numbers were on the first version of the contract, see `clasp.previous` in the deployment file. */
+export const FIRST_LOCK_ID = BigInt(deploymentJson.clasp.firstLockId);
 
 /** What the contract says about paying a list now. */
 export interface Ready {
   listHex: string;
   signed: number;
   needed: number;
+  /** Is this the list the lock pays? */
+  agreed: boolean;
   cents: bigint;
   /** XLM it takes at this moment's rate, or 0 when Purse trusts no price. */
   stroops: bigint;
@@ -129,7 +137,7 @@ export class ClaspClient {
 
   async ready(id: bigint, winners: NewEntry[]): Promise<Ready> {
     const r = (await retryRead<any>(() => this.gen.ready({ id, winners: winners.map(encodeNewEntry) }))).result;
-    return { listHex: bytesToHex(r.list), signed: Number(r.signed), needed: Number(r.needed), cents: BigInt(r.cents), stroops: BigInt(r.stroops), held: BigInt(r.held), freeAfter: Number(r.free_after) };
+    return { listHex: bytesToHex(r.list), signed: Number(r.signed), needed: Number(r.needed), agreed: r.agreed === true, cents: BigInt(r.cents), stroops: BigInt(r.stroops), held: BigInt(r.held), freeAfter: Number(r.free_after) };
   }
 
   /** Runs `open` on the network's own copy of the contract without sending it. False: the contract refuses. */
@@ -141,7 +149,7 @@ export class ClaspClient {
       return tx.result?.tag === "Paid";
     } catch (e) {
       if (/HostError|Error\(|simulation/i.test(String((e as Error)?.message ?? e))) return false;
-      if (ready.signed < ready.needed) return false;
+      if (!ready.agreed) return false;
       throw e;
     }
   }
@@ -265,6 +273,8 @@ function normalizeLock(raw: any): Lock {
     lockedAt: Number(raw.locked_at),
     decideBy: Number(raw.decide_by),
     votes: raw.votes.map((v: any) => ({ judge: Number(v.judge), listHex: bytesToHex(v.list), turn: Number(v.turn), at: Number(v.at) })),
+    agreedHex: raw.agreed ? bytesToHex(raw.agreed) : null,
+    agreedAt: raw.agreed ? Number(raw.agreed_at) : null,
     state,
   };
 }

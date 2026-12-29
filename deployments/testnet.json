@@ -198,6 +198,7 @@
   "clasp": {
     "contractId": "CBO6JD346GNK2WRCFX75RLFWN6ATOXWSL5WXTJ5S46FKETWJBL3F34FC",
     "wasmHash": "f940a8c83240b6aa04661f9337de3f455fca09770ad0441c6896a3537bf84fe2",
+    "firstLockId": 1,
     "deployedAt": "2026-12-29T08:29:45.559Z",
     "wasmUploadTxHash": "814ef49fb5490b72ca596f1bac900ce7e4915ecf126d808043762f2cba97a63c",
     "deployTxHash": "9301dda37e4df719583df7e898c37ab9a0203e3641a0cbcd3a639bc4227ba51c",

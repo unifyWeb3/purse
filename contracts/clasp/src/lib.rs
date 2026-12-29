@@ -4,7 +4,8 @@
 //! A sponsor locks the prize money before the judging, in public. After that only two things can
 //! happen to it: it pays exactly the winners that enough judges signed with their passkeys, all the
 //! promised dollars and no fewer, or, if nobody was paid by the deadline, it goes back. The sponsor
-//! can't change the list, stop the payment or leave early, and neither can we.
+//! can't change the list, stop the payment or leave early, and neither can we. Nor can one judge who
+//! thinks again: an agreement stands until as many judges agree on another list.
 //!
 //! The payment itself is an ordinary Purse run, with this contract as its organizer. So the rate,
 //! the refusals, the claim links and the receipt are the ones Purse already has.
@@ -36,8 +37,8 @@ const DAY: u64 = 86_400;
 /// The prize money can't be trapped for ever behind judges who never decide. Shorter than `KEEP`, so
 /// a lock is still there when its deadline comes.
 const LONGEST: u64 = 150 * DAY;
-/// Once enough judges have signed one list, the sponsor waits this much longer than the deadline.
-/// Otherwise a sponsor could take the money back a second before the winners get it.
+/// Once enough judges have agreed on a list, the winners have at least this long to be paid.
+/// Otherwise a sponsor could take the money back a second before they are.
 const GRACE: u64 = 7 * DAY;
 /// A winner may take this long to claim, so that what nobody claims comes back in this lifetime.
 const LONGEST_CLAIM: u64 = 120 * DAY;
@@ -85,6 +86,11 @@ pub struct Lock {
     /// Until then the sponsor can't take the money back.
     pub decide_by: u64,
     pub votes: Vec<Vote>,
+    /// The list that enough judges signed. One of them signing something else later doesn't undo it.
+    pub agreed: Option<BytesN<32>>,
+    /// When the judges first agreed, or 0. A corrected list doesn't start the clock again, so judges
+    /// can't keep the sponsor's money waiting for ever.
+    pub agreed_at: u64,
     pub state: State,
 }
 
@@ -110,6 +116,8 @@ pub struct Ready {
     pub list: BytesN<32>,
     pub signed: u32,
     pub needed: u32,
+    /// Is this the list `open` pays?
+    pub agreed: bool,
     /// What the list pays, against the lock's promise.
     pub cents: i128,
     /// XLM it takes at this moment's rate; 0 when Purse trusts no price right now.
@@ -156,10 +164,12 @@ pub struct Clasp;
 
 #[contractimpl]
 impl Clasp {
-    pub fn __constructor(env: Env, purse: Address, xlm: Address) {
+    /// `first` is the first lock's number, above every number of a contract this one replaces.
+    pub fn __constructor(env: Env, purse: Address, xlm: Address, first: u64) {
+        assert!(first > 0, "locks count from 1");
         env.storage().instance().set(&Key::Purse, &purse);
         env.storage().instance().set(&Key::Xlm, &xlm);
-        env.storage().instance().set(&Key::Next, &1u64);
+        env.storage().instance().set(&Key::Next, &first);
     }
 
     /// Lock prize money. The amount must cover the promised dollars at this moment's rate, so a
@@ -232,6 +242,8 @@ impl Clasp {
                 locked_at: now,
                 decide_by,
                 votes: Vec::new(&env),
+                agreed: None,
+                agreed_at: 0,
                 state: State::Locked,
             },
         );
@@ -257,7 +269,8 @@ impl Clasp {
     }
 
     /// Record a judge's signature. Anyone can deliver it: the passkey is what counts. A judge can
-    /// change their mind until the money has moved, and only their newest signature counts.
+    /// sign another list until the money has moved, and only their newest signature counts. Once
+    /// enough of them agree, only as many judges agreeing on another list can change what is paid.
     pub fn sign(env: Env, id: u64, judge: u32, list: BytesN<32>, turn: u32, assertion: Assertion) {
         let mut lock = load(&env, id);
         assert!(lock.state == State::Locked, "not locked");
@@ -281,6 +294,12 @@ impl Clasp {
             Some(i) => lock.votes.set(i as u32, vote),
             None => lock.votes.push_back(vote),
         }
+        if signatures(&lock, &list) >= lock.needed {
+            if lock.agreed.is_none() {
+                lock.agreed_at = env.ledger().timestamp();
+            }
+            lock.agreed = Some(list.clone());
+        }
         save(&env, &lock);
         SignedEvent { id, judge, list }.publish(&env);
     }
@@ -292,7 +311,7 @@ impl Clasp {
         assert!(lock.state == State::Locked, "not locked");
         let list = Self::list_hash(env.clone(), id, winners.clone());
         assert!(
-            signatures(&lock, &list) >= lock.needed,
+            is_agreed(&lock, &list),
             "not enough judges signed this list"
         );
         assert!(winners.len() <= MAX_WINNERS, "at most 20 winners");
@@ -404,6 +423,7 @@ impl Clasp {
         Ready {
             signed: signatures(&lock, &list),
             needed: lock.needed,
+            agreed: is_agreed(&lock, &list),
             list,
             cents,
             stroops,
@@ -448,13 +468,18 @@ fn signatures(lock: &Lock, list: &BytesN<32>) -> u32 {
     lock.votes.iter().filter(|v| v.list == *list).count() as u32
 }
 
-/// The sponsor's money is free after the deadline, or a week later when enough judges agreed on a list.
+fn is_agreed(lock: &Lock, list: &BytesN<32>) -> bool {
+    lock.agreed.as_ref() == Some(list)
+}
+
+/// The sponsor's money is free after the deadline. When the judges agreed on a list, the winners get
+/// a week from the deadline, or from a later agreement, to be paid first.
 fn free_after(lock: &Lock) -> u64 {
-    let decided = lock
-        .votes
-        .iter()
-        .any(|v| signatures(lock, &v.list) >= lock.needed);
-    lock.decide_by + if decided { GRACE } else { 0 }
+    if lock.agreed.is_some() {
+        lock.decide_by.max(lock.agreed_at) + GRACE
+    } else {
+        lock.decide_by
+    }
 }
 
 fn purse(env: &Env) -> PurseClient<'_> {
