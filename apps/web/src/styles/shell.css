@@ -1,1 +1,97 @@
-/* The app around the pages: sidebar, menu sheet on small screens, footer line. Rules in docs/design.md. */
+/* The frames around the pages: the app's sidebar, the menu sheet, the short headers and the footer. Rules in docs/design.md. */
+
+.topbar .wrap { display: flex; align-items: center; gap: var(--s4); min-height: 72px; }
+.brand { display: inline-flex; align-items: center; gap: var(--s2); min-height: 44px; font: 600 28px/34px var(--print); letter-spacing: -0.02em; text-decoration: none; }
+.brand svg { flex: none; width: 32px; height: 32px; }
+.spacer { flex: 1; }
+
+.footer { padding: var(--s5) 0; color: var(--muted); font-size: 14px; line-height: 20px; }
+.footer .wrap { display: flex; gap: var(--s2) var(--s5); flex-wrap: wrap; align-items: center; }
+
+/* ---- The front page's header ---- */
+.site-nav { display: flex; gap: var(--s5); font-weight: 600; }
+.site-nav a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; white-space: nowrap; }
+.site-nav a:hover { text-decoration: underline; }
+.topbar .menu-button { display: none; }
+.menu-links { display: grid; }
+.menu-links a { display: flex; align-items: center; min-height: 44px; font-weight: 600; text-decoration: none; }
+
+/* ---- A document's header. The claim page's purse stays below it, clear of the way back ---- */
+.document .back { white-space: nowrap; }
+.document .claim-head .claim-purse { margin-top: 0; }
+
+/* ---- The app: the same list in a sidebar or in a sheet ---- */
+.app { --side: 248px; }
+.app .wrap { padding: 0 var(--s6); }
+.sidebar { position: fixed; top: 0; bottom: 0; left: 0; z-index: 4; width: var(--side); display: none; flex-direction: column; gap: var(--s4); padding: var(--s4) var(--s3); background: var(--sheet); border-right: var(--border); }
+.sidebar > .brand { align-self: flex-start; margin-left: var(--s3); }
+.side-nav { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* A low window scrolls the list; the wallet, the network and the docs stay. The padding keeps focus rings whole. */
+.side-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: var(--s1); margin: calc(-1 * var(--s1)); }
+.side-group + .side-group { margin-top: var(--s3); }
+.side-title { padding: 0 var(--s3); margin-bottom: var(--s1); color: var(--muted); font-size: 14px; line-height: 20px; }
+.side-row { display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: 44px; padding: 0 var(--s3); border: 0; border-radius: var(--radius); background: none; color: var(--ink); font: 400 14px/20px var(--font); text-align: left; text-decoration: none; }
+a.side-row, button.side-row { cursor: pointer; }
+a.side-row:hover, button.side-row:hover:not(:disabled) { background: var(--wash); text-decoration: none; }
+button.side-row:disabled { color: var(--muted); cursor: default; }
+.side-row[aria-current="page"], a.side-row[aria-current="page"]:hover { background: var(--line); font-weight: 700; }
+.side-bottom { flex: none; margin-top: var(--s2); padding-top: var(--s2); border-top: var(--border); }
+.side-wallet { display: grid; min-width: 0; padding: var(--s1) 0; overflow-wrap: anywhere; }
+.side-error { padding: 0 var(--s3) var(--s2); }
+
+.appbar { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: var(--s3); min-height: 64px; padding: var(--s2) var(--s5); background: var(--sheet); border-bottom: var(--border); }
+.appbar-network { margin-left: auto; color: var(--muted); font-size: 14px; line-height: 20px; }
+html:has(.appbar) { scroll-padding-top: 64px; }
+
+dialog.menu { width: min(320px, calc(100vw - 48px)); height: 100dvh; max-height: 100dvh; margin: 0 0 0 auto; border-radius: 0; }
+.menu-body { display: flex; flex-direction: column; gap: var(--s4); min-height: 100%; padding: var(--s3) var(--s4) calc(var(--s4) + env(safe-area-inset-bottom)); }
+.menu-head { display: flex; justify-content: space-between; align-items: center; }
+.menu-head .menu-close { width: 44px; padding: 0; }
+html:has(dialog.menu[open]) { overflow: hidden; }
+/* In the sheet the whole thing scrolls, so a low phone loses nothing. */
+.menu .side-scroll { flex: none; overflow: visible; }
+
+@media (min-width: 1024px) {
+  .frame.app { padding-left: var(--side); }
+  .sidebar { display: flex; }
+  .appbar { display: none; }
+  html:has(.appbar) { scroll-padding-top: 0; }
+  .app .paybar { left: var(--side); }
+}
+
+/* ---- Pay winners: two columns once the list and the summary both have room, beside the sidebar too ---- */
+@media (min-width: 1200px) {
+  .pay-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: var(--s6); align-items: start; }
+  .pay-grid > * + * { margin-top: 0; }
+  .pay-aside { position: sticky; top: var(--s5); align-self: start; max-height: calc(100vh - 48px); overflow-y: auto; }
+  .paybar { display: none; }
+  /* The list is the narrower column here: who and how much share a line, where it goes has its own. */
+  .pay-main .builder-row { grid-template-columns: minmax(0, 1fr) 150px 92px; }
+  .pay-main .builder-row > fieldset { grid-column: 1 / -1; grid-row: 2; }
+  .pay-main .builder-row > .remove { grid-column: 3; grid-row: 1; }
+  .pay-page { padding-bottom: 0; }
+  html:has(.pay-page) { scroll-padding-bottom: 0; }
+}
+
+@media (max-width: 760px) {
+  .site-nav { display: none; }
+  .topbar .menu-button { display: inline-flex; }
+}
+@media (max-width: 600px) {
+  .app .wrap { padding: 0 var(--s4); }
+  .appbar { padding: var(--s2) var(--s4); }
+  .topbar .wrap { gap: var(--s2); min-height: 64px; }
+  .footer a { display: inline-flex; align-items: center; min-height: 44px; }
+}
+@media (max-width: 380px) {
+  .topbar .brand, .appbar .brand { font-size: 22px; gap: var(--s1); }
+  .topbar .brand svg, .appbar .brand svg { width: 24px; height: 24px; }
+  .topbar .btn { padding: var(--s2) var(--s3); }
+  .topbar .menu-button .icon, .document .topbar .back .icon { display: none; }
+}
+
+/* A printed page is a document: no way back, no footer. */
+@media print {
+  .footer, .sidebar, .appbar { display: none; }
+  .frame.app { padding-left: 0; }
+}
