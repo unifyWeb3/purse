@@ -165,8 +165,9 @@ on Stellar. Explorers show what was sent; we found none that says which rate a p
   send the organizer a request link that fills in the list. A sponsor can fund a run from a QR code.
 - **An outside price on every receipt.** The page also shows what XLM traded for in the same minutes on Stellar's main network, a
   price the contract never reads. Every payment recorded here is within 0.53% of it (`npm run market-check`).
-- **Tools that read, and can't pay.** `https://purse-lime.vercel.app/api/mcp` offers five read-only MCP tools. `prepare_run` returns a
-  link; a person reviews the list and signs. ([details](https://purse-lime.vercel.app/llms.txt))
+- **An agent can press Pay, and decide nothing.** `https://purse-lime.vercel.app/api/mcp` offers seven MCP tools. Six only read. The seventh,
+  `pay_lock`, pays a lock the judges have signed. Agents that pay are usually held back by spending limits. This one needs none: a
+  changed name, amount or address is a list nobody signed, and the contract refuses it. ([details](https://purse-lime.vercel.app/llms.txt))
 
 **Built on Stellar:** two Soroban contracts, passkey signatures checked on-chain, Reflector and RedStone, the XLM asset contract with muxed addresses,
 passkey accounts through Smart Account Kit, fees sponsored by OpenZeppelin's relayer (when it is down or slow, our own server sends the same call), and SEP-7 pay links. Without the
@@ -284,7 +285,7 @@ npm run demo     # one command: saves, checks and pays a real testnet run
 | `npm run smoke` | Read-only checks of the live contract and every transaction above |
 | `npm run oracle-age` | How old RedStone's price got in the last week, against the contract's limit |
 | `npm run market-check` | Every recorded payment's rate, next to what XLM traded for in the same minutes |
-| `npm run mcp` | The five read-only tools for an MCP client on your computer |
+| `npm run mcp` | The seven tools for an MCP client on your computer |
 | `npm run check` | Lint, types, all tests, build, contract tests, clippy. Needs Rust stable |
 
 To pay your own list, open [Pay winners](https://purse-lime.vercel.app/new). A spreadsheet needs three columns with a heading line,

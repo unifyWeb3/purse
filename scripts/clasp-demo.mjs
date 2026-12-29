@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Clasp without a browser: a sponsor locks prize money, two of three judges sign the winners, and the lock pays them.
 // The judges' passkeys are made here and thrown away. Testnet only, no key needed.  npm run lock-demo
+// With --leave-open it stops before paying and prints the link, for a person or an agent to press Pay.
 // With --record the lock becomes the recorded example in deployments/testnet.json.
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
@@ -60,6 +61,13 @@ async function main() {
   const swapped = winners.map((w, i) => (i === 0 ? { ...w, destination: { kind: "wallet", address: sponsor.publicKey() } } : w));
   assert.equal(await clasp.wouldOpen(id, swapped), false, "a swapped winner was paid");
   console.log("3. The same list with one winner swapped for the sponsor: the contract refuses");
+
+  if (process.argv.includes("--leave-open")) {
+    const { lockPath } = await import("../apps/web/src/lib/lockList.ts");
+    const site = process.env.PUBLIC_APP_URL ?? "https://purse-lime.vercel.app";
+    console.log(`4. Not paid yet. Anyone can press Pay, a person or an agent with pay_lock at ${site}/api/mcp:\n   ${site}${lockPath(id, winners)}\n   One winner swapped for the sponsor, which nobody can make it pay:\n   ${site}${lockPath(id, swapped)}`);
+    return;
+  }
 
   const opened = await clasp.open(id, winners);
   assert.ok(opened.paid, "refused");
