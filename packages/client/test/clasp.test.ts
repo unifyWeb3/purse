@@ -10,19 +10,21 @@ const d = deployment as typeof deployment & { clasp: { contractId: string }; sam
 const clasp = d.clasp.contractId;
 
 // Lock 6 and its three winners, as scripts/clasp-demo.mjs made them. The two hashes below were read once
-// from the deployed contract's own `list_hash` and `challenge` views, so a drift in our copy fails here.
+// from that contract's own `list_hash` and `challenge` views, so a drift in our copy fails here. It was the
+// first version of the lock; both names are made the same way since.
+const FIRST = "CBO6JD346GNK2WRCFX75RLFWN6ATOXWSL5WXTJ5S46FKETWJBL3F34FC";
 const winners = ["Ada O.", "Zainab K.", "Tomi A."].map((label, i) => ({ label, usdCents: 1_000n, destination: { kind: "wallet" as const, address: i % 2 ? d.sampleWinners.walletB : d.sampleWinners.walletA } }));
 const LIST = "89aa214a56423a1fc13bfa601069438dbff446e29c6ff73a2142d2b3cdd9ea02";
 const CHALLENGE = "89147015fe32f71b8f36b86286603a245dc90e384364c0258eb3feb67bdff9e2";
 
 test("our name for a list and our challenge are the contract's", () => {
-  const client = new ClaspClient();
+  const client = new ClaspClient({ contractId: FIRST });
   assert.equal(client.listHash(6n, winners), LIST);
   assert.equal(bytesToHex(client.challenge(6n, 0, LIST, 1)), CHALLENGE);
 });
 
 test("another lock, judge, turn or list has another challenge", () => {
-  const client = new ClaspClient();
+  const client = new ClaspClient({ contractId: FIRST });
   const other = bytesToHex(client.challenge(6n, 0, LIST, 1));
   assert.notEqual(bytesToHex(client.challenge(7n, 0, LIST, 1)), other);
   assert.notEqual(bytesToHex(client.challenge(6n, 1, LIST, 1)), other);
