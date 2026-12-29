@@ -8,7 +8,8 @@ import { absoluteAppUrl } from "../lib/claimLinks";
 import { receiptPath } from "../lib/explorer";
 import { formatBps, formatRate, formatUsdCents, formatUtcDateTime, formatUtcTime, formatXlm, formatXlmRounded, groupDigits, parseUsdToCents, shortAddress } from "../lib/format";
 import { marketAt, type MarketPrice } from "../lib/market";
-import { compare, findPayment, rateHash, readPaymentInput, readRateHash, worthCents, type FoundPayment } from "../lib/paymentRate";
+import { getPurseClient } from "../lib/client";
+import { compare, findPayment, purseRecord, rateHash, readPaymentInput, readRateHash, worthCents, type FoundPayment, type PurseRecord } from "../lib/paymentRate";
 
 /** On the main network: Kraken moving 1.1 million of its own XLM into storage, by the names in StellarExpert's directory. */
 const KRAKEN = "1c8eaef4e54f3d34e0507032f7c96ba75beff7ebd3eb09fd1ad1f972960ae8f1";
@@ -17,7 +18,7 @@ type State =
   | { kind: "empty" }
   | { kind: "looking" }
   | { kind: "problem"; title: string; text: string; retry: boolean }
-  | { kind: "answer"; payment: FoundPayment; market: MarketPrice | null; cents: bigint | null };
+  | { kind: "answer"; payment: FoundPayment; record: PurseRecord | null; market: MarketPrice | null; cents: bigint | null };
 
 export default function RatePage() {
   useTitle("Which rate did you get?");
@@ -48,12 +49,15 @@ export default function RatePage() {
     window.history.replaceState(null, "", rateHash({ hash: input.hash, usd: dollars.trim(), to: chosen }));
     try {
       const payment = await findPayment(input.hash);
-      const market = payment?.received.length ? await marketAt(payment.at) : null;
+      // A payment Purse made says its own dollars and rate, so ask the contract instead of the visitor.
+      const run = payment?.purse ? await getPurseClient().getRun(payment.purse.runId) : null;
+      const record = payment && run ? purseRecord(run, payment) : null;
+      const market = payment && (record || payment.received.length > 0) ? await marketAt(record?.at ?? payment.at) : null;
       if (turn !== latest.current) return; // something newer was asked meanwhile
       setState(
         payment === null
           ? { kind: "problem", title: "No such transaction", text: "Neither Stellar's main network nor testnet has it. Check the link. The public service keeps main network payments for about a year.", retry: false }
-          : { kind: "answer", payment, market, cents: amount?.ok ? amount.cents : null },
+          : { kind: "answer", payment, record, market, cents: amount?.ok ? amount.cents : null },
       );
     } catch {
       if (turn === latest.current) setState({ kind: "problem", title: "The network didn't answer", text: "So we can't say anything about this payment yet.", retry: true });
@@ -137,6 +141,7 @@ export default function RatePage() {
           {state.payment.hash === example?.tx ? <p><strong>This is our example, not your payment.</strong> We sent it at a two-day-old rate on purpose.</p> : state.payment.hash === KRAKEN ? <p><strong>This is our example, not your payment.</strong> It isn't a prize, so it has no promised dollars.</p> : null}
           <RateAnswer
             payment={state.payment}
+            record={state.record}
             market={state.market}
             cents={state.cents}
             to={to}
@@ -153,22 +158,21 @@ export default function RatePage() {
 }
 
 /** The answer for one payment, drawn from what was found. Nothing is fetched here. */
-export function RateAnswer({ payment, market, cents, to, onChoose }: { payment: FoundPayment; market: MarketPrice | null; cents: bigint | null; to: string; onChoose: (address: string) => void }) {
+export function RateAnswer({ payment, record, market, cents: typed, to, onChoose }: { payment: FoundPayment; record: PurseRecord | null; market: MarketPrice | null; cents: bigint | null; to: string; onChoose: (address: string) => void }) {
   const { purse, received } = payment;
   const receipt = purse ? <Link to={receiptPath(purse.runId)}>receipt {purse.runId.toString()}</Link> : null;
-  const when = `${formatUtcDateTime(payment.at)}, on ${payment.network === "public" ? "the main network" : "testnet"}`;
+  const claimed = purse !== null && purse.claimed !== null;
+  const when = `${formatUtcDateTime(record?.at ?? payment.at)}, on ${payment.network === "public" ? "the main network" : "testnet"}`;
   if (!payment.successful) return <Notice tone="warn" title="This transaction failed">The network turned it down, so nobody received anything.</Notice>;
-  if (purse?.claimed) return <Notice tone="ok" title="Purse made this payment, so its rate is on record">The amount was fixed earlier, when the organizer paid. The rate, both prices and their ages are on {receipt}.</Notice>;
-  if (received.length === 0)
-    return purse ? (
-      <Notice tone="ok" title="Purse made this payment, so its rate is on record">These prizes went to claim links, so no winner is named here. See {receipt}.</Notice>
-    ) : (
-      <Notice tone="warn" title="Nobody received XLM in this transaction">Purse can only check payments made in XLM.</Notice>
-    );
+  if (purse && !record && received.length === 0) return <Notice tone="warn" title="Nobody was paid in this transaction">Purse was asked to pay and didn't. The reason is on {receipt}.</Notice>;
+  if (received.length === 0 && !record) return <Notice tone="warn" title="Nobody received XLM in this transaction">Purse can only check payments made in XLM.</Notice>;
 
-  const mine = received.length === 1 ? received[0] : received.find((r) => r.to === to);
+  // A claimed prize, or a payment that went only into claim links: the record names the amount.
+  const whole = record && (claimed || received.length === 0) ? { to: "", stroops: record.whole.stroops } : null;
+  const mine = whole ?? (received.length === 1 ? received[0] : received.find((r) => r.to === to));
+  const cents = record ? (whole ? record.whole.cents : mine ? (record.accounts.get(mine.to) ?? null) : null) : typed;
   const choice =
-    received.length > 1 ? (
+    received.length > 1 && !whole ? (
       <div className="field">
         <label htmlFor="rate-to">This transaction paid {received.length} accounts. Which one is yours?</label>
         <select id="rate-to" value={mine?.to ?? ""} onChange={(e) => onChoose(e.target.value)}>
@@ -187,6 +191,7 @@ export function RateAnswer({ payment, market, cents, to, onChoose }: { payment: 
     );
 
   const c = cents === null ? null : compare(cents, mine.stroops, market.price);
+  const used = record?.price ?? c?.used;
   const size = c && (c.bps < 0n ? -c.bps : c.bps);
   const close = size !== null && size <= 200n;
   const gap = c && (mine.stroops > c.fair ? mine.stroops - c.fair : c.fair - mine.stroops);
@@ -197,10 +202,10 @@ export function RateAnswer({ payment, market, cents, to, onChoose }: { payment: 
         {c && size !== null ? (
           <>
             <Chip tone={close || c.bps > 0n ? "ok" : "warn"}><strong>{close ? "In line with the market" : `You got ${formatBps(size)} ${c.bps < 0n ? "less" : "more"} XLM than at the market rate`}</strong></Chip>
-            <p className="lead">{formatXlm(mine.stroops)} XLM for {formatUsdCents(cents)} means a rate of ${formatRate(c.used)} per XLM.</p>
+            <p className="lead">{formatXlm(mine.stroops)} XLM for {formatUsdCents(cents)} means a rate of ${formatRate(used)} per XLM.</p>
             <RateScale used={c.used} market={market.price} />
             <dl className="figures">
-              <div><dt>Rate you got</dt><dd>${formatRate(c.used)}</dd></div>
+              <div><dt>Rate you got</dt><dd>${formatRate(used)}{record ? <span className="meta block">recorded by the contract</span> : null}</dd></div>
               <div><dt>Market at that minute</dt><dd>${formatRate(market.price)} <span className="meta block">the shaded part is within 2% of it</span></dd></div>
               <div><dt>{formatUsdCents(cents)} at the market rate</dt><dd>{formatXlmRounded(c.fair)} XLM <span className="meta block">{formatXlmRounded(gap!)} {mine.stroops >= c.fair ? "less" : "more"} than arrived, {formatBps(size)}</span></dd></div>
             </dl>
@@ -212,7 +217,7 @@ export function RateAnswer({ payment, market, cents, to, onChoose }: { payment: 
           </>
         )}
         <p>
-          {purse ? <><strong>This payment says its own rate</strong>, because Purse made it. Compare it with {receipt}.</> : <><strong>The payment itself doesn't say which rate was used.</strong> {c ? "We worked it out from the dollars you typed." : null} <Link to="/">With Purse it would</Link>.</>}
+          {record && receipt ? <><strong>This payment says its own dollars and rate</strong>, because Purse made it{claimed ? ". Both were fixed when the organizer paid, before the claim" : whole ? ". It went to claim links, so this is all of them together" : ""}. {typed !== null && typed !== cents ? `You typed ${formatUsdCents(typed)}, but the contract has ${formatUsdCents(cents)}. ` : ""}Both prices and their ages are on {receipt}.</> : <><strong>The payment itself doesn't say which rate was used.</strong> {c ? "We worked it out from the dollars you typed." : null} <Link to="/">With Purse it would</Link>.</>}
         </p>
         <p className="small muted">
           Paid {when}{payment.network === "testnet" ? ", with test money" : ""}. The market price is real: it is the average of {groupDigits(String(market.trades))} trades of XLM for USDC on Stellar's own exchange, {formatUtcTime(market.from).replace(/:\d\d UTC$/, "")} to {formatUtcTime(market.to).replace(/:\d\d UTC$/, " UTC")}, taking one USDC as one dollar.{" "}
@@ -228,7 +233,7 @@ export function RateAnswer({ payment, market, cents, to, onChoose }: { payment: 
           <p className="small gap-top">All the USDC divided by all the XLM is the market price above. <a href={market.url} target="_blank" rel="noreferrer noopener">The same numbers from Stellar's public service ↗</a></p>
         </details>
         {c && !close ? <p className="small">A difference isn't proof of a mistake. The rules may name another day or another price source, so ask before you call it wrong.</p> : null}
-        <div><CopyButton text={() => absoluteAppUrl(`/rate${rateHash({ hash: payment.hash, usd: cents === null ? "" : formatUsdCents(cents).slice(1), to: received.length > 1 ? mine.to : "" })}`)} label="Copy link to this check" /></div>
+        <div><CopyButton text={() => absoluteAppUrl(`/rate${rateHash({ hash: payment.hash, usd: cents === null ? "" : formatUsdCents(cents).slice(1), to: received.length > 1 && !whole ? mine.to : "" })}`)} label="Copy link to this check" /></div>
       </div>
     </div>
   );

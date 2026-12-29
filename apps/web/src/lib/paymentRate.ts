@@ -1,4 +1,4 @@
-import { purseContracts, retryRead } from "@purse/client";
+import { purseContracts, retryRead, type Run } from "@purse/client";
 import { deployment } from "../deployment";
 import { looksLikeSecret } from "./addressVerdict";
 import { quoteStroops } from "./format";
@@ -30,8 +30,8 @@ export interface FoundPayment {
   successful: boolean;
   /** XLM that reached somebody, one line per account. */
   received: Received[];
-  /** Set when Purse made this payment. `claimed`: the amount was fixed earlier, when the run was paid. */
-  purse: { runId: bigint; claimed: boolean } | null;
+  /** Set when Purse made this payment. `claimed`: which prize, whose amount was fixed earlier, when the run was paid. */
+  purse: { runId: bigint; claimed: number | null } | null;
 }
 
 interface Op extends Operation {
@@ -59,6 +59,33 @@ export function xlmReceived(operations: Op[]): Received[] {
   return [...sums].filter(([, stroops]) => stroops > 0n).map(([to, stroops]) => ({ to, stroops }));
 }
 
+/** What the contract recorded about a payment Purse made: nobody has to type or guess the dollars. */
+export interface PurseRecord {
+  /** Unix seconds of the payment that set the rate, which for a claim is earlier than the claim. */
+  at: number;
+  /** The recorded rate, dollars per XLM, 14 decimals. */
+  price: bigint;
+  /** The claimed prize, or everything this payment sent. */
+  whole: { cents: bigint; stroops: bigint };
+  /** Dollars for each account that was paid directly. */
+  accounts: ReadonlyMap<string, bigint>;
+}
+
+/** Null when the run doesn't hold what the transaction says: a refused payment, or one that only looks like Purse's. */
+export function purseRecord(run: Pick<Run, "entries" | "receipts">, payment: Pick<FoundPayment, "at" | "purse" | "received">): PurseRecord | null {
+  const claimed = payment.purse?.claimed ?? null;
+  const round = run.receipts.find((r) => (claimed === null ? r.rate.observedAt === payment.at : r.payouts.some((p) => p.entryIndex === claimed)));
+  if (!round) return null;
+  const prize = round.payouts.find((p) => p.entryIndex === claimed);
+  if (claimed !== null && !payment.received.some((r) => r.stroops === prize?.stroops)) return null;
+  const accounts = new Map<string, bigint>();
+  for (const p of round.payouts) {
+    const d = run.entries.find((e) => e.index === p.entryIndex)?.destination;
+    if (d && d.kind !== "claim") accounts.set(d.address, (accounts.get(d.address) ?? 0n) + p.usdCents);
+  }
+  return { at: round.rate.observedAt, price: round.rate.medianPrice, whole: prize ? { cents: prize.usdCents, stroops: prize.stroops } : { cents: round.paidUsdCents, stroops: round.paidStroops }, accounts };
+}
+
 /** Looks on both networks at once. Null only when both say they don't have it; a service that doesn't answer is an error. */
 export async function findPayment(hash: string, fetchImpl: typeof fetch = fetch, waitsMs: readonly number[] = [400, 1_200]): Promise<FoundPayment | null> {
   const get = <T>(url: string) =>
@@ -74,7 +101,7 @@ export async function findPayment(hash: string, fetchImpl: typeof fetch = fetch,
     const ops = tx && (await get<{ _embedded: { records: Op[] } }>(`${url}/operations?limit=200`))?._embedded.records;
     if (!tx || !ops) return null;
     const call = ops.flatMap((op) => purseContracts.flatMap((c) => purseCall(op, c.contractId) ?? []))[0];
-    const purse = network === "testnet" && call?.runId !== undefined && (call.name === "pay_run" || call.name === "claim") ? { runId: call.runId, claimed: call.name === "claim" } : null;
+    const purse = network === "testnet" && call?.runId !== undefined && (call.name === "pay_run" || call.name === "claim") ? { runId: call.runId, claimed: call.name === "claim" ? (call.entryIndex ?? null) : null } : null;
     return { network, hash, at: Math.floor(Date.parse(tx.created_at) / 1000), successful: tx.successful, received: tx.successful ? xlmReceived(ops) : [], purse };
   };
   const looks = await Promise.allSettled([look("public", MAINNET_HORIZON), look("testnet", deployment.horizonUrl)]);

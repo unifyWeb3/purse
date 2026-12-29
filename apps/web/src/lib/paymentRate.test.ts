@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { purseContracts } from "@purse/client";
-import { compare, findPayment, rateHash, readPaymentInput, readRateHash, worthCents, xlmReceived } from "./paymentRate";
+import { compare, findPayment, purseRecord, rateHash, readPaymentInput, readRateHash, worthCents, xlmReceived } from "./paymentRate";
 
 const HASH = "d4c5adff51ea0b87a4b50e9bef710145ac89e16d15ac3f588eb163bbd78ee089";
 const base = { created_at: "2026-12-28T22:21:46Z", paging_token: "1", transaction_hash: HASH, transaction_successful: true };
@@ -80,4 +80,34 @@ it("carries a whole check in the part of a link that no server sees", () => {
   const q = { hash: HASH, usd: "1,250.00", to: "GA" };
   expect(readRateHash(rateHash(q))).toEqual({ tx: HASH, usd: "1,250.00", to: "GA" });
   expect(readRateHash("")).toBeNull();
+});
+
+describe("a payment Purse made", () => {
+  const rate = (observedAt: number, medianPrice: bigint) => ({ observedAt, medianPrice });
+  const run = {
+    entries: [
+      { index: 0, destination: { kind: "wallet", address: "A" } },
+      { index: 1, destination: { kind: "claim", pubkeyHex: "ab" } },
+      { index: 2, destination: { kind: "muxed", address: "A", id: 1n } },
+    ],
+    receipts: [
+      { rate: rate(100, 11n), payouts: [{ entryIndex: 0, usdCents: 5000n, stroops: 50n }, { entryIndex: 1, usdCents: 3000n, stroops: 30n }], paidUsdCents: 8000n, paidStroops: 80n },
+      { rate: rate(200, 12n), payouts: [{ entryIndex: 2, usdCents: 2000n, stroops: 20n }], paidUsdCents: 2000n, paidStroops: 20n },
+    ],
+  } as unknown as Parameters<typeof purseRecord>[0];
+
+  it("takes a claimed prize's dollars, rate and time from the payment before it", () => {
+    expect(purseRecord(run, { at: 900, purse: { runId: 1n, claimed: 1 }, received: [{ to: "C", stroops: 30n }] })).toMatchObject({ at: 100, price: 11n, whole: { cents: 3000n, stroops: 30n } });
+  });
+  it("finds the round by its time, with the dollars of every account paid in it", () => {
+    const second = purseRecord(run, { at: 200, purse: { runId: 1n, claimed: null }, received: [] });
+    expect(second).toMatchObject({ price: 12n, whole: { cents: 2000n, stroops: 20n } });
+    expect([...second!.accounts]).toEqual([["A", 2000n]]);
+  });
+  it("says nothing when the run has no such payment", () => {
+    expect(purseRecord(run, { at: 150, purse: { runId: 1n, claimed: null }, received: [] })).toBeNull();
+  });
+  it("isn't fooled by a transaction that names a prize but moved some other amount", () => {
+    expect(purseRecord(run, { at: 900, purse: { runId: 1n, claimed: 1 }, received: [{ to: "C", stroops: 31n }] })).toBeNull();
+  });
 });

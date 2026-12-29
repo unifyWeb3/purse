@@ -5,7 +5,7 @@
 # Purse
 
 [![MIT](https://img.shields.io/badge/license-MIT-black)](LICENSE)
-![tests](https://img.shields.io/badge/tests-529%20passing-1a6f38)
+![tests](https://img.shields.io/badge/tests-536%20passing-1a6f38)
 [![CI](https://github.com/unifyWeb3/purse/actions/workflows/ci.yml/badge.svg)](https://github.com/unifyWeb3/purse/actions/workflows/ci.yml)
 ![network](https://img.shields.io/badge/network-Stellar%20testnet-e8b93c)
 [![live](https://img.shields.io/badge/live-purse--lime.vercel.app-10231d)](https://purse-lime.vercel.app)

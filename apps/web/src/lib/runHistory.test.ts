@@ -2,7 +2,7 @@ import { nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import { describe, expect, it } from "vitest";
 import type { Run } from "@purse/client";
 import fixture from "./fixtures/run4-history.json";
-import { fetchRunHistory, firstDestinations } from "./runHistory";
+import { fetchRunHistory, firstDestinations, purseCall } from "./runHistory";
 import { isComplete, mergeChainTxs, type RunTxs } from "./runTxs";
 
 const run = JSON.parse(JSON.stringify(fixture.run), (_key, value: unknown) =>
@@ -82,5 +82,24 @@ describe("where the prizes were to go at first", () => {
 
   it("reads nothing from any other transaction", async () => {
     expect(await firstDestinations("ab", answer("pay_run"))).toEqual([]);
+  });
+});
+
+describe("who asked Purse for what", () => {
+  const purse = "CD2ZDSQBMWYHIEFWEOZEMHX4MNHLJE3QTMRCBXQE5Q3PWKPGK72OZ73W";
+  const account = "CCT3WE3JGGHGUO6EVUPPVYXSK6BFKG62POMN47K5456QYUQY6JAMX5H3";
+  const address = (a: string) => nativeToScVal(a, { type: "address" });
+  const claim = [nativeToScVal(1696n, { type: "u64" }), nativeToScVal(2, { type: "u32" }), address(account), xdr.ScVal.scvBytes(Buffer.alloc(64))];
+  const op = (...args: xdr.ScVal[]) => ({ type: "invoke_host_function", created_at: "", paging_token: "", transaction_hash: "", transaction_successful: true, parameters: args.map((a) => ({ value: a.toXdr("base64") })) });
+
+  it("reads a claim sent straight to the contract, and one a passkey account passed on", () => {
+    const read = { name: "claim", runId: 1696n, entryIndex: 2 };
+    expect(purseCall(op(address(purse), xdr.ScVal.scvSymbol("claim"), ...claim), purse)).toEqual(read);
+    // Transaction e874cbf2…f713 has this shape.
+    expect(purseCall(op(address(account), xdr.ScVal.scvSymbol("execute"), address(purse), xdr.ScVal.scvSymbol("claim"), xdr.ScVal.scvVec(claim)), purse)).toEqual(read);
+  });
+  it("leaves calls to other contracts alone", () => {
+    expect(purseCall(op(address(account), xdr.ScVal.scvSymbol("execute"), address(account), xdr.ScVal.scvSymbol("claim"), xdr.ScVal.scvVec(claim)), purse)).toBeNull();
+    expect(purseCall(op(address(account), xdr.ScVal.scvSymbol("claim"), ...claim), purse)).toBeNull();
   });
 });

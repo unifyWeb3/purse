@@ -123,12 +123,17 @@ export async function firstDestinations(createTx: string, fetchImpl: Fetch = fet
   });
 }
 
-/** Decode a direct call to the Purse contract, or null for anything else. */
-/** What an operation asked of a Purse contract, or null when it was something else. */
+/**
+ * What an operation asked of a Purse contract, or null when it was something else. A passkey account
+ * passes the call on: `execute(contract, function, arguments)`. Anyone can write that shape without
+ * calling Purse, so believe it only together with money that moved out of the contract.
+ */
 export function purseCall(op: Operation, contract: string | null): { name: string; runId?: bigint; entryIndex?: number } | null {
   if (op.type !== "invoke_host_function" || !op.transaction_successful || !op.parameters || op.parameters.length < 2) return null;
   try {
-    const at = (i: number) => scValToNative(xdr.ScVal.fromXdr(op.parameters![i].value, "base64")) as unknown;
+    const given = (i: number) => scValToNative(xdr.ScVal.fromXdr(op.parameters![i].value, "base64")) as unknown;
+    const passedOn = op.parameters.length === 5 && given(1) === "execute" ? [given(2), given(3), ...(given(4) as unknown[])] : null;
+    const at = (i: number) => (passedOn ? passedOn[i] : given(i));
     if (at(0) !== contract) return null;
     const name = String(at(1));
     if (name === "create_run") return { name };

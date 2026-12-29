@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { rateHash } from "../lib/paymentRate";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { contractForRun, type Entry, type Run } from "@purse/client";
 import { RunGate } from "../components/RunGate";
@@ -179,7 +180,7 @@ export function ClaimView({ run, entry, secret, reload }: { run: Run; entry: Ent
             <p>
               The {formatXlm(entry.stroops)} XLM went to {!account ? "a new account" : ownWallet ? <>{who === "you" ? "your wallet" : "the wallet"} <AccountLink address={account} /></> : <>the account <ContractLink id={account} /></>}.
               {who === "you" && ownWallet ? " It's there now, like any other payment." : ownWallet ? "" : " Only the passkey that claimed it can open that account."}
-              {claimTx ? <> <TxLink hash={claimTx} label="See the transaction ↗" /></> : null}
+              {claimTx ? <> <TxLink hash={claimTx} label="See the transaction ↗" />, or <a href={`/rate${rateHash({ hash: claimTx })}`} className="nowrap">check the rate you got</a>.</> : null}
             </p>
             {lost ? (
               <Notice tone="warn" title="Someone else claimed this prize first">A claim link works once, for whoever is first. You received nothing. Ask the organizer who else had this link.</Notice>

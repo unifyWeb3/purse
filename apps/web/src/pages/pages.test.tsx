@@ -261,7 +261,7 @@ describe("the proof page", () => {
 describe("the rate page", () => {
   const market = { price: 11_000_000_000_000n, trades: 1_204, usd: 1n, from: 1_798_496_200, to: 1_798_496_860, url: "https://horizon.stellar.org/x", steps: [] };
   const payment = { network: "public" as const, hash: "ab".repeat(32), at: 1_798_496_506, successful: true, received: [{ to: G, stroops: 2_594_978_907n }], purse: null };
-  const answer = (over: object, cents: bigint | null, to = "", m: typeof market | null = market) => text(<RateAnswer payment={{ ...payment, ...over }} market={m} cents={cents} to={to} onChoose={() => {}} />);
+  const answer = (over: object, cents: bigint | null, to = "", m: typeof market | null = market, record: Parameters<typeof RateAnswer>[0]["record"] = null) => text(<RateAnswer payment={{ ...payment, ...over }} record={record} market={m} cents={cents} to={to} onChoose={() => {}} />);
 
   it("says how much less arrived, and doesn't call it wrong", () => {
     const t = answer({}, 3000n);
@@ -280,8 +280,18 @@ describe("the rate page", () => {
     expect(answer(two, 3000n)).not.toContain("means a rate");
     expect(answer(two, 3000n, G)).toContain("means a rate");
   });
-  it("sends a prize claimed through Purse to its receipt, and never prices a failed or priceless payment", () => {
-    expect(answer({ purse: { runId: 1570n, claimed: true } }, 20000n)).toContain("receipt 1570");
+  // A tester asked on 29 December whether the link of a claim is what goes in here. It is.
+  it("answers for a prize claimed through Purse from the record, without asking for the dollars", () => {
+    const record = { at: 1_798_496_000, price: 11_000_000_000_000n, whole: { cents: 3000n, stroops: 2_727_272_727n }, accounts: new Map<string, bigint>() };
+    const t = answer({ purse: { runId: 1570n, claimed: 2 } }, 2500n, "", market, record);
+    expect(t).toContain("272.7272727 XLM for $30.00 means a rate of $0.110000 per XLM");
+    expect(t).toContain("In line with the market");
+    expect(t).toContain("You typed $25.00, but the contract has $30.00");
+    expect(t).toContain("receipt 1570");
+    expect(answer({ purse: { runId: 1570n, claimed: null }, received: [] }, null, "", market, record)).toContain("this is all of them together");
+  });
+  it("says a refused payment paid nobody, and never prices a failed or priceless one", () => {
+    expect(answer({ purse: { runId: 1002n, claimed: null }, received: [] }, null)).toContain("Purse was asked to pay and didn't. The reason is on receipt 1002");
     expect(answer({ successful: false, received: [] }, 3000n)).toContain("nobody received anything");
     expect(answer({}, 3000n, "", null)).toContain("no market price for that time");
   });
