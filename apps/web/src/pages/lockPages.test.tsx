@@ -26,6 +26,15 @@ describe("the judge page", () => {
     expect(html).toContain("Make my judge code");
     expect(count(html, /class="btn primary"/g)).toBe(1);
   });
+  it("says which passkey will be used again", () => {
+    const g = globalThis as unknown as { localStorage?: unknown };
+    g.localStorage = { getItem: () => JSON.stringify([{ keyHex: `04${"cd".repeat(64)}`, credentialId: "a" }]) };
+    try {
+      expect(text(<JudgeCodePage />)).toContain("with the mark cdcdcdcd will be used again");
+    } finally {
+      delete g.localStorage;
+    }
+  });
   it("gives a reason next to the button when the device can't make a passkey", () => {
     // Server rendering has no browser, so no passkey support.
     expect(html).toMatch(/disabled=""[^>]*>Make my judge code/);
@@ -38,6 +47,8 @@ describe("the judge page", () => {
     expect(out).toContain("Copy code");
     expect(out).toContain("Send this code to the organizer");
     expect(out).toContain("The passkey stays on this device");
+    expect(out).toContain("Your mark: abababab");
+    expect(out).toContain("Ask the organizer whether they see the same mark next to your name.");
   });
 });
 
@@ -48,6 +59,7 @@ describe("the lock form", () => {
     for (const s of ["Name of the event", "Prizes in total, in US dollars", "How many judges must sign", "Days to decide", "Dollars promised", "XLM to lock", "live rate plus a 20% cushion", "What isn't needed comes back to your wallet.", "Signatures needed", "Decide by"]) expect(out).toContain(s);
     expect(count(html, /class="btn primary"/g)).toBe(1);
     expect(out).toContain("Connect wallet");
+    expect(out).toContain("Check each mark with the judge in a call or in person.");
     expect(out).toContain("Lock prizes");
     expect(out).toContain("Give the event a name first");
     expect(out).not.toMatch(/—/);

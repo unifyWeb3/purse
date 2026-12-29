@@ -2,6 +2,7 @@ import { FeeTooHighError, UnexpectedAuthorizationError, wasNotApplied } from "@p
 import { formatXlmRounded, quoteStroops } from "./format";
 import { parseJudgeCode, type JudgeIdentity } from "./judgeCode";
 import type { SignedTx } from "./pending";
+import type { Settled } from "./settle";
 
 /** The limits of the Clasp contract (contracts/clasp/src/lib.rs). */
 export const MAX_JUDGES = 9;
@@ -29,6 +30,9 @@ export interface JudgeLineProblem {
   message: string;
 }
 
+/** Names that read the same: width and compatibility forms, capitals and spacing don't tell people apart. */
+const nameKey = (name: string): string => name.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
+
 /**
  * Reads what was pasted, one code per line. Good codes are added, in order, behind the judges already
  * there. Every line that can't be added is named with its reason, and nothing is dropped silently.
@@ -45,6 +49,8 @@ export function readJudgeLines(text: string, existing: JudgeIdentity[]): { added
     if (!parsed.ok) return fail(parsed.error);
     const same = all.find((j) => j.keyHex === parsed.judge.keyHex);
     if (same) return fail(`This is the same passkey as ${same.name}. Each judge needs their own`);
+    const namesake = all.find((j) => nameKey(j.name) === nameKey(parsed.judge.name));
+    if (namesake) return fail(`A judge is already called ${namesake.name}. If this is someone else, ask them for a code with a different name`);
     if (all.length >= MAX_JUDGES) return fail(`A lock has at most ${MAX_JUDGES} judges`);
     all.push(parsed.judge);
     added.push(parsed.judge);
@@ -85,6 +91,8 @@ export interface LockFacts {
   working: boolean;
   /** A lock this browser signed whose end isn't known yet. */
   unknown: boolean;
+  /** The network says that lock went through, but not which lock it made. */
+  maybeLocked?: boolean;
   nameProblem: string | null;
   cents: bigint | null;
   judges: number;
@@ -99,6 +107,7 @@ export interface LockFacts {
 /** Why the Lock button can't be pressed yet, in words, or null. */
 export function lockBlocker(f: LockFacts): string | null {
   if (f.working) return "Locking. Keep this page open.";
+  if (f.maybeLocked) return "Your money may already be locked. Don't lock again";
   if (f.unknown) return "A lock you signed may still go through. Wait for it before locking again";
   if (f.nameProblem) return "Give the event a name first";
   if (f.cents === null) return "Enter the prizes in total, in dollars";
@@ -135,30 +144,44 @@ export function lockProblem(error: unknown, signed: boolean): LockProblem {
   return { kind: "not-sent", message: "Something went wrong before signing, so nothing was sent. Try again." };
 }
 
+export type LockEnd = { kind: "open"; id: bigint } | { kind: "maybe" } | { kind: "problem"; message: string };
+
+/** What a signed lock's end means. Success without a lock number is unknown: the money may be locked. */
+export function lockEnd(end: Exclude<Settled, { status: "stopped" }>): LockEnd {
+  if (end.status === "success") return typeof end.value === "bigint" ? { kind: "open", id: end.value } : { kind: "maybe" };
+  return { kind: "problem", message: end.status === "forgotten" ? "A lock signed earlier in this browser can't be looked up any more. If you know its number, open the lock page for it before you lock again." : "The network didn't accept this lock, so no money moved. You can lock again." };
+}
+
+/** Another tab may have signed a lock since this page opened. That one is waited for, and nothing is sent. */
+export async function sendUnlessPending(follow: (tx: SignedTx) => Promise<void>, send: () => Promise<void>): Promise<void> {
+  const earlier = pendingLock();
+  await (earlier ? follow(earlier) : send());
+}
+
 const KEY = "purse.pending-lock.v1";
 
-/** A lock the wallet signed and the network hasn't confirmed. Kept (the hash is public) so a reload waits instead of locking twice. */
-export function rememberLock(tx: SignedTx): void {
+/** Every kept lock. A browser may still hold a single one, kept without a list. */
+function pendingLocks(): SignedTx[] {
   try {
-    localStorage.setItem(KEY, JSON.stringify(tx));
+    const kept = JSON.parse(localStorage.getItem(KEY) ?? "[]") as unknown;
+    return ((Array.isArray(kept) ? kept : [kept]) as (Partial<SignedTx> | null)[]).flatMap((t) =>
+      t && typeof t.hash === "string" && /^[0-9a-f]{64}$/.test(t.hash) && (t.validUntil === null || typeof t.validUntil === "number") ? [{ hash: t.hash, validUntil: t.validUntil }] : [],
+    );
+  } catch {
+    return [];
+  }
+}
+
+function keepLocks(list: SignedTx[]): void {
+  try {
+    if (list.length > 0) localStorage.setItem(KEY, JSON.stringify(list.slice(-20)));
+    else localStorage.removeItem(KEY);
   } catch {
     // Storage is off: this tab still waits for its own lock.
   }
 }
 
-export function forgetLock(hash: string): void {
-  try {
-    if (pendingLock()?.hash === hash) localStorage.removeItem(KEY);
-  } catch {
-    // Nothing to forget.
-  }
-}
-
-export function pendingLock(): SignedTx | null {
-  try {
-    const kept = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<SignedTx> | null;
-    return kept && typeof kept.hash === "string" && /^[0-9a-f]{64}$/.test(kept.hash) && (kept.validUntil === null || typeof kept.validUntil === "number") ? { hash: kept.hash, validUntil: kept.validUntil } : null;
-  } catch {
-    return null;
-  }
-}
+/** Locks the wallet signed and the network hasn't confirmed. Kept (the hash is public) so a reload waits instead of locking twice. */
+export const rememberLock = (tx: SignedTx): void => keepLocks([...pendingLocks().filter((t) => t.hash !== tx.hash), tx]);
+export const forgetLock = (hash: string): void => keepLocks(pendingLocks().filter((t) => t.hash !== hash));
+export const pendingLock = (): SignedTx | null => pendingLocks()[0] ?? null;

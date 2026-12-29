@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { UnexpectedAuthorizationError, TransactionFailedError } from "@purse/client";
 import { quoteStroops } from "./format";
 import { encodeJudgeCode } from "./judgeCode";
-import { decideByFor, eventNameProblem, forgetLock, lockBlocker, lockProblem, lockStroops, majority, neededSignatures, parseDays, pendingLock, readJudgeLines, rememberLock, type LockFacts } from "./lockForm";
+import { decideByFor, eventNameProblem, forgetLock, lockBlocker, lockEnd, lockProblem, sendUnlessPending, lockStroops, majority, neededSignatures, parseDays, pendingLock, readJudgeLines, rememberLock, type LockFacts } from "./lockForm";
 
 const key = (n: number) => `04${n.toString(16).padStart(2, "0").repeat(64)}`;
 const code = (name: string, n: number) => encodeJudgeCode({ name, keyHex: key(n) });
@@ -32,6 +32,16 @@ describe("pasted judge codes", () => {
     const { added, problems } = readJudgeLines(code("Ife", 1), [{ name: "Ife", keyHex: key(1) }]);
     expect(added).toEqual([]);
     expect(problems).toHaveLength(1);
+  });
+
+  it("refuses a second judge with a name that reads the same", () => {
+    const first = [{ name: "Ife Adeyemi", keyHex: key(1) }];
+    for (const name of ["Ife Adeyemi", "ife  ADEYEMI", "Ｉfe\u00a0Adeyemi"]) {
+      const { added, problems } = readJudgeLines(code(name, 2), first);
+      expect(added).toEqual([]);
+      expect(problems[0].message).toMatch(/already called Ife Adeyemi/);
+    }
+    expect(readJudgeLines([code("Bayo", 3), code("BAYO", 4)].join("\n"), first).added).toHaveLength(1);
   });
 
   it("stops at nine judges and says so", () => {
@@ -115,7 +125,44 @@ describe("a lock that didn't finish", () => {
   });
 });
 
+describe("how a signed lock ended", () => {
+  it("is unknown, not failed, when the network says success but gives no number", () => {
+    expect(lockEnd({ status: "success", value: 7n })).toEqual({ kind: "open", id: 7n });
+    expect(lockEnd({ status: "success", value: null })).toEqual({ kind: "maybe" });
+    expect(lockEnd({ status: "failed" })).toMatchObject({ kind: "problem", message: expect.stringMatching(/no money moved/) });
+    expect(lockBlocker({ ...ready, unknown: true, maybeLocked: true })).toMatch(/may already be locked/);
+  });
+});
+
+function withStorage(run: (store: Map<string, string>) => void | Promise<void>) {
+  const store = new Map<string, string>();
+  const g = globalThis as unknown as { localStorage?: unknown };
+  g.localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) };
+  return Promise.resolve(run(store)).finally(() => delete g.localStorage);
+}
+
 describe("a signed lock kept across a reload", () => {
+  it("keeps every pending lock, and reads one kept the old way", () =>
+    withStorage((store) => {
+      store.set("purse.pending-lock.v1", JSON.stringify({ hash: "ab".repeat(32), validUntil: 1 }));
+      rememberLock({ hash: "cd".repeat(32), validUntil: 2 });
+      forgetLock("cd".repeat(32));
+      expect(pendingLock()?.hash).toBe("ab".repeat(32));
+      rememberLock({ hash: "cd".repeat(32), validUntil: 2 });
+      forgetLock("ab".repeat(32));
+      expect(pendingLock()?.hash).toBe("cd".repeat(32));
+    }));
+
+  it("is waited for instead of sending a second one, even if another tab signed it just now", () =>
+    withStorage(async () => {
+      const calls: string[] = [];
+      const go = () => sendUnlessPending(async (tx) => void calls.push(`follow ${tx.hash.slice(0, 2)}`), async () => void calls.push("send"));
+      await go();
+      rememberLock({ hash: "ef".repeat(32), validUntil: 3 });
+      await go();
+      expect(calls).toEqual(["send", "follow ef"]);
+    }));
+
   it("is remembered, read back and forgotten, from public data only", () => {
     const store = new Map<string, string>();
     const g = globalThis as unknown as { localStorage?: unknown };
