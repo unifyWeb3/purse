@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/images/purse.png" alt="Left: Purse's front page, with a real receipt read from the contract. Right: what a winner sees on a phone when they open their claim link." width="860" />
+<img src="docs/images/purse.png" alt="Left: Purse's front page, with a real receipt read from the contract. Right: a judge's phone after scoring, with their own numbers beside the sealed ink that is all anybody else sees." width="860" />
 
 # Purse
 
