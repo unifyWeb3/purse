@@ -11,9 +11,6 @@ export interface DeviceJudge {
   credentialId: string;
 }
 
-/** The start of a public key: short enough to read out, so an organizer and a judge can compare it. */
-export const markOf = (keyHex: string): string => keyHex.slice(2, 10);
-
 const STORE = "purse.judge-keys.v1";
 const TIMEOUT_MS = 120_000;
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));

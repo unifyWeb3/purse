@@ -17,7 +17,7 @@ The contract owns two kinds of entry, and every write extends what it touches to
 | Contract instance | Oracle addresses, limits, next run number | The same calls, `set_limits` and the constructor |
 | Contract code | The program | The deployer pays for 180 days once. After that each write adds what is missing, up to 7 days |
 
-An entry is topped up at most once a day, so a run always has at least 179 days left after a write. The code is capped because it costs about 50 XLM for 180 days: without a cap, whoever paid a prize after a quiet spell would get that bill. The cap has a price: after months without a write, the code can have less than 180 days left. The deployer can extend it at any time, and `npm run smoke` fails when it drops below 90 days, the longest claim deadline the app sets. If it were archived, Stellar restores it in the next call, which pays for that; Purse has not tested this.
+An entry is topped up at most once a day, so a run always has at least 179 days left after a write. The code is capped because it costs about 50 XLM for 180 days: without a cap, whoever paid a prize after a quiet spell would get that bill. The cap has a price: after months without a write, the code can have less than 180 days left. The deployer can extend it at any time, and `npm run smoke` fails when it drops below 90 days, the longest claim deadline this site sets (90 days in the demo; an organizer chooses 1 to 30). If it were archived, Stellar restores it in the next call, which pays for that; Purse has not tested this.
 
 Two things around a prize are not Purse's to keep alive:
 
@@ -45,7 +45,7 @@ Fees charged on testnet, in XLM, on 26 December 2026.
 
 **Rent moves.** Most of these fees is storage rent, which rises with the size of testnet's state. On the morning of 28 December the same calls cost about a third more: 0.62 to 0.64 to save four winners, 0.38 to pay three of them, 6.74 to save fifty.
 
-**Getting in.** Purse offers at most 0.15 XLM for a place in a ledger. When ledgers are full the network takes the best offers and everyone pays what the lowest of them offered; otherwise the price is the minimum. On the morning of 28 December, with testnet's ledgers 70 to 100% full, a demo save that offered the minimum and asked for 64 KB of room was never taken; the server gave up after five minutes.
+**Getting in.** Purse offers at most 0.15 XLM for a place in a ledger, 0.1 when our server sends the transaction or it concerns a lock. When ledgers are full the network takes the best offers and everyone pays what the lowest of them offered; otherwise the price is the minimum. On the morning of 28 December, with testnet's ledgers 70 to 100% full, a demo save that offered the minimum and asked for 64 KB of room was never taken; the server gave up after five minutes.
 
 **Run numbers.** Runs share one counter, so a save also names the next three numbers and asks for 20 KB more room, for passing over runs that others save while the wallet is open (`packages/client/src/runNumbers.ts`). That adds about 0.01 XLM. On testnet a save got through after one other, three ordinary ones, or one with 40 winners, and failed without changing anything after four, or three with 40 winners each. What isn't used of the maximum the wallet shows is refunded.
 

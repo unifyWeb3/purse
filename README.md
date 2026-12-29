@@ -5,7 +5,7 @@
 # Purse
 
 [![MIT](https://img.shields.io/badge/license-MIT-black)](LICENSE)
-![tests](https://img.shields.io/badge/tests-536%20passing-1a6f38)
+![tests](https://img.shields.io/badge/tests-665%20passing-1a6f38)
 [![CI](https://github.com/unifyWeb3/purse/actions/workflows/ci.yml/badge.svg)](https://github.com/unifyWeb3/purse/actions/workflows/ci.yml)
 ![network](https://img.shields.io/badge/network-Stellar%20testnet-e8b93c)
 [![live](https://img.shields.io/badge/live-purse--lime.vercel.app-10231d)](https://purse-lime.vercel.app)
@@ -94,11 +94,19 @@ pages, read on 28 December 2026:
 | [Trustless Work](https://github.com/Trustless-Work/trustlesswork-smart-contract-stellar) | Escrow on Stellar: money is held until a client approves a milestone | Judges need no wallet, only a fingerprint. They sign the exact winners and amounts, any stranger can trigger the payment, and the dollars become XLM at a rate the contract reads |
 | [PayLine](https://github.com/Ritapossible/PayLine) | Also in this event. Turns USDC into naira for a bank account (its bank side is a sandbox), with a rate guard and an on-chain receipt that shows its rate next to the Central Bank of Nigeria's | Prizes in XLM, for a list of winners. The rate is read from two sources Purse doesn't run, and `/rate` checks payments made without Purse |
 | [Stellar Disbursement Platform](https://github.com/stellar/stellar-disbursement-platform-backend) | Bulk payments for organizations that run its server and database, also to [passkey wallets through a link](https://developers.stellar.org/docs/platforms/stellar-disbursement-platform/admin-guide/embedded-wallets) | Nothing to host: the organizer's own wallet pays. Prizes are set in dollars, and the rate is part of the payment |
+
+<details>
+<summary>Five more</summary>
+
+| Tool | What it does | What Purse does instead |
+| --- | --- | --- |
 | [Kleym](https://github.com/artisam-kleym/kleym) | USDC prizes through claim links, claimed with a wallet | Pays XLM at a proven dollar rate, and a winner needs no wallet |
 | [ClaimDrop](https://github.com/Goutbtc/claimdrop) | Also in this event. A CSV becomes claim links into new accounts | The amount is set in dollars and enforced on-chain, with one public receipt for the run |
 | [Pennyfirst](https://github.com/Ryugi62/pennyfirst) | Sends a small test first and the rest once it arrived | Checks addresses before paying. It doesn't send tests; Pennyfirst is better for that |
-| [Podium](https://github.com/Investorquab/Podium) | Two of three signers approve, winners are paid to a bank, and the receipt shows a market rate beside the provider's | The contract that pays also reads the rate and refuses. Purse has no approvals and no bank payouts |
+| [Podium](https://github.com/Investorquab/Podium) | Two of three signers approve, winners are paid to a bank, and the receipt shows a market rate beside the provider's | Judges sign with a fingerprint, and the contract that pays checks their signatures, reads the rate and refuses. Purse has no bank payouts |
 | [Juicebox](https://github.com/Bananapus/nana-core-v6) | Project payouts on EVM chains, priced through a feed that refuses a stale price | Two feeds instead of one, on Stellar, for a list of winners, with a receipt per payment |
+
+</details>
 
 **So what is new is the chain of proof:** the prize money is locked before the judging, it can go only to the list the judges signed
 with passkeys, and the payment sets its own rate from two sources and says no when they are old or disagree. We found nothing that
@@ -122,8 +130,8 @@ on Stellar. Explorers show what was sent; we found none that says which rate a p
 ```
 
 - **A signature fits one list only.** Each judge's passkey signs a hash of the names, amounts and addresses, this lock and this contract.
-  The contract checks the P-256 signature and that the device really asked for a fingerprint, face or screen lock.
-- **Nobody can stop it.** Once enough judges agree, anyone can trigger the payment. The sponsor then has to wait a week longer to
+  The contract checks the P-256 signature and that the device says it asked for a fingerprint, face or screen lock.
+- **The sponsor can't stop it.** Once enough judges agree, anyone can trigger the payment. The sponsor then has to wait a week longer to
   take unpaid money back, so they can't win a race. The contract has no admin and can't be changed.
 - **It uses Purse as it is.** Clasp is the organizer of the run, so the rate, the refusals and the receipt are the same as below.
 
@@ -196,12 +204,14 @@ The chain shows the wallets, the amounts and the times. Who was behind them is o
 
 ## Recorded transactions
 
-Contract [`CD2ZDSQBMWYHIEFWEOZEMHX4MNHLJE3QTMRCBXQE5Q3PWKPGK72OZ73W`](https://stellar.expert/explorer/testnet/contract/CD2ZDSQBMWYHIEFWEOZEMHX4MNHLJE3QTMRCBXQE5Q3PWKPGK72OZ73W), Stellar testnet. All of them are also on [the proof page](https://purse-lime.vercel.app/proof) and in
+The paying contract is [`CD2ZDSQBMWYHIEFWEOZEMHX4MNHLJE3QTMRCBXQE5Q3PWKPGK72OZ73W`](https://stellar.expert/explorer/testnet/contract/CD2ZDSQBMWYHIEFWEOZEMHX4MNHLJE3QTMRCBXQE5Q3PWKPGK72OZ73W), and the lock is [`CBO6JD346GNK2WRCFX75RLFWN6ATOXWSL5WXTJ5S46FKETWJBL3F34FC`](https://stellar.expert/explorer/testnet/contract/CBO6JD346GNK2WRCFX75RLFWN6ATOXWSL5WXTJ5S46FKETWJBL3F34FC), both on Stellar testnet. All of them are also on [the proof page](https://purse-lime.vercel.app/proof) and in
 [`deployments/testnet.json`](deployments/testnet.json).
 
 | What | Transaction | What it shows |
 | --- | --- | --- |
 | Deploy | [`26cfe9ca…`](https://stellar.expert/explorer/testnet/tx/26cfe9ca57196c3bd38acc0e2860b7e937fd1f8ca47d904faf8527a31196ec3c) | Limits of 15 minutes, 6 hours and 2% |
+| [Lock 6](https://purse-lime.vercel.app/lock/6) | [`50b96823…`](https://stellar.expert/explorer/testnet/tx/50b96823885de2cae0196fa57b354a172a0049c5fd7c43032215db286ad66807) [`2674840f…`](https://stellar.expert/explorer/testnet/tx/2674840f6532933b861fd4e8c0509c07889dd0f53c09d661c6e99d4ba78f540e) [`882818c5…`](https://stellar.expert/explorer/testnet/tx/882818c5bcf7de61755d204653193c8dbe0a3c36d20e515b8ee3fde61b67180f) | $100.00 is locked, then two of three judges sign the same winners |
+| | [`77dd61f6…`](https://stellar.expert/explorer/testnet/tx/77dd61f69eaa7c03f53c8cfc1e93e7eb035a8aefd648a6689275ad7715ae3f48) [`81527c80…`](https://stellar.expert/explorer/testnet/tx/81527c80f4f2986eb2029e43b42fcbf6485f445e1a01e07fceddfc97b4b963bf) | The lock opens and pays them as [run 1709](https://purse-lime.vercel.app/r/1709), and what wasn't needed goes back to the sponsor |
 | Run 1001 | [`43c706bb…`](https://stellar.expert/explorer/testnet/tx/43c706bbac4535f4e56bd69dbb58219bd3297f37217f42e98040d22eb304972d) [`eced572a…`](https://stellar.expert/explorer/testnet/tx/eced572a081553b6103aca314d5f3cc6a83bb5e362cf4da2868bf2aa3b6d8a4a) | Saved, then $70.00 paid to two winners and $30.00 held for a third; the muxed payment carries its ID |
 | | [`9ecabb98…`](https://stellar.expert/explorer/testnet/tx/9ecabb985200a35566edc920438b07c665b5415f44c0ccedd5c0b5340cdc1363) [`49ca889e…`](https://stellar.expert/explorer/testnet/tx/49ca889ea7cca587e51e0eed29c14f799b789757d870af11dea14199a00a4e89) | The blocked address is fixed, then paid in a second payment that reads both prices again |
 | Run 1002, refused | [`eb217553…`](https://stellar.expert/explorer/testnet/tx/eb217553e63a244264491ad5887e7b9919d1e6569ac1fb6594cf59d58062c246) [`844cbc7a…`](https://stellar.expert/explorer/testnet/tx/844cbc7af541b9416eee0b304a4ee16d5c9eb2a7d55300726b9e228ee0a2d37c) [`b7909bbc…`](https://stellar.expert/explorer/testnet/tx/b7909bbc0d691c4985728ca1aac82e43981573d7057c362dcbe047e959577410) | A drill: RedStone's limit was cut to one second, the contract refused, the limit was put back |
@@ -210,7 +220,7 @@ Contract [`CD2ZDSQBMWYHIEFWEOZEMHX4MNHLJE3QTMRCBXQE5Q3PWKPGK72OZ73W`](https://st
 | Run 1476, own wallet | [`cda9e73a…`](https://stellar.expert/explorer/testnet/tx/cda9e73aeaf998c91deb7484d8867c2faf0b75dc807bd11e99b677d6e6dc3388) | A claim into a wallet the winner already had |
 | Run 1477, reply | [`b9006a6e…`](https://stellar.expert/explorer/testnet/tx/b9006a6e14d3835d332cf6e6f8fa058bb59ab761f2286d9be6c295b63a956dcc) [`54535b2b…`](https://stellar.expert/explorer/testnet/tx/54535b2b2be996377629d87c9037ab22006f89f8d358266d13011bfee7fd7d44) | A winner signed an address with their claim link; the organizer approved and paid it |
 | Run 1449, exhibit | [`4ecf88d3…`](https://stellar.expert/explorer/testnet/tx/4ecf88d3553b7854c7ddd795d606d84c4764cbfafe41391baefa2585a2f0174b) [`6c0a11a6…`](https://stellar.expert/explorer/testnet/tx/6c0a11a67e96259ee0328a2dec63a30b3f03025cc22b0621e26e7396c8089409) | Two of the five cheats run against it. We threw its keys away |
-| Run 1005, 40 winners | [`12026fc1…`](https://stellar.expert/explorer/testnet/tx/12026fc13a02eaf9dfdfc42a3d8727fc07e61824672ff26940f0ee94758f0e61) [`a2f51fa3…`](https://stellar.expert/explorer/testnet/tx/a2f51fa3ee2f9d8d0c8abc2edb4b0074426a782a719cb9d36f0f62a02e7fd8a5) | Two payments of 20. All 40 at once is too big for the network ([`4d7aaab4…`](https://stellar.expert/explorer/testnet/tx/4d7aaab4a5241d84fa922ce1be32059251b885998e81519d2d702088b642576a)) |
+| Run 1005, 40 winners | [`12026fc1…`](https://stellar.expert/explorer/testnet/tx/12026fc13a02eaf9dfdfc42a3d8727fc07e61824672ff26940f0ee94758f0e61) [`a2f51fa3…`](https://stellar.expert/explorer/testnet/tx/a2f51fa3ee2f9d8d0c8abc2edb4b0074426a782a719cb9d36f0f62a02e7fd8a5) | Two payments of 20. All 40 at once is too big for the network (tried with run 18, on the first contract: [`4d7aaab4…`](https://stellar.expert/explorer/testnet/tx/4d7aaab4a5241d84fa922ce1be32059251b885998e81519d2d702088b642576a)) |
 
 Apart from the tests by people, these are our own runs. Runs below 1001 are on the [first contract](https://stellar.expert/explorer/testnet/contract/CAP3W4US6GHLZHCJBU3FP4GJMTKDCGARX7DJWLVEDXCIGMFJEMPNCI43), replaced on
 26 December because it kept runs for only 7 days; their links and claims still work.
@@ -245,7 +255,7 @@ Apart from the tests by people, these are our own runs. Runs below 1001 are on t
 - If four other people save a run while your wallet is open, yours fails and has to be repeated, for a small fee.
 - Anyone can pay, fix or claim the shared demo runs.
 - Fixed since commit `52a1ef4`: a claim link replaced in a second tab could be paid while the first tab held the old one.
-- `npm audit` lists 26 warnings, all from wallet types Purse doesn't use. None of those packages is in the site or the server
+- On 29 December 2026 `npm audit` listed 26 warnings, all from wallet types Purse doesn't use. None of those packages is in the site or the server
   (`apps/web/licenses.mjs` lists what is).
 - Not built: accounts, balances, cashing out to a bank, repeat payouts.
 

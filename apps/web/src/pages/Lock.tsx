@@ -13,7 +13,8 @@ import { absoluteAppUrl } from "../lib/claimLinks";
 import { parseRunIdParam } from "../lib/client";
 import { receiptPath } from "../lib/explorer";
 import { formatUsdCents, formatUtcDate, formatUtcDateTime, formatXlm, formatXlmRounded, pluralize, quoteStroops, shortAddress } from "../lib/format";
-import { approve, isBy, judgesOnThisDevice, markOf } from "../lib/judge";
+import { approve, isBy, judgesOnThisDevice } from "../lib/judge";
+import { keyMark } from "../lib/judgeCode";
 import { askDemoJudge, deliverSignature, LockApiError, openLock, returnRest } from "../lib/lockApi";
 import { LOCK_DEMO_NAME } from "../lib/lockDemo";
 import { listInFragment, listTotal, lockPath } from "../lib/lockList";
@@ -209,7 +210,7 @@ function Judges({ lock, winners, seat }: { lock: Lock; winners: NewEntry[] | nul
           const vote = lock.votes.find((v) => v.judge === i);
           return (
             <li key={j.keyHex}>
-              <span><strong>{j.name}</strong>{i === seat && j.name !== "You" ? " (you)" : ""} <span className="small muted">passkey <span className="mono">{markOf(j.keyHex)}</span></span></span>
+              <span><strong>{j.name}</strong>{i === seat && j.name !== "You" ? " (you)" : ""} <span className="small muted">passkey <span className="mono">{keyMark(j.keyHex)}</span></span></span>
               {vote ? <Chip tone={listHex === null ? "muted" : vote.listHex === listHex ? "ok" : "warn"}>{listHex === null ? "Signed a list" : vote.listHex === listHex ? "Signed" : "Signed another list"}, {formatUtcDateTime(vote.at)}</Chip> : <Chip tone="muted">{lock.state.kind === "locked" ? "Not signed yet" : "Didn't sign"}</Chip>}
             </li>
           );
