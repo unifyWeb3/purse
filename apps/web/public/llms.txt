@@ -2,7 +2,7 @@
 
 > Purse pays prizes that were promised in US dollars in XLM on Stellar, and publishes a receipt that proves the rate. Stellar testnet only: no real money.
 
-For people who run hackathons, grants and bounties, and for the winners they pay. Prize money can be locked in a contract before the judging. Judges score in secret, the contract adds the sealed scores up without opening any, and the highest totals are paid. Nobody holds a key that opens a score. No outside audit. The paying contract reads two independent prices in the same transaction that pays, uses the midpoint, and pays nobody when a price is old or the two disagree. A winner without a wallet claims with a passkey.
+For people who run hackathons, grants and bounties, and for the winners they pay. Prize money can be locked in a contract before the judging. Judges score in secret, the contract adds the sealed scores up without opening any, and the highest totals are paid. No one key opens a score: that would take all the other judges together. No outside audit. The paying contract reads two independent prices in the same transaction that pays, uses the midpoint, and pays nobody when a price is old or the two disagree. A winner without a wallet claims with a passkey.
 
 ## Pages
 

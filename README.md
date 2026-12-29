@@ -59,7 +59,7 @@ them on the chain. Then press **Count and pay**. In a terminal: `npm run jury-de
 | Criterion | Where to look |
 | --- | --- |
 | Working product | The two minutes above, or `npm run demo` for the same in a terminal. [Run 1570](https://purse-lime.vercel.app/r/1570) was paid by someone outside the project |
-| Innovation | [`ballot.rs`](contracts/clasp/src/ballot.rs): sealed score sheets that a contract adds up without opening any, with no key that could open one and no trusted setup. The same contract pays the highest totals ([lock 107](https://purse-lime.vercel.app/lock/107)). `evaluate_rate` and `pay_run` in [`lib.rs`](contracts/purse/src/lib.rs): the rate is read, enforced and recorded inside the payment, and so is a refusal ([run 1002](https://purse-lime.vercel.app/r/1002)) |
+| Innovation | [`ballot.rs`](contracts/clasp/src/ballot.rs): sealed score sheets that a contract adds up without opening any, with no key holder and no trusted setup. The same contract pays the highest totals ([lock 107](https://purse-lime.vercel.app/lock/107)). `evaluate_rate` and `pay_run` in [`lib.rs`](contracts/purse/src/lib.rs): the rate is read, enforced and recorded inside the payment, and so is a refusal ([run 1002](https://purse-lime.vercel.app/r/1002)) |
 | Market fit | Stellar's own [Public Goods Award](#why-it-exists) already votes in secret on Stellar, and names what is left to trust. [Five programmes](#why-it-exists) price prizes in dollars. [Who has tried Purse](#tested-by-people). [`/rate`](https://purse-lime.vercel.app/rate) is useful today, with real money, to anyone paid in XLM |
 | Code quality | `npm run check`. [`authorization.ts`](packages/client/src/authorization.ts): what a wallet may sign. [`settle.ts`](apps/web/src/lib/settle.ts): what happens when the network doesn't answer. `test_money_adds_up_after_any_sequence_of_actions` and, for the lock, `the_rules_hold_after_any_order_of_actions`: every stroop counted after random actions |
 
@@ -72,7 +72,8 @@ right? People wait [months for prizes](https://www.kaggle.com/discussions/accomp
 **Judges have a problem too.** They often know the teams, and each other. Publish their scores and they stop being honest; keep them private and
 nobody can check the result. Stellar's [Public Goods Award](https://scf-public-goods-maintenance.github.io/public-goods-award/) met this with secret votes on Stellar, through
 [Tansu](https://tansu.dev/blog/public-goods-award-q2): 17 projects and more than $400,000 in the second quarter of 2026. Its report says what is left to trust: "The holder
-of the voting key can read each ballot and stays trusted for the result." In Purse there is no such key.
+of the voting key can read each ballot and stays trusted for the result." In Purse nobody holds such a key: reading one judge's
+scores would take all the other judges together.
 
 And when a prize is "$400, paid in XLM", someone picks a rate off a website, converts by hand, and hopes no winner pasted
 an exchange address that needs a memo. The payment doesn't say which rate was used.
@@ -95,7 +96,7 @@ pages, read on 28 and 29 December 2026:
 
 | Tool | What it does | What Purse does instead |
 | --- | --- | --- |
-| [Tansu](https://github.com/Consulting-Manao/tansu) | Governance on Stellar with secret votes, used by the Public Goods Award. It takes any number of weighted voters, and absent ones don't matter | Tansu's key holder [can decrypt every vote](https://github.com/Consulting-Manao/tansu/blob/main/website/docs/developers/governance.mdx). Here nobody can, each sheet proves that it is well formed, and the contract that counts also pays. The price: it suits a jury of 3 to 9, not a community |
+| [Tansu](https://github.com/Consulting-Manao/tansu) | Governance on Stellar with secret votes, used by the Public Goods Award. It takes any number of weighted voters, and absent ones don't matter | Tansu's key holder [can decrypt every vote](https://github.com/Consulting-Manao/tansu/blob/main/website/docs/developers/governance.mdx). Here there is no key holder: it would take all the other judges together. Each sheet proves that it is well formed, and the contract that counts also pays. The price: it suits a jury of 3 to 9, not a community |
 | [clr.fund](https://github.com/clrfund/monorepo), with [MACI](https://maci.pse.dev/docs/introduction) | Public funding on Ethereum, paid from a secret vote | "No one except a trusted coordinator should be able to decrypt a vote." There is no coordinator here |
 | [Boundless](https://github.com/boundlessfi/boundless-pool) | Runs whole hackathons, bounties and grants on Stellar. The prize pool is locked in USDC when an event is published, judges score, and [the organizer selects the winners](https://docs.boundlessfi.xyz/organizers/host-a-hackathon.md) | The closest to our lock, and it does far more around an event. Its contract [leaves judging to the platform and reads no prices](https://github.com/boundlessfi/boundless-pool/blob/testnet/docs/SPEC.md). Ours doesn't open for the organizer: it pays what the judges' sealed scores add up to, or a list they signed, at a rate it reads itself |
 | [Guard Orbit](https://github.com/willdinata/guard-orbit) | An agent wallet in this same event. Its vault blocks a USDC payment when Reflector and RedStone are old or 2% apart, and logs every attempt in a file | The same kind of guard, used to work out the amounts: dollars become XLM at the midpoint, for up to 20 winners at once. The refusal and the rate are stored on-chain |
@@ -121,7 +122,7 @@ The [Stellar ecosystem list](https://github.com/lumenloop/stellar-ecosystem-db) 
 **The sealing isn't our invention.** The method is from [2010](https://doi.org/10.1049/iet-ifs.2008.0127), and an [Ethereum contract](https://eprint.iacr.org/2017/110) used it in 2017 for yes-or-no votes. Stellar's contracts can do
 this arithmetic since January 2026.
 
-**What is new is what it decides.** We found nobody, on Stellar or elsewhere, who pays a competition from scores that nobody can open. The money is locked before the judging, the
+**What is new is what it decides.** We found nobody, on Stellar or elsewhere, who pays a competition from sealed scores, without opening them. The money is locked before the judging, the
 sealed scores choose the winners, and the payment sets its own rate from two sources and says no when they are old or disagree. If you know of one, please tell us. And which rate was used can
 be asked about any XLM payment on Stellar: explorers show what was sent; we found none that says at which rate a promise was paid.
 
@@ -145,11 +146,14 @@ be asked about any XLM payment on Stellar: explorers show what was sent; we foun
 ```
 
 - **How a sum can be public when the numbers aren't.** Each judge's device hides every score under a mask it shares with the other judges. One sheet
-  alone means nothing. Added up, the masks cancel. It would take all the other judges together to work out what one of them gave.
+  alone means nothing. Added up, the masks cancel. It would take all the other judges together to work out what one of them gave. The sponsor names the judges, and
+  one who made up all the others would be exactly that, so before sealing a judge can check another judge's mark. One real judge is enough.
 - **A sealed score can't be 11.** It comes with a proof that it is one of 0 to 10, which the contract checks without learning which. Try the best forgery we know on
   [the proof page](https://purse-lime.vercel.app/proof).
-- **Staying away stops nothing.** After the deadline the other judges' devices take a missing judge out of the sum, and the count goes on.
-- **Nobody can stop the payment.** Anyone can start the count, and there is nothing to choose. The sponsor waits a week longer before taking
+- **A judge who stays away doesn't stop it.** After the deadline the other judges' devices take a missing judge out of the sum, and the count goes on.
+  Whoever doesn't help with that can be left out two days later. If fewer are left than the sponsor asked for, the money goes back.
+- **Nobody decides whether to pay.** Anyone can start the count, and there is nothing to choose. It waits only while a price can't be trusted, or
+  while XLM has fallen so far that the lock holds too little, and then anyone can add some. The sponsor waits a week longer before taking
   unpaid money back, so they can't win a race. The contract has no admin and can't be changed.
 - **Or the judges sign a list.** When they decide elsewhere, enough of them sign the exact winners and amounts. An agreement stands until as many agree on another list.
 
@@ -252,15 +256,16 @@ Apart from the tests by people, these are our own runs. Runs below 1001 are on t
 Who can do what, and what happens when a price source or this site fails, is in [SECURITY.md](SECURITY.md).
 
 - **The sealing has had no outside audit.** We wrote it from published methods, and tried to break it ourselves and with other models.
-- **It can't prove that the judging was wise,** that the judges didn't talk to each other, or who holds a passkey. The sponsor names the judges and the
+- **It can't prove that the judging was wise,** that the judges didn't talk to each other, or that they are real people. The sponsor names the judges and the
   entries, and all entries must be known when the money is locked.
 - **Totals say something.** Whoever scores last can work out what the others gave together. If only two sheets count, those two judges know each
   other's scores. A total of 0 or full marks shows everyone's.
 - **In the demo two of the three judges are ours,** so there we could work out the visitor's scores.
 - **A judge scores from the browser their code was made in.** Lose it, and the others finish without them.
-- **A lock pays G and M addresses, not claim links,** and the whole promise or nothing. If XLM falls by more than the cushion, somebody has to add some first.
-- **Testnet only, with no outside audit,** so it can't pay a real prize yet. An admin key can change the oracle limits,
-  which every receipt records; it can't move funds or change the code.
+- **A lock pays G and M addresses, not claim links,** and the whole promise or nothing. It starts with 20% more XLM than it needs (10% in the demo). If XLM falls
+  further than that and nobody adds any, the sponsor gets the money back a week after the deadline.
+- **Testnet only, with no outside audit,** so it can't pay a real prize yet. Our admin key can change the oracle limits,
+  which every receipt records. It can't move funds or change the code, but limits set badly would hold payments up.
 - **Only this site blocks exchange addresses,** and only the 107 on a list dated 2026-12-21. This event accepts an exchange address
   with its memo; Purse can't attach one, so that winner needs another address or a claim link.
 - **A dishonest organizer can trap a claim prize.** By calling the contract without this site they can fill a run until a claim no

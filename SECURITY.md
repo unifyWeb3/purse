@@ -15,12 +15,13 @@ In scope: both contracts, the site, its server routes and the MCP server.
 | --- | --- | --- |
 | Organizer of a run | Pay it, change the address of a winner who isn't paid yet, take back a prize nobody claimed by its deadline | Change a dollar amount, pay a prize twice, set the rate |
 | Whoever opens a claim link first | Claim to the address they sign for, until the deadline | Change the amount |
-| Sponsor of a lock | Name the judges, the entries and the prizes. Take the money back after the deadline if the judging failed, or a week later if it could be paid and nobody did | Take it back earlier, change any of that after locking, read a score, choose the winners alone |
-| Judge who scores in secret | Seal one sheet with a score from 0 to 10 for every entry. Whoever scores last can work out what the others gave **together** | Change it, score twice, give more than 10, read another judge's sheet, or block the count by staying away |
-| All the other judges together | Work out how one judge scored, by pooling their own sheets. With two sheets counted, each judge knows the other's | |
+| Sponsor of a lock | Name the judges, the entries and the prizes. Take the money back after the deadline if the judging failed, or a week later if it could be paid and nobody did | Take it back earlier, change any of that after locking, read a real judge's scores while another real judge doesn't help |
+| Judge who scores in secret | Seal one sheet with a score from 0 to 10 for every entry. Whoever scores last can work out what the others gave **together** | Change it, score twice, give more than 10, read another judge's sheet, or block the count alone by staying away while enough others finish |
+| All the other judges together | Work out how one judge scored, by pooling their secrets or their own scores. With two sheets counted, each judge knows the other's | |
+| A sponsor who made up judges | Be those judges: score as them, and if **all** the others are made up, read the one real judge's scores | Do that unnoticed if the real judge checks another judge's mark first (see below) |
 | Judge who signs a list | Sign one list of winners, and another one until it is paid | Undo an agreement alone: it stands until as many judges agree on another list |
 | Anyone | Deliver a signature or a sealed sheet, start the count, open a lock enough judges signed, send leftovers back to the sponsor, add XLM to a lock | Send any of it somewhere else |
-| Admin key of the paying contract | Change the oracle limits (age and gap). Every receipt records the limits it was paid under | Move money, change the oracles, change the code |
+| Admin key of the paying contract | Change the oracle limits (age and gap). With limits no price can meet, payments would be refused for as long as they last, and a lock could run out. Every receipt records the limits it was paid under | Move money, change the oracles, change the code |
 | Admin of the lock contract | There is none | |
 | Our server | Act for the demo organizer and the two demo judges, and pay fees for claims, sheets, signatures and payments | Sign for a winner, a real judge, a sponsor or an organizer, or open a sealed sheet. In our own demo two of three judges are ours, so there we could work out the visitor's scores |
 
@@ -41,7 +42,16 @@ Neither contract can be upgraded.
 
 ## The sealed scores
 
-Nobody holds a key that opens a sheet, and there is no setup anyone has to be trusted with. The parts:
+Nobody is given a key that opens sheets, and there is no setup anyone has to be trusted with. One judge's sheet can be opened with the
+secrets of **all** the other judges together, and with nothing less.
+
+**So a judge has to know that one other judge is real.** The sponsor names the judges and passes their public keys on. A sponsor who invents
+all the others holds all the other secrets, and no contract can tell an invented judge from a real one: whoever can make keys can make
+passkeys too. The page therefore asks a judge, before sealing, for the mark of another judge they know, received in a call or a chat. A mark is
+80 bits of a hash over that judge's passkey and ballot keys, so a look-alike can't be made. One match is enough. The page doesn't force it,
+and in our own demo the other two judges are ours, which it says.
+
+The parts:
 
 - **The sum:** the self-tallying vote of Hao, Ryan and Zieliński, "Anonymous voting by two-round public discussion" (2010), once for every entry,
   on the curve BN254, which Stellar's contracts can compute with since Protocol 25.

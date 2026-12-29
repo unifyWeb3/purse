@@ -38,7 +38,7 @@ describe("the judge page", () => {
     const g = globalThis as unknown as { localStorage?: unknown };
     g.localStorage = { getItem: () => JSON.stringify([{ keyHex: `04${"cd".repeat(64)}`, credentialId: "a" }]) };
     try {
-      expect(text(<JudgeCodePage />)).toContain("with the passkey mark cdcdcdcd will be used again");
+      expect(text(<JudgeCodePage />)).toContain("with the passkey mark cdcd cdcd cdcd cdcd cdcd will be used again");
     } finally {
       delete g.localStorage;
     }
@@ -55,8 +55,8 @@ describe("the judge page", () => {
     expect(out).toContain("Copy code");
     expect(out).toContain("Send this code to the organizer");
     expect(out).toContain("Score from this same browser on this same device. The secret that seals your scores is only here.");
-    expect(out).toContain("Your mark: abababab");
-    expect(out).toContain("Ask the organizer whether they see the same mark next to your name.");
+    expect(out).toContain("Your mark: abab abab abab abab abab");
+    expect(out).toContain("Ask the organizer whether they see the same mark next to your name, and send it to another judge you know.");
   });
 });
 
@@ -139,7 +139,7 @@ describe("what nobody can do with a lock", () => {
     const out = text(<LockIntroPage />);
     expect(html).toContain('class="columns three gap-top"');
     expect(count(html, /<dt>/g)).toBe(6);
-    for (const s of ["It would take all the other judges together", "an AI agent too", "A judge who never scores doesn't count", "The other two judges are ours", "What it can't prove", "No outside audit yet"]) expect(out).toContain(s);
+    for (const s of ["It would take all the other judges together", "an AI agent too", "A judge who never scores doesn't count", "as long as enough of them do", "each judge can check that another one is real", "could hold a payment up", "The other two judges are ours", "What it can't prove", "No outside audit yet"]) expect(out).toContain(s);
     expect(out).not.toMatch(/—/);
   });
 });
@@ -158,6 +158,9 @@ describe("a judging in secret, on its page", () => {
     const out = plain(inSecret("xx."));
     for (const s of ["2 of 3 sheets are in", "Waiting for Ngozi", "First: $300.00. Second: $200.00", "Equal totals share"]) expect(out).toContain(s);
     expect(out).not.toMatch(/Total|Count and pay/);
+  });
+  it("shows no other judge's mark, because a judge whose seat was taken would pass it on as their own", () => {
+    expect(plain(inSecret("..."))).not.toMatch(/(?:[0-9a-f]{4} ){4}[0-9a-f]{4}/);
   });
   it("offers one button when every sheet is in", () => {
     const html = inSecret("xxx");

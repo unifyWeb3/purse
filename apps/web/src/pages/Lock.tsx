@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import type { NewEntry, Run } from "@purse/client";
 import { freeAfter, type Lock } from "@purse/client/clasp";
+import { AddXlm } from "../components/AddXlm";
 import { OpenPurse, ShutPurse } from "../components/Purse";
 import { RunSlip } from "../components/RunSlip";
 import { WriteWinners } from "../components/WriteWinners";
@@ -94,6 +95,7 @@ function LockView({ lock, reload }: { lock: Lock; reload: () => void }) {
         <div>{run ? <OpenPurse><RunSlip run={run} short /></OpenPurse> : <ShutPurse className="lock-art" />}</div>
       </section>
 
+      <AddXlm lock={lock} reload={reload} />
       {!winners && lock.state.kind === "locked" ? <WriteWinners lock={lock} onList={showList} /> : null}
       <Judges lock={lock} winners={winners} seat={mine?.seat ?? null} />
       {winners ? <Winners winners={winners} lock={lock} paid={run !== null} onOther={!demo && lock.state.kind === "locked" ? () => showList(null) : null} /> : null}

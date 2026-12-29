@@ -30,14 +30,33 @@ export interface JudgeIdentity {
   ballot?: BallotKeys;
 }
 
+/** 80 bits. With 32, somebody could make keys until the mark of their own looked like a judge's. */
+const MARK_DIGITS = 20;
+
 /**
- * A short mark a judge and the organizer compare. With ballot keys it covers them and the passkey,
- * because swapping either one is an attack. Without them it is the passkey's first bytes.
+ * The mark judges and the organizer compare, in groups of four. With ballot keys it covers them and
+ * the passkey, because swapping either one is an attack. Without them it is the passkey's first bytes.
  */
 export function keyMark(of: string | { keyHex: string; keysHex?: string }): string {
   const { keyHex, keysHex } = typeof of === "string" ? { keyHex: of, keysHex: undefined } : of;
-  if (!keysHex) return keyHex.slice(2, 10);
-  return bytesToHex(Uint8Array.from(hash(Buffer.from(hexToBytes(keyHex + keysHex)) as never))).slice(0, 8);
+  const digits = keysHex ? bytesToHex(Uint8Array.from(hash(Buffer.from(hexToBytes(keyHex + keysHex)) as never))) : keyHex.slice(2);
+  return digits.slice(0, MARK_DIGITS).replace(/(.{4})(?=.)/g, "$1 ");
+}
+
+/** What a pasted mark, or a whole judge code, says about the judges of a lock. */
+export type MarkCheck = { kind: "unreadable" } | { kind: "nobody" } | { kind: "own" } | { kind: "judge"; seat: number };
+
+/**
+ * A judge's scores are safe as long as one other judge is a real person who doesn't help to read them. So a
+ * judge asks one they know for their mark, over a channel the sponsor doesn't control, and compares it here.
+ */
+export function checkMark(pasted: string, marks: string[], ownSeat: number): MarkCheck {
+  const code = parseJudgeCode(pasted);
+  const digits = code.ok ? keyMark({ keyHex: code.judge.keyHex, keysHex: code.judge.ballot?.keysHex }) : /(?<![0-9a-f])(?:[0-9a-f]{4}[ -]?){4}[0-9a-f]{4}(?![0-9a-f])/i.exec(pasted)?.[0];
+  if (!digits) return { kind: "unreadable" };
+  const plain = (mark: string) => mark.replace(/[^0-9a-f]/gi, "").toLowerCase();
+  const seat = marks.findIndex((m) => plain(m) === plain(digits));
+  return seat < 0 ? { kind: "nobody" } : seat === ownSeat ? { kind: "own" } : { kind: "judge", seat };
 }
 
 /** Which passkey the next code will use: `older`, unless there is none or a new one was asked for. */
