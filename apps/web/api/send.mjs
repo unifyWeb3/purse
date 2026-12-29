@@ -54539,7 +54539,18 @@ var testnet_default = {
     wasmHash: "f940a8c83240b6aa04661f9337de3f455fca09770ad0441c6896a3537bf84fe2",
     deployedAt: "2026-12-29T08:29:45.559Z",
     wasmUploadTxHash: "814ef49fb5490b72ca596f1bac900ce7e4915ecf126d808043762f2cba97a63c",
-    deployTxHash: "9301dda37e4df719583df7e898c37ab9a0203e3641a0cbcd3a639bc4227ba51c"
+    deployTxHash: "9301dda37e4df719583df7e898c37ab9a0203e3641a0cbcd3a639bc4227ba51c",
+    example: {
+      lockId: 6,
+      runId: 1709,
+      txs: {
+        lock: "50b96823885de2cae0196fa57b354a172a0049c5fd7c43032215db286ad66807",
+        sign0: "2674840f6532933b861fd4e8c0509c07889dd0f53c09d661c6e99d4ba78f540e",
+        sign2: "882818c5bcf7de61755d204653193c8dbe0a3c36d20e515b8ee3fde61b67180f",
+        open: "77dd61f69eaa7c03f53c8cfc1e93e7eb035a8aefd648a6689275ad7715ae3f48",
+        back: "81527c80f4f2986eb2029e43b42fcbf6485f445e1a01e07fceddfc97b4b963bf"
+      }
+    }
   }
 };
 
@@ -54623,6 +54634,18 @@ function feePayer() {
   payer.catch(() => payer = null);
   return payer;
 }
+function isDry(e) {
+  return /txInsufficientBalance|txInsufficientFee|insufficient|underfunded/i.test(e instanceof Error ? e.message : String(e));
+}
+async function renewingWhenDry(attempt, renew = () => payer = null) {
+  try {
+    return await attempt();
+  } catch (e) {
+    if (!isDry(e)) throw e;
+    renew();
+    return attempt();
+  }
+}
 var last = Promise.resolve();
 function submitOurselves({ func, auth }) {
   const send = async () => {
@@ -54633,13 +54656,14 @@ function submitOurselves({ func, auth }) {
     const call = Operation2.invokeHostFunction({ func: xdr_exports.HostFunction.fromXdr(func, "base64"), auth: auth.map((a) => xdr_exports.SorobanAuthorizationEntry.fromXdr(a, "base64")) });
     const tx = await server.prepareTransaction(new TransactionBuilder(account, { fee: INCLUSION_FEE_STROOPS, networkPassphrase: deployment2.networkPassphrase }).addOperation(call).setTimeout(45).build());
     tx.sign(key);
-    const { status, hash: hash2 } = await server.sendTransaction(tx);
-    if (status !== "PENDING") throw new Error(`the network answered ${status}`);
+    const { status, hash: hash2, errorResult } = await server.sendTransaction(tx);
+    if (status !== "PENDING") throw new Error(`the network answered ${status}${errorResult ? ` ${errorResult.result.type}` : ""}`);
     const done = await server.pollTransaction(hash2, { attempts: 30 });
     if (done.status !== "SUCCESS") throw new Error(`transaction ${hash2} ended as ${done.status}`);
     return hash2;
   };
-  const turn = last.then(send, send);
+  const again = () => renewingWhenDry(send);
+  const turn = last.then(again, again);
   last = turn.catch(() => void 0);
   return turn;
 }
@@ -54801,7 +54825,7 @@ async function handleSend(request2, env, deps = {}) {
       signal: AbortSignal.timeout(RELAYER_LIMIT_MS)
     });
     if (upstream.status >= 400) log(request2, `relayer status ${upstream.status}, id ${upstreamId(upstream)}`);
-    if (upstream.status >= 500) throw new Error(`relayer status ${upstream.status}`);
+    if (upstream.status >= 500 || upstream.status === 429 || upstream.status === 408) throw new Error(`relayer status ${upstream.status}`);
     return new Response(await upstream.text(), {
       status: upstream.status,
       headers: { "content-type": upstream.headers.get("content-type") ?? "application/json", "cache-control": "no-store" }

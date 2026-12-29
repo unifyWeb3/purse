@@ -203,7 +203,7 @@ export function recordedTxs(file: Record<string, unknown> = deployment): { title
   const clasp = file.clasp as { deployTxHash: string; wasmUploadTxHash: string; example?: { lockId: number; txs: Record<string, string> } } | undefined;
   if (clasp) contracts.push({ what: "Lock contract deployed", hash: clasp.deployTxHash }, { what: "Lock contract code uploaded", hash: clasp.wasmUploadTxHash });
   const locked = clasp?.example
-    ? [{ title: `Lock ${clasp.example.lockId}`, runId: null, txs: Object.entries(clasp.example.txs).map(([name, hash]) => ({ what: LOCK_NAMES[name] ?? "A judge signed", hash })) }]
+    ? [{ title: `Lock ${clasp.example.lockId}`, runId: null, txs: Object.entries(clasp.example.txs).map(([name, hash]) => ({ what: LOCK_NAMES[name] ?? "Signed by a judge", hash })) }]
     : [];
   const example = file.rateExample as { tx: string } | undefined;
   const rate = example ? [{ title: "The rate page's example", runId: null, txs: [{ what: "An ordinary payment at an old rate, on purpose", hash: example.tx }] }] : [];
