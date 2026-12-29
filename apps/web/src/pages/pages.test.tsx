@@ -248,12 +248,12 @@ describe("the proof page", () => {
 
   it("links every transaction in deployments/testnet.json, and no other", () => {
     const linked = [...html.matchAll(/\/tx\/([0-9a-f]{64})/g)].map((m) => m[1]);
-    const listed = JSON.stringify(deployment).replace(/"wasmHash":"[0-9a-f]{64}"/g, "").match(/"[0-9a-f]{64}"/g)!.map((h) => h.slice(1, -1));
+    const listed = JSON.stringify(deployment).replace(/"(?:wasmHash|secretHex)":"[0-9a-f]{64}"/g, "").match(/"[0-9a-f]{64}"/g)!.map((h) => h.slice(1, -1));
     expect(new Set(linked)).toEqual(new Set(listed));
   });
 
   it("claims nothing before something was tried", () => {
-    expect(html.match(/Not tried yet\./g)).toHaveLength(5);
+    expect(html.match(/Not tried yet\./g)).toHaveLength(7);
     expect(html).not.toMatch(/Stopped|were stopped/);
   });
 });

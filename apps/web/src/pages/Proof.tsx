@@ -4,7 +4,7 @@ import { ShutPurse } from "../components/Purse";
 import { Chip, ContractLink, Notice, TxLink, useTitle } from "../components/ui";
 import { deployedContractId, deployment, refusalRunId } from "../deployment";
 import { absoluteAppUrl } from "../lib/claimLinks";
-import { cheats, proofRun, recordedTxs, type Cheat, type Verdict } from "../lib/cheats";
+import { cheats, exhibitLock, proofRun, recordedTxs, type Cheat, type Verdict } from "../lib/cheats";
 import { receiptPath } from "../lib/explorer";
 
 type State = { step: "idle" | "running" | "failed" } | { step: "done"; verdict: Verdict };
@@ -16,7 +16,7 @@ const KINDS = {
 } as const;
 
 export default function ProofPage() {
-  useTitle("Five ways to cheat Purse");
+  useTitle("Seven ways to cheat Purse");
   const [list] = useState(() => cheats());
   const [states, setStates] = useState<Record<string, State>>({});
   const running = list.some((c) => states[c.id]?.step === "running");
@@ -36,10 +36,10 @@ export default function ProofPage() {
     <div className="stack-xl">
       <section className="receive-hero">
         <div className="stack">
-          <h1 className="big">Five ways to cheat Purse</h1>
+          <h1 className="big">Seven ways to cheat Purse</h1>
           <p className="lead">Try each one. Its honest version runs beside it, so a refusal means something.</p>
           <div className="row">
-            <button type="button" className="btn primary" disabled={running} onClick={() => list.forEach((c) => void run(c))}>{running ? "Trying…" : "Try all five"}</button>
+            <button type="button" className="btn primary" disabled={running} onClick={() => list.forEach((c) => void run(c))}>{running ? "Trying…" : "Try all seven"}</button>
             <p role="status">{done.length === list.length ? `${done.filter((v) => v.cheat.stopped).length} of ${list.length} were stopped.` : ""}</p>
           </div>
           <p className="muted small">No wallet needed. Nothing here is signed or sent.</p>
@@ -139,6 +139,7 @@ function Try({ number, cheat, state, onRun }: { number: number; cheat: Cheat; st
             {cheat.id === "stale-price" && refusal !== null && drill ? <><Link to={receiptPath(refusal)}>Receipt {refusal.toString()}</Link>, <TxLink hash={drill.armTxHash} label="limit lowered ↗" />, <TxLink hash={drill.payTxHash} label="payment refused ↗" />, <TxLink hash={drill.restoreTxHash} label="limit put back ↗" /></> : null}
             {cheat.id === "edited-receipt" ? <Link to={receiptPath(deployment.demoRunId!)}>Receipt {deployment.demoRunId}</Link> : null}
             {cheat.id === "pay-twice" || cheat.id === "redirect-claim" ? <><Link to={receiptPath(proofRun.runId)}>Run {proofRun.runId}</Link>, made for this page. We threw its keys away, so it stays as it is.</> : null}
+            {cheat.id === "eleven-points" || cheat.id === "another-seat" ? <><Link to={`/lock/${exhibitLock.lockId}`}>Lock {exhibitLock.lockId}</Link>, made for this page. This judge's secret is public on purpose, so nobody's real scores are touched.</> : null}
             {cheat.id === "exchange-address" ? <Link to={`/address#${deployment.sampleWinners!.exchangeBlocked}`}>Check that address yourself</Link> : null}
           </p>
         </div>

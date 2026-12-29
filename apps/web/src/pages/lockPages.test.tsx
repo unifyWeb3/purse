@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import type { NewEntry } from "@purse/client";
-import type { Lock } from "@purse/client/clasp";
+import type { Ballot, Lock } from "@purse/client/clasp";
 import { StrKey } from "@stellar/stellar-sdk";
 import { WriteWinners } from "../components/WriteWinners";
 import { clasp } from "../hooks/useLock";
@@ -14,6 +14,7 @@ import { Action } from "./Lock";
 import LockIntroPage from "./LockIntro";
 import LockNewPage from "./LockNew";
 import ProofPage from "./Proof";
+import SealedLock from "./SealedLock";
 
 const text = (node: ReactNode) =>
   renderToStaticMarkup(<MemoryRouter>{node}</MemoryRouter>)
@@ -133,13 +134,50 @@ describe("a paid lock", () => {
 });
 
 describe("what nobody can do with a lock", () => {
-  it("has six entries in three columns, two of them on agents and on who sees the winners", () => {
+  it("has six entries in three columns, and says what a lock can't prove", () => {
     const html = renderToStaticMarkup(<MemoryRouter><LockIntroPage /></MemoryRouter>);
     const out = text(<LockIntroPage />);
     expect(html).toContain('class="columns three gap-top"');
     expect(count(html, /<dt>/g)).toBe(6);
-    for (const s of ["An AI agent can press Pay", "holds only a hash of the list", "after #", "Anyone with the judges' link can read them", "pressing Pay publishes the list"]) expect(out).toContain(s);
+    for (const s of ["It would take all the other judges together", "an AI agent too", "A judge who never scores doesn't count", "The other two judges are ours", "What it can't prove", "No outside audit yet"]) expect(out).toContain(s);
     expect(out).not.toMatch(/—/);
+  });
+});
+
+const secret: Ballot = { entries: ["Solar Ledger", "Market Day"].map((label, i) => ({ label, destination: { kind: "wallet", address: StrKey.encodeEd25519PublicKey(Buffer.alloc(32, i + 1)) } })), prizes: [30_000n, 20_000n], top: 10, keysHex: ["1", "2", "3"].map((k) => k.repeat(1024)), cast: [true, true, false], covered: [false, false, false] };
+const inSecret = (cast: string, over: Partial<Lock> = {}, covered = "...") => {
+  const flags = (s: string) => [...s].map((c) => c === "x");
+  const of = { ...lock, judges: ["Ife", "Bayo", "Ngozi"].map((name, i) => ({ name, keyHex: `04${String(i + 1).repeat(128)}` })), decideBy: Math.floor(Date.now() / 1000) + 3_600, ...over };
+  return renderToStaticMarkup(<MemoryRouter><SealedLock lock={of} ballot={{ ...secret, cast: flags(cast), covered: flags(covered) }} reload={() => {}} /></MemoryRouter>);
+};
+const plain = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
+const past = { decideBy: Math.floor(Date.now() / 1000) - 60 };
+
+describe("a judging in secret, on its page", () => {
+  it("says who is still to score, and nothing about any score", () => {
+    const out = plain(inSecret("xx."));
+    for (const s of ["2 of 3 sheets are in", "Waiting for Ngozi", "First: $300.00. Second: $200.00", "Equal totals share"]) expect(out).toContain(s);
+    expect(out).not.toMatch(/Total|Count and pay/);
+  });
+  it("offers one button when every sheet is in", () => {
+    const html = inSecret("xxx");
+    expect(count(html, /class="btn primary"/g)).toBe(1);
+    expect(plain(html)).toMatch(/There is nothing to choose.*Count and pay/);
+  });
+  it("tells the others what to do when a judge never scored", () => {
+    const out = plain(inSecret("xx.", past));
+    expect(out).toContain("Ngozi never scored");
+    expect(out).toContain("Still needed: Ife and Bayo");
+    expect(plain(inSecret("xx.", past, "xx."))).toMatch(/Count and pay.*Ngozi never scored and doesn't count/);
+  });
+  it("sends the money back when too few scored", () => {
+    const out = plain(inSecret("x..", past));
+    expect(out).toContain("Fewer than 2 judges scored");
+    expect(out).toContain("Send it back to the sponsor");
+  });
+  it("never claims more than it proves", () => {
+    const out = plain(inSecret("xx."));
+    for (const s of ["can't prove the judging was wise", "The judge who scores last could work out", "No outside audit"]) expect(out).toContain(s);
   });
 });
 

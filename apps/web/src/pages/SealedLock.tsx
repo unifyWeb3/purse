@@ -95,7 +95,7 @@ export default function SealedLock({ lock, ballot, reload }: { lock: Lock; ballo
         <div className="stack">
           <p className="muted">{lock.name}</p>
           <h1 className="big">
-            {phase === "paid" ? `${usd} paid to the highest totals` : phase === "returned" ? "Nobody was paid, so it went back" : phase === "ready" ? "Every score is in, and nobody can read one" : `${usd} waits for a judging in secret`}
+            {phase === "paid" ? `${usd} paid to the highest totals` : phase === "returned" ? "Nobody was paid, so it went back" : phase === "ready" ? "Every score is in, and nobody can read one" : `${usd} waits for the judges' secret scores`}
           </h1>
           <p className="lead">
             {phase === "paid"

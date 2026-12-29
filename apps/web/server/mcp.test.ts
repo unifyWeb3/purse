@@ -1,7 +1,7 @@
 import { Keypair } from "@stellar/stellar-sdk";
 import { describe, expect, it, vi } from "vitest";
 import type { NewEntry, RateQuote, Run } from "@purse/client";
-import { ClaspClient, type Lock } from "@purse/client/clasp";
+import { ClaspClient, type Ballot, type Lock } from "@purse/client/clasp";
 import recorded from "../src/lib/fixtures/run1001.json";
 import { deployment } from "../src/deployment";
 import { lockPath } from "../src/lib/lockList";
@@ -28,6 +28,8 @@ const lock7: Lock = {
 };
 const lockWorld = (lock: Lock = lock7) => ({
   getLock: vi.fn(async (id: bigint) => (id === lock.id ? lock : null)),
+  getBallot: vi.fn(async (): Promise<Ballot | null> => null),
+  totals: vi.fn(async () => [15, 27, 15]),
   listHash: (id: bigint, w: NewEntry[]) => clasp.listHash(id, w),
   ready: vi.fn(async (id: bigint, w: NewEntry[]) => { const listHex = clasp.listHash(id, w); return { listHex, signed: lock.votes.filter((v) => v.listHex === listHex).length, needed: lock.needed, agreed: lock.agreedHex === listHex, cents: 10_000n, stroops: 9_000_000_000n, held: lock.held, freeAfter: 0 }; }),
   openLock: vi.fn(async (_body: string) => new Response(JSON.stringify({ paid: true, runId: "1709", txHash: "ab".repeat(32) }))),
@@ -279,5 +281,40 @@ describe("an agent that pays locked prizes", () => {
     expect(await lost(async () => new Response("<html>", { status: 504 }))).toMatch(/may still go through/);
     expect(await lost(async () => new Response(JSON.stringify({ paid: false, runId: "1710" })))).toMatch(/didn't trust the price.*\/r\/1710/);
     expect(await lost(async () => new Response(JSON.stringify({ error: "rate_limited" }), { status: 429 }))).toMatch(/Nothing was sent/);
+  });
+});
+
+describe("an agent and a judging in secret", () => {
+  const ballot = (cast: boolean[]): Ballot => ({ entries: ["Solar Ledger", "Market Day", "Clinic Queue"].map((label) => ({ label, destination: { kind: "wallet", address: G } })), prizes: [6_000n, 4_000n], top: 10, keysHex: ["1", "2", "3"].map((k) => k.repeat(384)), cast, covered: [false, false, false] });
+  const soon = Math.floor(Date.now() / 1000) + 86_400;
+  const sealed = (cast: boolean[], over: Partial<Lock> = {}) => world({ ...lockWorld({ ...lock7, votes: [], agreedHex: null, agreedAt: null, decideBy: soon, ...over }), getBallot: async () => ballot(cast) });
+
+  it("sees who has scored, never what", async () => {
+    const r = await call("check_lock", { link: "7" }, sealed([true, false, true]));
+    expect(r.structuredContent).toMatchObject({ decidedBy: "scores in secret", status: "scoring", canPayNow: false, result: null, judges: [{ name: "Ife", scored: true }, { name: "Bayo", scored: false }, { name: "Ngozi", scored: true }] });
+    expect(r.content[0].text).toMatch(/2 of 3 judges have scored\. Still to score: Bayo/);
+    expect(JSON.stringify(r)).not.toMatch(/keysHex|"total"/);
+  });
+  it("starts the count when every sheet is in, with nothing to choose", async () => {
+    const w = sealed([true, true, true]);
+    expect((await call("check_lock", { link: "7" }, w)).structuredContent).toMatchObject({ status: "ready", canPayNow: true });
+    // A list in the link changes nothing: the winners come from the scores.
+    const r = await call("pay_lock", { link: `${SITE}${lockPath(7n, winners)}` }, w);
+    expect(r).toMatchObject({ isError: false, structuredContent: { paid: true, sentNow: true, run: "1709" } });
+    expect(JSON.parse(vi.mocked(w.openLock).mock.calls[0][0])).toEqual({ action: "count", id: "7" });
+  });
+  it("sends nothing while a judge can still score, or when it is too late", async () => {
+    const early = sealed([true, true, false]);
+    expect((await call("pay_lock", { link: "7" }, early)).content[0].text).toMatch(/Nothing was sent\. 2 of 3 judges have scored/);
+    const away = sealed([true, true, false], { decideBy: soon - 90_000 });
+    expect((await call("pay_lock", { link: "7" }, away)).content[0].text).toMatch(/Ngozi never scored.*Still needed: Ife, Bayo/);
+    const few = sealed([true, false, false], { decideBy: soon - 90_000 });
+    expect((await call("pay_lock", { link: "7" }, few)).content[0].text).toMatch(/only go back to the sponsor/);
+    for (const w of [early, away, few]) expect(w.openLock).not.toHaveBeenCalled();
+  });
+  it("gives the totals once it was paid", async () => {
+    const run = { ...run1001, entries: run1001.entries.map((e, i) => ({ ...e, label: ["Market Day", "Solar Ledger", "Clinic Queue", "x"][i], usdCents: [6_000n, 2_000n, 2_000n, 0n][i] ?? 0n })) } as Run;
+    const w = { ...sealed([true, true, true], { state: { kind: "paid", runId: 1709n } }), getRun: async () => run };
+    expect((await call("check_lock", { link: "7" }, w)).structuredContent).toMatchObject({ status: "paid", result: [{ place: 1, entry: "Market Day", total: 27, usd: "$60.00" }, { place: 2, entry: "Solar Ledger", total: 15 }, { place: 2, entry: "Clinic Queue", total: 15 }] });
   });
 });
