@@ -1,5 +1,12 @@
 import { ballotKeys, newBallotSecret, type BallotKeys } from "@purse/client/ballot";
 
+/** A sealed sheet as this device keeps it, with the scores only it knows. */
+export interface KeptSheet {
+  lockId: string;
+  sheetHex: string;
+  scores: number[];
+}
+
 /**
  * The secrets this device seals scores with, one for each judge code it made. A secret never leaves
  * the device, seals one sheet, and can't be replaced: without it nobody can score from this seat.
@@ -10,7 +17,7 @@ export interface BallotSecret {
   keysHex: string;
   passkeyHex: string;
   /** The sheet that was sealed with it. Sealing other scores with the same secret would give the difference away, so this one is sent again. */
-  sheet?: { lockId: string; sheetHex: string; scores: number[] };
+  sheet?: KeptSheet;
   /** The judges this device has taken out of its sheet. Taking out others as well would open a sheet: see SECURITY.md. */
   tookOut?: number[];
 }
@@ -41,9 +48,17 @@ export function makeBallotKeys(passkeyHex: string): BallotKeys {
 
 export const secretFor = (keysHex: string): BallotSecret | null => ballotSecrets().find((s) => s.keysHex === keysHex) ?? null;
 
-/** Kept before it is sent, so that whatever happens to the answer, the same sheet goes out again. */
-export function keepSheet(keysHex: string, sheet: NonNullable<BallotSecret["sheet"]>): void {
+/**
+ * Kept before it is sent, so that whatever happens to the answer, the same sheet goes out again. The
+ * first one wins, also when another tab was quicker: what comes back is the sheet to send.
+ */
+export function keepSheet(keysHex: string, sheet: KeptSheet): KeptSheet {
+  const first = secretFor(keysHex)?.sheet;
+  if (first) return first;
   keep(ballotSecrets().map((s) => (s.keysHex === keysHex ? { ...s, sheet } : s)));
+  const written = secretFor(keysHex)?.sheet;
+  if (!written) throw new Error("this browser doesn't keep data");
+  return written;
 }
 
 /**

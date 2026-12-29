@@ -20,6 +20,7 @@ const SAY: Record<string, string> = {
   contract_refused: "The contract refused it. Nothing was sent.",
   not_locked: "This lock isn't waiting any more. Reload the page.",
   already_scored: "This judge has already scored.",
+  already_covered: "This judge has already finished. Reload the page.",
   already_signed: "That judge has already signed.",
   still_locked: "The money is still locked for the judges.",
   nothing_left: "There is nothing left in this lock.",

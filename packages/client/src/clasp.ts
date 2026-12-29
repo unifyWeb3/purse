@@ -299,6 +299,14 @@ export class ClaspClient {
     return { txHash };
   }
 
+  /** When the network's latest ledger closed, in seconds. The contract goes by this clock, and a phone's own can be wrong. */
+  async ledgerTime(): Promise<number> {
+    const answer = await retryRead(() => fetch(deploymentJson.rpcUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getLatestLedger" }), cache: "no-store" }).then((r) => r.json() as Promise<{ result?: { closeTime?: string } }>));
+    const at = Number(answer.result?.closeTime);
+    if (!Number.isSafeInteger(at) || at <= 0) throw new Error("the network didn't say what time it is");
+    return at;
+  }
+
   private payer(): string {
     if (!this.options.publicKey) throw new Error("ClaspClient: publicKey is needed to send this");
     return this.options.publicKey;

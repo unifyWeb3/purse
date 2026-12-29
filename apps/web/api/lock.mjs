@@ -58916,6 +58916,13 @@ var ClaspClient = class {
     const { txHash } = await this.submit(p.from, { fn: "add", pays: p.stroops }, (gen) => gen.add({ from: p.from, id: p.id, stroops: p.stroops }));
     return { txHash };
   }
+  /** When the network's latest ledger closed, in seconds. The contract goes by this clock, and a phone's own can be wrong. */
+  async ledgerTime() {
+    const answer = await retryRead(() => fetch(testnet_default.rpcUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getLatestLedger" }), cache: "no-store" }).then((r) => r.json()));
+    const at = Number(answer.result?.closeTime);
+    if (!Number.isSafeInteger(at) || at <= 0) throw new Error("the network didn't say what time it is");
+    return at;
+  }
   payer() {
     if (!this.options.publicKey) throw new Error("ClaspClient: publicKey is needed to send this");
     return this.options.publicKey;
@@ -60513,7 +60520,7 @@ async function handleLock(request2, deps) {
         if (!sheet || !assertion) return json(400, { error: "bad_request" });
         return json(200, await ops.cast({ id, judge, sheet, assertion }));
       }
-      if (ballot.covered[judge]) return json(409, { error: "already_scored" });
+      if (ballot.covered[judge]) return json(409, { error: "already_covered" });
       const cover = bytesOf(body.cover, 224 * ballot.entries.length, 224 * ballot.entries.length);
       return cover ? json(200, await ops.cover(id, judge, cover)) : json(400, { error: "bad_request" });
     }

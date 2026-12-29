@@ -20,6 +20,23 @@ afterEach(() => {
 });
 const PASSKEY = `04${"ab".repeat(64)}`;
 
+describe("a sealed sheet", () => {
+  const sheet = (scores: number[]) => ({ lockId: "7", sheetHex: scores.join(""), scores });
+  it("is the first one, also when a second tab sealed something else", () => {
+    const { keysHex } = makeBallotKeys(PASSKEY);
+    expect(keepSheet(keysHex, sheet([9, 4])).scores).toEqual([9, 4]);
+    expect(keepSheet(keysHex, sheet([1, 1])).scores).toEqual([9, 4]);
+    expect(secretFor(keysHex)?.sheet?.scores).toEqual([9, 4]);
+  });
+  it("isn't handed out when the browser can't keep it", () => {
+    const { keysHex } = makeBallotKeys(PASSKEY);
+    full = true;
+    expect(() => keepSheet(keysHex, sheet([9, 4]))).toThrow();
+    full = false;
+    expect(() => keepSheet("00", sheet([9, 4]))).toThrow();
+  });
+});
+
 describe("taking missing judges out of a sheet", () => {
   it("is allowed for one set of judges, and for the same ones again after a reload", () => {
     const { keysHex } = makeBallotKeys(PASSKEY);

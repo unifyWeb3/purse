@@ -25,7 +25,7 @@ import { buildPrefillLink } from "../src/lib/prefill";
 import { checkDestination } from "../src/lib/readiness";
 import { describeRefusal } from "../src/lib/refusal";
 import { verifyReceipt } from "../src/lib/verifyReceipt";
-import { missingJudges, ranking, sealedPhase, silentJudges } from "../src/lib/sealedView";
+import { missingJudges, ranking, sealedPhase, silentJudges, weekIsOver } from "../src/lib/sealedView";
 import { hasIssues, MAX_WINNERS, winnerErrors, winnerWarnings } from "../src/lib/winnerList";
 import { clientIp, type RateLimiter } from "./rateLimit";
 
@@ -146,8 +146,8 @@ const namesOf = (lock: Lock, seats: number[]) => seats.map((i) => lock.judges[i]
 function sealedWait(lock: Lock, ballot: Ballot, phase: string): string {
   const missing = missingJudges(ballot);
   if (phase === "scoring") return `${ballot.cast.length - missing.length} of ${ballot.cast.length} judges have scored. Still to score: ${namesOf(lock, missing)}, until ${iso(lock.decideBy)}.`;
-  if (phase === "covering") return `The time is up, and ${namesOf(lock, missing)} never scored. The others can finish without them: each has to open the lock's page once on their own device. Still needed: ${namesOf(lock, silentJudges(ballot))}. If one of them never does, nobody can be paid and the money goes back to the sponsor after ${iso(sealedFreeAfter(lock, ballot))}.`;
-  return "The judging didn't finish in time, so the money can only go back to the sponsor.";
+  if (phase === "covering") return `The time is up, and ${namesOf(lock, missing)} never scored. The others can finish without them: each has to open the lock's page once on their own device. Still needed: ${namesOf(lock, silentJudges(ballot))}. If one of them never does, nobody can be paid. The money can be sent back to the sponsor after ${iso(sealedFreeAfter(lock, ballot))}.`;
+  return `Fewer than ${lock.needed} judges scored in time, so the money can only go back to the sponsor.`;
 }
 
 /** A judging in secret: who has scored, and each entry's total once it was paid. A judge's scores stay sealed, so none are here. */
@@ -177,7 +177,7 @@ async function sealedStatus(lock: Lock, ballot: Ballot, world: McpWorld): Promis
   const text =
     phase === "paid" ? `Lock ${lock.id} was paid: ${usd} to the highest totals. The totals are public, and how each judge scored is not. ${receipt}`
     : phase === "returned" ? `Lock ${lock.id} went back to its sponsor. Nobody was paid.`
-    : phase === "ready" ? `${usd} is locked, and every score that counts is in. Anyone can start the count now, with pay_lock. There is nothing to choose.`
+    : phase === "ready" ? `${usd} is locked, and every score that counts is in. Anyone can start the count now, with pay_lock. There is nothing to choose.${weekIsOver(lock, ballot, Date.now() / 1000) ? " The winners' week is over, so the money can also be sent back to the sponsor now." : ""}`
     : `${usd} is locked. ${sealedWait(lock, ballot, phase)}`;
   return { text, data };
 }

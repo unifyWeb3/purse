@@ -5,7 +5,7 @@
 # Purse
 
 [![MIT](https://img.shields.io/badge/license-MIT-black)](LICENSE)
-![tests](https://img.shields.io/badge/tests-812%20passing-1a6f38)
+![tests](https://img.shields.io/badge/tests-815%20passing-1a6f38)
 [![CI](https://github.com/unifyWeb3/purse/actions/workflows/ci.yml/badge.svg)](https://github.com/unifyWeb3/purse/actions/workflows/ci.yml)
 ![network](https://img.shields.io/badge/network-Stellar%20testnet-e8b93c)
 [![live](https://img.shields.io/badge/live-purse--lime.vercel.app-10231d)](https://purse-lime.vercel.app)
@@ -150,8 +150,8 @@ be asked about any XLM payment on Stellar: explorers show what was sent; we foun
   judges, and one who made up all those others would be exactly that. So before sealing, a judge can check another judge's mark. One real judge who scores too is enough.
 - **A sealed score can't be 11.** It comes with a proof that it is one of 0 to 10, which the contract checks without learning which. Try the best forgery we know on
   [the proof page](https://purse-lime.vercel.app/proof).
-- **A judge who stays away doesn't stop it.** After the deadline the other judges' devices take a missing judge out of the sum, and the count goes on.
-  Every judge who scored has to open the page once for that. One who won't can hold the payment up until the money goes back after a week. We had a rule that left such a
+- **A judge who stays away doesn't stop it, if enough others scored.** After the deadline their devices take the missing judge out of the sum, and the count goes on.
+  Each of them has to open the page once for that. One who won't can hold the payment up until the money goes back after a week. We had a rule that left such a
   judge out, and removed it: it could have [opened their scores](SECURITY.md#what-we-removed).
 - **Nobody decides whether to pay.** Anyone can start the count, and there is nothing to choose. It waits only while a price can't be trusted, or
   while XLM has fallen so far that the lock holds too little, and then anyone can add some. The sponsor waits a week longer before taking
@@ -262,7 +262,8 @@ Who can do what, and what happens when a price source or this site fails, is in 
 - **Totals say something.** Whoever scores last can work out what the others gave together. If only two sheets count, those two judges know each
   other's scores. A total of 0 or full marks shows everyone's.
 - **In the demo two of the three judges are ours,** so there we could work out the visitor's scores.
-- **A judge scores from the browser their code was made in.** Lose it, and the others finish without them.
+- **A judge scores from the browser their code was made in.** Lose it before scoring, and the others can go on without them, if enough scored and each of them
+  finishes. It is needed until the winners are paid.
 - **A lock pays G and M addresses, not claim links,** and the whole promise or nothing. It starts with 20% more XLM than it needs (10% in the demo). If XLM falls
   further than that and nobody adds any, the sponsor gets the money back a week after the deadline.
 - **Testnet only, with no outside audit,** so it can't pay a real prize yet. Our admin key can change the oracle limits,

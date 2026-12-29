@@ -266,7 +266,7 @@ export async function handleLock(request: Request, deps: { env: { DEMO_ORGANIZER
         if (!sheet || !assertion) return json(400, { error: "bad_request" });
         return json(200, await ops.cast({ id, judge, sheet, assertion }));
       }
-      if (ballot.covered[judge]) return json(409, { error: "already_scored" });
+      if (ballot.covered[judge]) return json(409, { error: "already_covered" });
       const cover = bytesOf(body.cover, 224 * ballot.entries.length, 224 * ballot.entries.length);
       return cover ? json(200, await ops.cover(id, judge, cover)) : json(400, { error: "bad_request" });
     }

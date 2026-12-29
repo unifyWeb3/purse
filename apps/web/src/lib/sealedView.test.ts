@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Ballot, Lock } from "@purse/client/clasp";
 import type { Run } from "@purse/client";
-import { missingJudges, ranking, sealedPhase, sealOf, silentJudges } from "./sealedView";
+import { missingJudges, ranking, sealedPhase, sealOf, silentJudges, weekIsOver } from "./sealedView";
 
 const DAY = 86_400;
 const lock = (over: Partial<Lock> = {}): Lock => ({ id: 101n, sponsor: "G", name: "Finals", promisedCents: 10_000n, held: 1n, judges: [], needed: 2, lockedAt: 0, decideBy: 10 * DAY, votes: [], agreedHex: null, agreedAt: null, state: { kind: "locked" }, ...over });
@@ -20,7 +20,9 @@ describe("where a judging in secret stands", () => {
   it("gives up when too few scored, or a week after the deadline", () => {
     expect(sealedPhase(lock(), ballot("x.."), 10 * DAY + 1)).toBe("failed");
     expect(sealedPhase(lock(), ballot("xxx"), 17 * DAY)).toBe("ready");
-    expect(sealedPhase(lock(), ballot("xxx"), 17 * DAY + 1)).toBe("failed");
+    // The contract still pays after the week, until somebody sends the money back.
+    expect(sealedPhase(lock(), ballot("xxx"), 17 * DAY + 1)).toBe("ready");
+    expect([17 * DAY, 17 * DAY + 1].map((now) => weekIsOver(lock(), ballot("xxx"), now))).toEqual([false, true]);
   });
   it("is over when the contract says so", () => {
     expect(sealedPhase(lock({ state: { kind: "paid", runId: 7n } }), ballot("xxx"), DAY)).toBe("paid");

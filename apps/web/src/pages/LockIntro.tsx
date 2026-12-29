@@ -83,7 +83,7 @@ export default function LockIntroPage() {
           <div><dt>Read a judge's scores alone</dt><dd>It would take all the others who scored, together. Each judge can check that another one is real before sealing.</dd></div>
           <div><dt>Choose the winners afterwards</dt><dd>Entries, addresses and prizes are fixed before the judging. The contract pays the highest totals.</dd></div>
           <div><dt>Decide whether to pay</dt><dd>Anyone can start the count, an AI agent too. It waits only while a price can't be trusted or the lock holds too little XLM.</dd></div>
-          <div><dt>Block it by staying away</dt><dd>The others finish without a judge who never scores. But one who scores and then doesn't help to finish can hold it up, until the money goes back.</dd></div>
+          <div><dt>Block it by staying away</dt><dd>The others can finish without a judge who never scores, if enough of them did. One who scored has to help with that, and can hold it up until the money goes back.</dd></div>
           <div><dt>Take the money early</dt><dd>The sponsor gets it back only if the judging fails, and only after the deadline.</dd></div>
           <div><dt>Promise what isn't there</dt><dd>The contract won't lock less XLM than the promised dollars are worth at that moment.</dd></div>
         </dl>

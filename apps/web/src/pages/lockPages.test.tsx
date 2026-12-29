@@ -138,7 +138,7 @@ describe("what nobody can do with a lock", () => {
     const html = renderToStaticMarkup(<MemoryRouter><LockIntroPage /></MemoryRouter>);
     const out = text(<LockIntroPage />);
     expect(count(html, /<dt>/g)).toBe(6);
-    for (const s of ["It would take all the others who scored, together", "an AI agent too", "The others finish without a judge who never scores. But one who scores and then doesn't help to finish can hold it up", "Each judge can check that another one is real", "could hold a payment up", "The other two judges are ours", "What it can't prove", "No outside audit yet"]) expect(out).toContain(s);
+    for (const s of ["It would take all the others who scored, together", "an AI agent too", "The others can finish without a judge who never scores, if enough of them did", "Each judge can check that another one is real", "could hold a payment up", "The other two judges are ours", "What it can't prove", "No outside audit yet"]) expect(out).toContain(s);
     expect(out).not.toMatch(/—/);
   });
 });
@@ -184,7 +184,7 @@ describe("a judging in secret, on its page", () => {
   });
   it("says what happens when one who scored doesn't finish, and leaves nobody out", () => {
     const html = plain(inSecret("xx.", { needed: 1, decideBy: Math.floor(Date.now() / 1000) - 3 * 86_400 }, "x.."));
-    expect(html).toMatch(/Still needed: Bayo\. If .* the money goes back to the sponsor/);
+    expect(html).toMatch(/Still needed: Bayo\. If .* the money can be sent back to the sponsor/);
     expect(html).not.toMatch(/without Bayo|leave out/);
   });
   it("asks a judge before their scores rely on people nobody has checked", () => {
@@ -201,12 +201,21 @@ describe("a judging in secret, on its page", () => {
     const bayo = keyMark({ keyHex: `04${"2".repeat(128)}`, keysHex: "2".repeat(1024) });
     try {
       expect(page([], 600)).toMatch(/only Bayo stands between the sponsor and your scores.*Go on without Ngozi/);
+      // Not before the network's own clock says that every sheet is on record, which this drawing never asked.
+      expect(page([], 600)).toMatch(/about two minutes after the deadline/);
+      expect(page([bayo], 600)).toMatch(/about two minutes after the deadline/);
       expect(page([bayo], 600)).not.toContain("stands between");
-      // In the first two minutes somebody's last-second sheet may not be on record yet.
-      expect(page([bayo], 60)).toContain("Your device does it in two minutes");
     } finally {
       delete g.localStorage;
     }
+  });
+  it("says after the winners' week that both ways are open, because in the contract they are", () => {
+    const old = { decideBy: Math.floor(Date.now() / 1000) - 8 * 86_400 };
+    for (const html of [inSecret("xxx", old), inSecret("xx.", old, "xx.")]) {
+      expect(plain(html)).toMatch(/Count and pay.*The winners' week is over.*Send it back to the sponsor/);
+      expect(count(html, /class="btn primary"/g)).toBe(1);
+    }
+    expect(plain(inSecret("xx.", old))).toMatch(/Still needed: Ife and Bayo.*Send it back to the sponsor/);
   });
   it("sends the money back when too few scored", () => {
     const out = plain(inSecret("x..", past));

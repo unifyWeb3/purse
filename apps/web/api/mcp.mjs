@@ -58931,6 +58931,13 @@ var ClaspClient = class {
     const { txHash } = await this.submit(p.from, { fn: "add", pays: p.stroops }, (gen) => gen.add({ from: p.from, id: p.id, stroops: p.stroops }));
     return { txHash };
   }
+  /** When the network's latest ledger closed, in seconds. The contract goes by this clock, and a phone's own can be wrong. */
+  async ledgerTime() {
+    const answer = await retryRead(() => fetch(testnet_default.rpcUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getLatestLedger" }), cache: "no-store" }).then((r) => r.json()));
+    const at = Number(answer.result?.closeTime);
+    if (!Number.isSafeInteger(at) || at <= 0) throw new Error("the network didn't say what time it is");
+    return at;
+  }
   payer() {
     if (!this.options.publicKey) throw new Error("ClaspClient: publicKey is needed to send this");
     return this.options.publicKey;
@@ -60880,7 +60887,7 @@ async function handleLock(request2, deps) {
         if (!sheet || !assertion) return json(400, { error: "bad_request" });
         return json(200, await ops.cast({ id, judge, sheet, assertion }));
       }
-      if (ballot.covered[judge]) return json(409, { error: "already_scored" });
+      if (ballot.covered[judge]) return json(409, { error: "already_covered" });
       const cover = bytesOf(body.cover, 224 * ballot.entries.length, 224 * ballot.entries.length);
       return cover ? json(200, await ops.cover(id, judge, cover)) : json(400, { error: "bad_request" });
     }
@@ -61191,12 +61198,12 @@ function verifyReceipt(run, usual, storedBytes) {
 function sealedPhase(lock, ballot, now) {
   if (lock.state.kind !== "locked") return lock.state.kind;
   const sheets = ballot.cast.filter(Boolean).length;
-  if (now > sealedFreeAfter(lock, ballot)) return "failed";
   if (sheets === ballot.cast.length) return "ready";
   if (now <= lock.decideBy) return "scoring";
   if (sheets < lock.needed) return "failed";
   return ballot.cast.every((c, i) => !c || ballot.covered[i]) ? "ready" : "covering";
 }
+var weekIsOver = (lock, ballot, now) => lock.state.kind === "locked" && now > sealedFreeAfter(lock, ballot);
 var missingJudges = (ballot) => ballot.cast.flatMap((c, i) => c ? [] : [i]);
 var silentJudges = (ballot) => ballot.cast.flatMap((c, i) => c && !ballot.covered[i] ? [i] : []);
 var addressOf = (d) => d.kind === "claim" ? "" : d.kind === "muxed" ? encodeMuxedAddress(d.address, d.id) : d.address;
@@ -61273,8 +61280,8 @@ var namesOf = (lock, seats) => seats.map((i) => lock.judges[i].name).join(", ");
 function sealedWait(lock, ballot, phase) {
   const missing = missingJudges(ballot);
   if (phase === "scoring") return `${ballot.cast.length - missing.length} of ${ballot.cast.length} judges have scored. Still to score: ${namesOf(lock, missing)}, until ${iso(lock.decideBy)}.`;
-  if (phase === "covering") return `The time is up, and ${namesOf(lock, missing)} never scored. The others can finish without them: each has to open the lock's page once on their own device. Still needed: ${namesOf(lock, silentJudges(ballot))}. If one of them never does, nobody can be paid and the money goes back to the sponsor after ${iso(sealedFreeAfter(lock, ballot))}.`;
-  return "The judging didn't finish in time, so the money can only go back to the sponsor.";
+  if (phase === "covering") return `The time is up, and ${namesOf(lock, missing)} never scored. The others can finish without them: each has to open the lock's page once on their own device. Still needed: ${namesOf(lock, silentJudges(ballot))}. If one of them never does, nobody can be paid. The money can be sent back to the sponsor after ${iso(sealedFreeAfter(lock, ballot))}.`;
+  return `Fewer than ${lock.needed} judges scored in time, so the money can only go back to the sponsor.`;
 }
 async function sealedStatus(lock, ballot, world) {
   const phase = sealedPhase(lock, ballot, Date.now() / 1e3);
@@ -61299,7 +61306,7 @@ async function sealedStatus(lock, ballot, world) {
     sponsorCanTakeItBackAfter: lock.state.kind === "locked" ? iso(sealedFreeAfter(lock, ballot)) : null,
     receipt
   };
-  const text2 = phase === "paid" ? `Lock ${lock.id} was paid: ${usd} to the highest totals. The totals are public, and how each judge scored is not. ${receipt}` : phase === "returned" ? `Lock ${lock.id} went back to its sponsor. Nobody was paid.` : phase === "ready" ? `${usd} is locked, and every score that counts is in. Anyone can start the count now, with pay_lock. There is nothing to choose.` : `${usd} is locked. ${sealedWait(lock, ballot, phase)}`;
+  const text2 = phase === "paid" ? `Lock ${lock.id} was paid: ${usd} to the highest totals. The totals are public, and how each judge scored is not. ${receipt}` : phase === "returned" ? `Lock ${lock.id} went back to its sponsor. Nobody was paid.` : phase === "ready" ? `${usd} is locked, and every score that counts is in. Anyone can start the count now, with pay_lock. There is nothing to choose.${weekIsOver(lock, ballot, Date.now() / 1e3) ? " The winners' week is over, so the money can also be sent back to the sponsor now." : ""}` : `${usd} is locked. ${sealedWait(lock, ballot, phase)}`;
   return { text: text2, data };
 }
 var TOOLS = [

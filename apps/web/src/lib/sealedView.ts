@@ -4,19 +4,21 @@ import { encodeMuxedAddress, type Destination, type Run } from "@purse/client";
 /**
  * Where a judging in secret stands. `scoring`: judges can still hand in sheets. `covering`: the time
  * is up, a judge never scored, and the others' devices have to take them out of the sum. `ready`:
- * anyone can count. `failed`: too few scored, or nobody counted in time, so the money can go back.
+ * anyone can count. `failed`: too few scored, so the money can only go back.
  */
 export type SealedPhase = "scoring" | "covering" | "ready" | "failed" | "paid" | "returned";
 
 export function sealedPhase(lock: Lock, ballot: Ballot, now: number): SealedPhase {
   if (lock.state.kind !== "locked") return lock.state.kind;
   const sheets = ballot.cast.filter(Boolean).length;
-  if (now > sealedFreeAfter(lock, ballot)) return "failed";
   if (sheets === ballot.cast.length) return "ready";
   if (now <= lock.decideBy) return "scoring";
   if (sheets < lock.needed) return "failed";
   return ballot.cast.every((c, i) => !c || ballot.covered[i]) ? "ready" : "covering";
 }
+
+/** The winners had their week. From here on the money can be sent back too, and whichever comes first is what happens. */
+export const weekIsOver = (lock: Lock, ballot: Ballot, now: number): boolean => lock.state.kind === "locked" && now > sealedFreeAfter(lock, ballot);
 
 export const missingJudges = (ballot: Ballot): number[] => ballot.cast.flatMap((c, i) => (c ? [] : [i]));
 
