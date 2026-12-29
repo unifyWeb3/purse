@@ -16,6 +16,10 @@
 .menu-links { display: grid; }
 .menu-links a { display: flex; align-items: center; min-height: 44px; font-weight: 600; text-decoration: none; }
 
+/* ---- A document's header. The claim page's purse stays below it, clear of the way back ---- */
+.document .back { white-space: nowrap; }
+.document .claim-head .claim-purse { margin-top: 0; }
+
 /* ---- The app: the same list in a sidebar or in a sheet ---- */
 .app { --side: 248px; }
 .app .wrap { padding: 0 var(--s6); }
@@ -83,7 +87,7 @@ html:has(dialog.menu[open]) { overflow: hidden; }
   .topbar .brand, .appbar .brand { font-size: 22px; gap: var(--s1); }
   .topbar .brand svg, .appbar .brand svg { width: 24px; height: 24px; }
   .topbar .btn { padding: var(--s2) var(--s3); }
-  .topbar .menu-button .icon { display: none; }
+  .topbar .menu-button .icon, .document .topbar .back .icon { display: none; }
 }
 
 /* A printed page is a document: no way back, no footer. */
