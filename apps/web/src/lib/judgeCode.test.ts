@@ -3,7 +3,7 @@ import { ballotKeys, newBallotSecret, packKeys } from "@purse/client/ballot";
 import { hexToBytes } from "@purse/client/encoding";
 import { createHash } from "node:crypto";
 import { secretFor } from "./ballotSecrets";
-import { encodeJudgeCode, judgeNameProblem, keyMark, MAX_JUDGE_CODE, newJudgeCode, passkeyChoice, judgePasskeyProblem, parseJudgeCode } from "./judgeCode";
+import { checkMark, encodeJudgeCode, judgeNameProblem, keyMark, MAX_JUDGE_CODE, newJudgeCode, passkeyChoice, judgePasskeyProblem, parseJudgeCode } from "./judgeCode";
 
 const KEY = `04${"ab".repeat(64)}`;
 const b64 = (bytes: Uint8Array | Buffer) => Buffer.from(bytes).toString("base64url");
@@ -153,14 +153,28 @@ describe("judge codes with ballot keys", () => {
 
 describe("the mark", () => {
   it("is the first bytes of the passkey without ballot keys, as before", () => {
-    expect(keyMark(KEY)).toBe("abababab");
-    expect(keyMark({ keyHex: KEY })).toBe("abababab");
+    expect(keyMark(KEY)).toBe("abab abab abab abab abab");
+    expect(keyMark({ keyHex: KEY })).toBe("abab abab abab abab abab");
   });
   it("covers the passkey and the ballot keys, so swapping either shows", () => {
     const mark = keyMark({ keyHex: KEY, keysHex: ballot.keysHex });
-    expect(mark).toBe(createHash("sha256").update(Buffer.from(KEY + ballot.keysHex, "hex")).digest("hex").slice(0, 8));
+    expect(mark).toBe(createHash("sha256").update(Buffer.from(KEY + ballot.keysHex, "hex")).digest("hex").slice(0, 20).replace(/(.{4})(?=.)/g, "$1 "));
     expect(keyMark({ keyHex: KEY, keysHex: other.keysHex })).not.toBe(mark);
     expect(keyMark({ keyHex: `04${"cd".repeat(64)}`, keysHex: ballot.keysHex })).not.toBe(mark);
+  });
+});
+
+describe("another judge's mark, before sealing", () => {
+  const [mine, bayos] = [ballot.keysHex, other.keysHex].map((keysHex) => keyMark({ keyHex: KEY, keysHex }));
+  const check = (text: string) => checkMark(text, [mine, bayos], 0);
+  it("finds the judge it belongs to, however it was copied", () => {
+    for (const text of [bayos, bayos.replace(/ /g, ""), bayos.toUpperCase(), `my mark is ${bayos}. ok?`, bayos.replace(/ /g, "-")]) expect(check(text)).toEqual({ kind: "judge", seat: 1 });
+    expect(check(encodeJudgeCode({ name: "Bayo", keyHex: KEY, ballot: other }))).toEqual({ kind: "judge", seat: 1 });
+  });
+  it("tells a judge's own mark, a stranger's, and what isn't a mark apart", () => {
+    expect(check(mine)).toEqual({ kind: "own" });
+    expect(check("0000 0000 0000 0000 0000")).toEqual({ kind: "nobody" });
+    for (const text of ["", "Bayo", bayos.slice(0, 9), `${bayos}a`]) expect(check(text)).toEqual({ kind: "unreadable" });
   });
 });
 

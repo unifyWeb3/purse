@@ -626,6 +626,35 @@ fn a_bad_price_pays_nobody_and_the_sheets_still_count() {
     assert_eq!(r.got(), [3_000, 7_000]);
 }
 
+// The promise is paid in full or not at all, so a lock can run out of time with every score in it.
+#[test]
+fn a_lock_that_is_short_waits_a_week_for_more_xlm_and_no_longer() {
+    let short = || {
+        let mut r = Room::new(3, 2, &[10_000], 2, 10);
+        (0..3).for_each(|j| r.cast(j, &[j as u32, 5]));
+        r.w.later(7 * DAY);
+        r.w.price(8_000_000_000_000); // $100 is 1,250 XLM now, and 1,100 are there
+        assert!(r.w.clasp.try_count(&r.id).is_err());
+        assert!(r.w.clasp.try_give_back(&r.id).is_err());
+        r
+    };
+    let r = short();
+    r.w.clasp
+        .mock_all_auths()
+        .add(&r.w.sponsor, &r.id, &(150 * XLM));
+    assert_eq!(r.w.clasp.count(&r.id), Opened::Paid(1));
+    // `got` counts at $0.10: these are the 1,250 XLM.
+    assert_eq!((r.got(), r.w.held()), (std::vec![0, 12_500], 0));
+
+    let r = short();
+    r.w.later(7 * DAY);
+    assert!(r.w.clasp.try_give_back(&r.id).is_err());
+    r.w.later(1);
+    assert_eq!(r.w.clasp.give_back(&r.id), 1_100 * XLM);
+    r.w.price(10_000_000_000_000);
+    assert!(r.w.clasp.try_count(&r.id).is_err(), "too late");
+}
+
 #[test]
 fn equal_totals_share_the_prizes_of_their_places_to_the_cent() {
     // First alone; three share second and third (3,000 + 2,000); the fifth gets nothing.

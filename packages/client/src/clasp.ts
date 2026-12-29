@@ -308,6 +308,12 @@ export class ClaspClient {
     return { stroops: BigInt(result), txHash };
   }
 
+  /** Put more XLM into a lock, for example when its price has fallen. Anyone can, and what isn't needed goes back to the sponsor. */
+  async add(p: { id: bigint; from: string; stroops: bigint }): Promise<{ txHash: string }> {
+    const { txHash } = await this.submit(p.from, { fn: "add", pays: p.stroops }, (gen) => gen.add({ from: p.from, id: p.id, stroops: p.stroops }));
+    return { txHash };
+  }
+
   private payer(): string {
     if (!this.options.publicKey) throw new Error("ClaspClient: publicKey is needed to send this");
     return this.options.publicKey;
@@ -343,14 +349,14 @@ export class ClaspClient {
 }
 
 interface ClaspCall {
-  fn: "lock" | "lock_sealed" | "sign" | "open" | "cast" | "cover" | "leave_out" | "count" | "give_back";
+  fn: "lock" | "lock_sealed" | "sign" | "open" | "cast" | "cover" | "leave_out" | "count" | "give_back" | "add";
   /** XLM the signer agreed to move into the lock. Nothing else may ask for authority. */
   pays?: bigint;
 }
 
 const encodeAssertion = (a: Assertion) => ({ authenticator_data: Buffer.from(a.authenticatorData), client_data: Buffer.from(a.clientData), signature: Buffer.from(a.signature) });
 
-/** Nothing is signed that wasn't expected: only locking money may ask for authority, for one transfer of the amount on screen. */
+/** Nothing is signed that wasn't expected: only putting money into a lock may ask for authority, for one transfer of the amount on screen. */
 export function assertClaspCall(transaction: string, signer: string, contractId: string, expected: ClaspCall): void {
   const tx = TransactionBuilder.fromXDR(transaction, deploymentJson.networkPassphrase);
   if (tx instanceof FeeBumpTransaction) throw new UnexpectedAuthorizationError("a fee-bump transaction");

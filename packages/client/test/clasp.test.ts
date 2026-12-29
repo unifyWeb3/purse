@@ -137,6 +137,13 @@ test("a lock whose root is another function is refused", () => {
   assert.throws(check(built("lock", [entry(root)]).toXDR()), UnexpectedAuthorizationError);
 });
 
+test("adding XLM may move the amount shown and nothing else", () => {
+  const add = (call: xdr.SorobanAuthorizedInvocation) => check(built("add", [entry(fnCall(clasp, "add", [], [call]))]).toXDR(), { fn: "add", pays: AMOUNT });
+  add(transfer(signer, clasp, AMOUNT))();
+  assert.throws(add(transfer(signer, clasp, AMOUNT + 1n)), UnexpectedAuthorizationError);
+  assert.throws(check(goodLock(), { fn: "add", pays: AMOUNT }), UnexpectedAuthorizationError);
+});
+
 test("sign and open take no authorization at all", () => {
   for (const fn of ["sign", "open", "give_back"] as const) {
     check(built(fn, []).toXDR(), { fn })();

@@ -409,8 +409,8 @@ impl Clasp {
     }
 
     /// When the time is up and a judge never scored, the others take the masks they shared with that
-    /// judge out of their own sheets, and the count goes on without them. So nobody gains by staying
-    /// away. The proof can only come from the judge's own secret, so no passkey is asked.
+    /// judge out of their own sheets, and the count goes on without them, as long as `needed` judges do
+    /// so. The proof can only come from the judge's own secret, so no passkey is asked.
     pub fn cover(env: Env, id: u64, judge: u32, cover: Bytes) {
         let lock = load(&env, id);
         let mut ballot = load_ballot(&env, id);
@@ -435,8 +435,8 @@ impl Clasp {
     }
 
     /// A judge who scored, but doesn't cover for the ones who are missing, can't hold the others up
-    /// either. Two days after the deadline anyone can have them left out, and the rest cover once
-    /// more. Otherwise two judges working together could send the money back to the sponsor.
+    /// either while `needed` others are left. Two days after the deadline anyone can have them left
+    /// out, and the rest cover once more. Otherwise two judges working together could send the money back to the sponsor.
     pub fn leave_out(env: Env, id: u64) {
         let lock = load(&env, id);
         let mut ballot = load_ballot(&env, id);

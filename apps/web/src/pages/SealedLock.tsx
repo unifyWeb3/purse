@@ -4,6 +4,8 @@ import { coverFor, sealSheet, sheetChallenge } from "@purse/client/ballot";
 import { encodeMuxedAddress } from "@purse/client";
 import { leaveOutAfter, sealedFreeAfter, type Ballot, type Lock } from "@purse/client/clasp";
 import { bytesToHex, hexToBytes } from "@purse/client/encoding";
+import { AddXlm } from "../components/AddXlm";
+import { OtherJudge } from "../components/OtherJudge";
 import { OpenPurse, ShutPurse } from "../components/Purse";
 import { RunSlip } from "../components/RunSlip";
 import { SealedInk } from "../components/SealedInk";
@@ -96,7 +98,7 @@ export default function SealedLock({ lock, ballot, reload }: { lock: Lock; ballo
         <div className="stack">
           <p className="muted">{lock.name}</p>
           <h1 className="big">
-            {phase === "paid" ? `${usd} paid to the highest totals` : phase === "returned" ? "Nobody was paid, so it went back" : phase === "ready" ? "Every score is in, and nobody can read one" : `${usd} waits for the judges' secret scores`}
+            {phase === "paid" ? `${usd} paid to the highest totals` : phase === "returned" ? "Nobody was paid, so it went back" : phase === "ready" ? "Every score is in, and still sealed" : `${usd} waits for the judges' secret scores`}
           </h1>
           <p className="lead">
             {phase === "paid"
@@ -110,6 +112,7 @@ export default function SealedLock({ lock, ballot, reload }: { lock: Lock; ballo
         <div>{run ? <OpenPurse><RunSlip run={run} short /></OpenPurse> : <ShutPurse className="lock-art" />}</div>
       </section>
 
+      <AddXlm lock={lock} reload={reload} />
       {phase === "paid" ? <Result ballot={ballot} totals={totals} judges={lock.judges.length} run={run} demo={demo} /> : null}
       <Judges lock={lock} ballot={ballot} seat={mine?.seat ?? null} sheets={sheets} />
       {phase === "paid" ? null : <Entries ballot={ballot} demo={demo} />}
@@ -214,6 +217,7 @@ function Action({ lock, ballot, phase, mine, demo, sheets, onKept, reload }: { l
     );
   return (
     <div className="panel"><div className="panel-body stack" aria-live="polite">
+      {!mine && !demo && judgesOnThisDevice().length > 0 ? <Notice tone="warn" title="You judge on this device, but have no seat here">If you were asked to judge this, tell the other judges before they score. Somebody else&rsquo;s keys may stand in your place.</Notice> : null}
       {mine ? <YourSheet lock={lock} ballot={ballot} mine={mine} demo={demo} sheet={sheets[mine.seat]} /> : null}
       <p><Chip tone="accent"><strong>{ballot.cast.filter(Boolean).length} of {lock.judges.length} sheets are in</strong></Chip></p>
       <p>{demo ? `${listOf(names)} ${names.length > 1 ? "are" : "is"} scoring now…` : `Waiting for ${listOf(names)}, until ${formatUtcDateTime(lock.decideBy)}.`}</p>
@@ -287,11 +291,12 @@ function ScoreForm({ lock, ballot, mine, demo, onKept, reload }: { lock: Lock; b
           </li>
         ))}
       </ul>
+      {demo || again ? null : <OtherJudge names={lock.judges.map((j) => j.name)} marks={lock.judges.map((j, i) => keyMark({ keyHex: j.keyHex, keysHex: ballot.keysHex[i] }))} seat={mine.seat} />}
       <div className="row">
         <button type="button" className="btn primary" onClick={() => void send()} disabled={busy !== null || left > 0}>{busy === "sealing" ? "Sealing on your device…" : busy === "device" ? "Your device is asking…" : busy === "sending" ? "The contract is checking the seal…" : again ? "Send my sealed scores again" : "Seal my scores"}</button>
         {left > 0 ? <p className="small muted">{left === ballot.entries.length ? "Move each slider first." : `${pluralize(left, "entry", "entries")} still without a score.`}</p> : null}
       </div>
-      <p className="small muted">They are sealed on this device before anything is sent. After that nobody can read or change them, you included.{again ? " These are the scores you sealed." : ""}</p>
+      <p className="small muted">They are sealed on this device before anything is sent. After that nobody can change them, not even you.{again ? " These are the scores you sealed." : ""}</p>
       {problem ? <Notice tone="warn" title={problem.title}>{problem.text}</Notice> : null}
     </div></div>
   );
@@ -304,6 +309,7 @@ function YourSheet({ lock, ballot, mine, demo, sheet }: { lock: Lock; ballot: Ba
   return (
     <>
       <h2 className="h3">Sealed. This is all anybody can see</h2>
+      {demo ? null : <p className="small">Another judge may ask for your mark: <span className="mono">{keyMark({ keyHex: lock.judges[mine.seat].keyHex, keysHex: ballot.keysHex[mine.seat] })}</span></p>}
       {own ? <p className="small muted">Your own numbers are kept on this device and nowhere else.</p> : null}
       <ul className="plain-list sealed-list">
         {ballot.entries.map((entry, e) => (
@@ -313,7 +319,7 @@ function YourSheet({ lock, ballot, mine, demo, sheet }: { lock: Lock; ballot: Ba
           </li>
         ))}
       </ul>
-      {demo ? <p className="small muted">In this demo the other two judges are ours, so from the totals we could work your scores out. With judges who don't pool their sheets, nobody can.</p> : null}
+      {demo ? <p className="small muted">In this demo the other two judges are ours, so from the totals we could work your scores out. When at least one other judge is real and keeps their scores to themselves, nobody can.</p> : null}
     </>
   );
 }
@@ -356,7 +362,7 @@ function Judges({ lock, ballot, seat, sheets }: { lock: Lock; ballot: Ballot; se
       <ul className="panel-body plain-list lock-judges">
         {lock.judges.map((j, i) => (
           <li key={j.keyHex}>
-            <span><strong>{j.name}</strong>{i === seat && j.name !== "You" ? " (you)" : ""} <span className="small muted">mark <span className="mono">{keyMark({ keyHex: j.keyHex, keysHex: ballot.keysHex[i] })}</span></span></span>
+            <span><strong>{j.name}</strong>{i === seat && j.name !== "You" ? " (you)" : ""}</span>
             {ballot.cast[i] ? (
               <span className="row sealed-row">{sheets[i] ? <SealedInk hex={sealOf(sheets[i]!, 0)} label={`${j.name}'s first sealed score`} /> : null}<Chip tone="ok">Scored, sealed</Chip></span>
             ) : <Chip tone="muted">{ballot.leftOut[i] ? "Scored, then left out" : over ? "Never scored" : "Not scored yet"}</Chip>}
@@ -399,7 +405,7 @@ function Facts({ lock, ballot }: { lock: Lock; ballot: Ballot }) {
         {lock.state.kind === "locked" ? <div><dt>When the sponsor can take it back</dt><dd>After {formatUtcDateTime(sealedFreeAfter(lock, ballot))}, if nobody was paid.{sealedFreeAfter(lock, ballot) === lock.decideBy ? ` A week later once ${lock.needed} judges have scored.` : ""}</dd></div> : null}
         <div><dt>Contract</dt><dd><ContractLink id={deployment.clasp.contractId} />. It has no admin.</dd></div>
       </dl>
-      <p className="small muted gap-top">Test money on Stellar testnet. It proves that the money was there and that the winners are what the judges' scores add up to. It can't prove the judging was wise, that the judges didn't talk to each other, or who holds a passkey. The judge who scores last could work out what the others gave together. No outside audit.</p>
+      <p className="small muted gap-top">Test money on Stellar testnet. It proves that the money was there and that the winners are what the judges' scores add up to. It can't prove the judging was wise, that the judges didn't talk to each other, or that they are real people: the sponsor named them, and all the other judges together could work out one judge's scores. The judge who scores last could work out what the others gave together. No outside audit.</p>
     </section>
   );
 }

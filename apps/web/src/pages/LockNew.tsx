@@ -214,12 +214,12 @@ export default function LockNewPage({ initialMode = "secret" }: { initialMode?: 
             <div className="panel-body rule stack">
               <h2>Judges</h2>
               <p className="muted">Each judge makes a code at <Link to="/judge">/judge</Link> and sends it to you. Paste the codes here, one on each line.</p>
-              <p>Check each mark with the judge in a call or in person.</p>
+              <p>Check each mark with the judge in a call or in person. The judges can check each other's too, before they score.</p>
               {judges.length > 0 ? (
                 <ul className="plain stack" aria-label="Judges">
                   {judges.map((j) => (
                     <li key={j.keyHex} className="row between">
-                      <span><strong>{j.name}</strong> <span className="muted small">mark {keyMark({ keyHex: j.keyHex, keysHex: j.ballot?.keysHex })}</span>{secret && !j.ballot ? <span className="err block">Old code. Remove it and ask for a new one.</span> : null}</span>
+                      <span><strong>{j.name}</strong> <span className="muted small">mark <span className="mono">{keyMark({ keyHex: j.keyHex, keysHex: j.ballot?.keysHex })}</span></span>{secret && !j.ballot ? <span className="err block">Old code. Remove it and ask for a new one.</span> : null}</span>
                       <button type="button" className="btn small" aria-label={`Remove ${j.name}`} onClick={() => removeJudge(j.keyHex)}>Remove</button>
                     </li>
                   ))}

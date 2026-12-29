@@ -68,16 +68,16 @@ export default function LockIntroPage() {
 
       <section aria-labelledby="how-h">
         <h2 id="how-h" className="h2">How can a sum be public when the numbers aren't?</h2>
-        <p className="gap-top measure">Each judge's device hides every score under a mask it shares with the other judges. One sheet alone means nothing. Add all of them up and the masks cancel, so only the total is left. There is no key that opens a sheet, not with the sponsor and not with us. And each sheet carries a proof that its scores are between 0 and 10, which the contract checks.</p>
+        <p className="gap-top measure">Each judge's device hides every score under a mask it shares with the other judges. One sheet alone means nothing. Add all of them up and the masks cancel, so only the total is left. No single key opens a sheet. All the other judges together could work one out, so one real judge beside you keeps your scores secret. And each sheet carries a proof that its scores are between 0 and 10, which the contract checks.</p>
       </section>
 
       <section aria-labelledby="cant-h">
-        <h2 id="cant-h" className="h2">What nobody can do, us included</h2>
+        <h2 id="cant-h" className="h2">What nobody can do</h2>
         <dl className="columns three gap-top">
-          <div><dt>Read a judge's scores</dt><dd>It would take all the other judges together. Everybody else sees each entry's total and nothing more.</dd></div>
+          <div><dt>Read a judge's scores</dt><dd>It would take all the other judges together. A sponsor who made them all up would be that, so each judge can check that another one is real before sealing.</dd></div>
           <div><dt>Choose the winners</dt><dd>The entries, their addresses and the prizes are fixed before the judging. After it the contract pays the highest totals.</dd></div>
-          <div><dt>Stop the payment</dt><dd>When the sheets are in, anyone can start the count, an AI agent too. It has nothing to decide.</dd></div>
-          <div><dt>Block it by staying away</dt><dd>A judge who never scores doesn't count. The others finish without them.</dd></div>
+          <div><dt>Decide whether to pay</dt><dd>When the sheets are in, anyone can start the count, an AI agent too. It has nothing to decide. It waits only while a price can't be trusted or the lock holds too little XLM, and anyone can add some.</dd></div>
+          <div><dt>Block it by staying away</dt><dd>A judge who never scores doesn't count. The others finish without them, as long as enough of them do.</dd></div>
           <div><dt>Take the money early</dt><dd>The sponsor gets it back only if the judging fails, and only after the deadline.</dd></div>
           <div><dt>Promise what isn't there</dt><dd>The contract won't lock less XLM than the promised dollars are worth at that moment.</dd></div>
         </dl>
@@ -90,7 +90,7 @@ export default function LockIntroPage() {
           <Link to="/lock/new" className="btn">Lock your prizes</Link>
           <Link to="/judge" className="btn">I was asked to judge</Link>
         </div>
-        <p className="small muted measure">What it can't prove: that the judging was wise, that the judges didn't talk to each other, or who holds a judge's passkey. The sponsor names the judges and the entries. If XLM falls more than the cushion, somebody has to add some before the winners can be paid. No outside audit yet.</p>
+        <p className="small muted measure">What it can't prove: that the judging was wise, that the judges didn't talk to each other, or who holds a judge's passkey. The sponsor names the judges and the entries. A lock starts with 20% more XLM than it needs. If XLM falls further than that, nobody is paid until somebody adds some. We hold one key: it sets how old and how far apart the two prices may be. It can't move money, but set badly it could hold a payment up. No outside audit yet.</p>
       </section>
     </div>
   );
