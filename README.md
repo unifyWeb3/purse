@@ -21,7 +21,7 @@ It makes three things about prize money provable:
 
 Paid some other way? **[Paste any XLM payment](https://purse-lime.vercel.app/rate)**, on the main network too, and see which rate you got.
 
-**[ Take a seat on the jury ↗ ](https://purse-lime.vercel.app/lock)** · **[ Live app ↗ ](https://purse-lime.vercel.app)** · **[ Watch the film, 91 seconds ↗ ](https://youtu.be/F-WEVk_smqs)** · **[ Which rate did you get? ↗ ](https://purse-lime.vercel.app/rate)** · **[ Try to cheat it ↗ ](https://purse-lime.vercel.app/proof)** · **[ An outside organizer's receipt ↗ ](https://purse-lime.vercel.app/r/1570)** · **[ Verify it yourself ↗ ](#verify-it-yourself)**
+**[ Take a seat on the jury ↗ ](https://purse-lime.vercel.app/lock)** · **[ Live app ↗ ](https://purse-lime.vercel.app)** · **[ Watch the film, under two minutes ↗ ](https://youtu.be/iMS-y4u9LW8)** · **[ Check a rate ↗ ](https://purse-lime.vercel.app/rate)** · **[ Try to cheat it ↗ ](https://purse-lime.vercel.app/proof)** · **[ An outside organizer's receipt ↗ ](https://purse-lime.vercel.app/r/1570)** · **[ Verify it yourself ↗ ](#verify-it-yourself)**
 
 </div>
 
@@ -305,7 +305,8 @@ Needs Node 22.12 or later. No keys, no `.env`, no wallet.
 ```bash
 git clone https://github.com/unifyWeb3/purse.git && cd purse
 npm ci
-npm run demo     # one command: saves, checks and pays a real testnet run
+npm run jury-demo   # one command: locks prize money, seals three judges' scores, counts and pays, on testnet
+npm run demo        # pays a list of winners in dollars, also a real testnet run
 ```
 
 | Command | What it does |
